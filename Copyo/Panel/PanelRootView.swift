@@ -74,22 +74,20 @@ struct PanelRootView: View {
 
     // MARK: - 派生数据
 
-    private var visibleItems: [ClipItem] {
-        let query = search
-        let scope = scope
-        // 单次遍历完成分组 + 搜索过滤；localizedCaseInsensitiveContains 避免为每条记录分配小写副本
-        return allItems.filter { item in
-            switch scope {
-            case .kind(let kind):
-                guard KindPresentation.matches(item, filter: kind) else { return false }
-            case .pinboard(let id):
-                guard item.pinboard?.persistentModelID == id else { return false }
-            }
-            guard !query.isEmpty else { return true }
-            if item.plainText?.localizedCaseInsensitiveContains(query) == true { return true }
-            if item.sourceAppName?.localizedCaseInsensitiveContains(query) == true { return true }
-            return item.filePaths.contains { $0.localizedCaseInsensitiveContains(query) }
+    private var visibleItems: [ClipItem] { allItems.filter(isVisible) }
+
+    /// 分组 + 搜索过滤；localizedCaseInsensitiveContains 避免为每条记录分配小写副本
+    private func isVisible(_ item: ClipItem) -> Bool {
+        switch scope {
+        case .kind(let kind):
+            guard KindPresentation.matches(item, filter: kind) else { return false }
+        case .pinboard(let id):
+            guard item.pinboard?.persistentModelID == id else { return false }
         }
+        guard !search.isEmpty else { return true }
+        if item.plainText?.localizedCaseInsensitiveContains(search) == true { return true }
+        if item.sourceAppName?.localizedCaseInsensitiveContains(search) == true { return true }
+        return item.filePaths.contains { $0.localizedCaseInsensitiveContains(search) }
     }
 
     private var selectedPinboard: Pinboard? {
@@ -127,7 +125,10 @@ struct PanelRootView: View {
         .onAppear { resetForShow() }
         .onReceive(NotificationCenter.default.publisher(for: .copyoPanelDidShow)) { _ in resetForShow() }
         .onReceive(NotificationCenter.default.publisher(for: .copyoDidRestoreClip)) { note in
-            if let index = note.userInfo?["index"] as? Int { selectedIndex = index }
+            // 不记删除时的下标：删的可能不是当前卡，删完还可能换了筛选、又记进新内容。
+            // 按时间数它前面有几张——@Query 此刻多半还没刷新，不能指望在列表里找到它
+            guard let restored = note.object as? ClipItem, isVisible(restored) else { return }
+            selectedIndex = visibleItems.count { $0.createdAt > restored.createdAt }
         }
         .onReceive(NotificationCenter.default.publisher(for: .copyoDidEraseAll)) { _ in
             // 宿主视图与进程同寿命，擦除后要自己把指向已删对象的瞬时状态清掉
@@ -829,7 +830,7 @@ struct PanelRootView: View {
     private func delete(_ item: ClipItem) {
         // 先记下删之前的数量：@Query 要到下一次渲染才反映删除，删完立刻数会把被删的那条也算进去
         let countBefore = visibleItems.count
-        let deleted = DeletedClip(item, index: selectedIndex)
+        let deleted = DeletedClip(item)
         modelContext.delete(item)
         saveContext()
         if selectedIndex >= countBefore - 1 {

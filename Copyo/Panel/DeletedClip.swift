@@ -16,11 +16,9 @@ struct DeletedClip {
     let sourceAppName: String?
     let sourceColorHex: String?
     let pinboardID: PersistentIdentifier?
-    /// 删掉时它在轨道里的位置；撤销后当前卡回到这里
-    let index: Int
 
     @MainActor
-    init(_ item: ClipItem, index: Int) {
+    init(_ item: ClipItem) {
         createdAt = item.createdAt
         kind = item.kind
         plainText = item.plainText
@@ -32,12 +30,11 @@ struct DeletedClip {
         sourceAppName = item.sourceAppName
         sourceColorHex = item.sourceColorHex
         pinboardID = item.pinboard?.persistentModelID
-        self.index = index
     }
 
     /// 重建并落盘。它原来所在的 Pinboard 若在这期间被删了，就回到历史里、不再固定
     @MainActor
-    func restore(into context: ModelContext) {
+    func restore(into context: ModelContext) -> ClipItem {
         let item = ClipItem(kind: kind,
                             plainText: plainText,
                             rtfData: rtfData,
@@ -53,5 +50,6 @@ struct DeletedClip {
         }
         context.insert(item)
         try? context.save()
+        return item
     }
 }

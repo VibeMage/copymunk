@@ -234,8 +234,8 @@ final class PanelController: NSObject, NSWindowDelegate {
     /// 先删后打字再按 ⌘Z，回来的是卡片；没有可撤回的删除时返回 false，⌘Z 照常交给搜索框
     private func undoLastDelete() -> Bool {
         guard panel.isVisible, !isAnimatingOut, let deleted = deletions.popLast() else { return false }
-        deleted.restore(into: container.mainContext)
-        NotificationCenter.default.post(name: .copyoDidRestoreClip, object: nil, userInfo: ["index": deleted.index])
+        let restored = deleted.restore(into: container.mainContext)
+        NotificationCenter.default.post(name: .copyoDidRestoreClip, object: restored)
         return true
     }
 
@@ -282,6 +282,6 @@ extension Notification.Name {
     /// 面板每次呼出时发出，供 PanelRootView 重置搜索/选中状态
     static let copyoPanelDidShow = Notification.Name("CopyoPanelDidShow")
     static let copyoDidEraseAll = Notification.Name("CopyoDidEraseAll")
-    /// ⌘Z 撤回了一次删除；userInfo["index"] 是那张卡原来的位置，面板把当前卡拨回去
+    /// ⌘Z 撤回了一次删除；object 是恢复出来的 ClipItem，面板把当前卡拨到它上面
     static let copyoDidRestoreClip = Notification.Name("CopyoDidRestoreClip")
 }
