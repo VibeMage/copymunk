@@ -37,8 +37,14 @@ struct HistorySettingsView: View {
                                 .fixedSize()
                                 .onChange(of: chosenLimit) { _, limit in
                                     guard let limit else { return }
-                                    HistoryLimit.change(to: limit, in: modelContext)
-                                    chosenLimit = nil
+                                    // 等菜单收完再问：这时就弹的话，菜单收起时会把焦点还给设置窗口，
+                                    // 确认框收不到按键，Esc 没反应。不用主队列：弹框期间会把它整个占住
+                                    RunLoop.main.perform(inModes: [.default]) {
+                                        MainActor.assumeIsolated {
+                                            HistoryLimit.change(to: limit, in: modelContext)
+                                            chosenLimit = nil
+                                        }
+                                    }
                                 }
                             })
             }
