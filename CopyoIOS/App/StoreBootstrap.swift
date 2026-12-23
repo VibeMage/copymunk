@@ -37,6 +37,9 @@ struct StoreBootstrap {
 
         do {
             let url = try CopyoStore.appGroupStoreURL()
+            // 必须在建库之前：建完库文件一定存在，就分不出是不是老用户了；
+            // 而且库打不开时也要落定，扩展进程靠它决定裁不裁
+            recordMirroring(mountsCloudKit: useCloud, hasEntitlement: hasEntitlement, storeURL: url)
             do {
                 let container = try CopyoStore.makeContainer(url: url, cloudKit: useCloud)
                 return StoreBootstrap(container: container,
@@ -55,6 +58,19 @@ struct StoreBootstrap {
                                   cloudKitActive: false,
                                   offReason: .failed(error.localizedDescription))
         }
+    }
+
+    /// 把「这份库挂上过 iCloud 没有」写进 App Group。演示模式走不到这里
+    private static func recordMirroring(mountsCloudKit: Bool, hasEntitlement: Bool, storeURL: URL) {
+        let defaults = CopyoAppGroup.defaults
+        let recorded = defaults.object(forKey: CopyoAppGroup.Key.everMirrored) as? Bool
+        let value = HistoryRetention.everMirrored(
+            recorded: recorded,
+            mountsCloudKit: mountsCloudKit,
+            hasEntitlement: hasEntitlement,
+            storeExists: FileManager.default.fileExists(atPath: storeURL.path)
+        )
+        if value != recorded { defaults.set(value, forKey: CopyoAppGroup.Key.everMirrored) }
     }
 
     private static func makeInMemoryContainer() -> ModelContainer {

@@ -26,7 +26,7 @@ enum IOSSettings {
     enum Key {
         static let cloudSyncEnabled = "cloudSyncEnabled"
         static let autoReadOnForeground = "autoReadOnForeground"
-        /// 与 Mac 端同名，取值口径也一致（0 = 不限）
+        /// 与 Mac 端同名，取值口径也一致（0 = 不限）。只在用户主动选过时才有值
         static let historyLimit = "historyLimit"
         static let onboardingCompleted = "onboardingCompleted"
         /// 右滑固定的默认目标 Pinboard，存 name（PersistentIdentifier 不能进 UserDefaults）
@@ -48,12 +48,13 @@ enum IOSSettings {
     /// 历史上限的可选值，与 Mac 设置页一致（0 = 不限）
     static let historyLimitOptions: [Int] = [100, 300, 500, 1000, 0]
 
-    /// 首次启动时把默认值注册进 suite，读取处就不必到处写 `?? 500`
+    /// 首次启动时把默认值注册进 suite，读取处就不必到处写 `?? true`
     static func registerDefaults() {
         defaults.register(defaults: [
             Key.cloudSyncEnabled: true,
             Key.autoReadOnForeground: true,
-            Key.historyLimit: 500,
+            // historyLimit 故意不注册：注册了默认值，`object(forKey:)` 就永远读得到 500，
+            // 分不出用户到底选没选过，见 `HistoryRetention`
             Key.onboardingCompleted: false,
             // 默认关是这条功能的底线：历史里有验证码和密码，索引等于把它们摊到系统搜索
             // 与锁屏上。写在这里只是把「默认关」摆明，读取端一律另带 `?? false` 兜底。
@@ -71,8 +72,9 @@ enum IOSSettings {
         set { defaults.set(newValue, forKey: Key.autoReadOnForeground) }
     }
 
+    /// 读到的是**实际生效**的上限（没选过时由 `HistoryRetention` 决定），写入等于用户主动选了一个
     static var historyLimit: Int {
-        get { defaults.object(forKey: Key.historyLimit) as? Int ?? 500 }
+        get { CopyoAppGroup.historyLimit(in: defaults) }
         set { defaults.set(newValue, forKey: Key.historyLimit) }
     }
 

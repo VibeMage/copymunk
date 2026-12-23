@@ -14,8 +14,9 @@ struct SettingsScreen: View {
     private var cloudSyncEnabled = true
     @AppStorage(IOSSettings.Key.autoReadOnForeground, store: IOSSettings.defaults)
     private var autoReadOnForeground = true
+    /// 用户主动选过的上限，没选过是 nil。显示的是 `historyLimit`（实际生效的那个），不能直接显示它
     @AppStorage(IOSSettings.Key.historyLimit, store: IOSSettings.defaults)
-    private var historyLimit = 500
+    private var chosenHistoryLimit: Int?
     @AppStorage(IOSSettings.Key.spotlightIndexing, store: IOSSettings.defaults)
     private var spotlightIndexing = false
 
@@ -245,7 +246,7 @@ struct SettingsScreen: View {
                 .settingsRow()
             }
 
-            Picker(selection: $historyLimit) {
+            Picker(selection: historyLimit) {
                 ForEach(IOSSettings.historyLimitOptions, id: \.self) { limit in
                     if limit == 0 {
                         Text(String(localized: "Unlimited")).tag(limit)
@@ -260,15 +261,23 @@ struct SettingsScreen: View {
             }
             .pickerStyle(.navigationLink)
             .settingsRow()
-            // 调小上限要立刻裁掉多余的旧条目，不然用户看不出这次改动有没有生效
-            .onChange(of: historyLimit) { _, limit in
-                model.applyHistoryLimit(limit)
-            }
         } header: {
             Text(String(localized: "Clipboard"))
                 .settingsSectionHeader()
         } footer: {
             Text(String(localized: "With this off, Copymunk won't read the clipboard when it opens — use the banner at the top of History to paste and save by hand."))
+        }
+    }
+
+    /// 读的是实际生效的上限，不裁剪时就是「不限」。
+    /// 写入时立刻裁掉多余的旧条目，不然用户看不出这次改动有没有生效
+    private var historyLimit: Binding<Int> {
+        // 在 body 里读一次才登记得上观察，选完这一行会跟着刷新
+        _ = chosenHistoryLimit
+        return Binding {
+            IOSSettings.historyLimit
+        } set: { limit in
+            model.applyHistoryLimit(limit)
         }
     }
 
