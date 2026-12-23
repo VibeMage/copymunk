@@ -144,7 +144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let opened: ModelContainer
         do {
-            opened = try CopyoStore.makeContainer(url: storeURL, cloudKit: wantsCloudKit)
+            opened = try Self.makeReadableContainer(url: storeURL, cloudKit: wantsCloudKit)
             cloudKitActive = wantsCloudKit
             if wantsCloudKit {
                 // 这份库被 CloudKit 镜像打开过。「删除所有数据」要靠它判断云端是不是
@@ -157,9 +157,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // 退回同一个文件的本地容器，历史一条不少，只是这次启动不同步；
             // 原因记下来给设置页显示，绝不能因此崩溃或落到内存库。
             CloudSyncStatus.record(containerError: error.localizedDescription)
-            opened = try CopyoStore.makeContainer(url: storeURL, cloudKit: false)
+            opened = try Self.makeReadableContainer(url: storeURL, cloudKit: false)
         }
         return opened
+    }
+
+    /// 建好容器，再真的读一次：文件头完好、里面的页坏了时容器照样建得出来，历史却一条都读不到。
+    /// 读不出来就抛错。autoreleasepool 保证抛出去之前这个半开着的容器已经释放、文件已经关上，
+    /// 接着才能把坏库移走
+    private static func makeReadableContainer(url: URL, cloudKit: Bool) throws -> ModelContainer {
+        try autoreleasepool {
+            let container = try CopyoStore.makeContainer(url: url, cloudKit: cloudKit)
+            try CopyoStore.checkReadable(container)
+            return container
+        }
     }
 
     /// 历史打不开之后再试一次。成功就把界面和服务整套换到真正的历史上，不用重启 App

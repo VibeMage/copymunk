@@ -50,6 +50,8 @@ extension AppDelegate {
         confirm.buttons[1].keyEquivalent = "\r"
         NSApp.activate(ignoringOtherApps: true)
         guard confirm.runModal() == .alertFirstButtonReturn else { return }
+        // 确认框开着的时候可能已经能打开了（比如磁盘刚腾出空间），那就不要把好好的历史移走
+        if reopenStore() { return panelController.show() }
 
         let backup: URL
         do {
