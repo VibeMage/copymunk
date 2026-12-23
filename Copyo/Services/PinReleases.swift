@@ -36,7 +36,7 @@ enum PinReleases {
         key(for: item.persistentModelID).flatMap { stored[$0] }.map(Date.init(timeIntervalSinceReferenceDate:))
     }
 
-    /// 启动时和每次清上限之前调用：补记别处放出来的，去掉又固定回去的和已经删掉的
+    /// 启动时和每次清上限之前调用（不限量时不清，也就不调用）：补记别处放出来的，去掉又固定回去的和已经删掉的
     static func reconcile(in context: ModelContext) {
         guard let pinnedIDs = try? context.fetchIdentifiers(FetchDescriptor<ClipItem>(predicate: #Predicate { $0.pinboard != nil })) else { return }
         let pinned = Set(pinnedIDs.compactMap(key))

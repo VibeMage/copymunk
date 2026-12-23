@@ -275,9 +275,10 @@ final class ClipboardMonitor {
     /// 只统计未固定条目，超限时按时间删除最旧的；固定内容不占历史配额。
     /// 从 Pinboard 里放出来的从那一刻重新算起，不会下一次复制就被清掉（HistoryTrimming）
     private func trimHistory() {
-        PinReleases.reconcile(in: context)
         let limit = UserDefaults.standard.integer(forKey: "historyLimit")
-        guard limit > 0 else { return } // 0 = 无限制
+        // 0 = 无限制。不清就不用对账：对账要把整份历史的标识取一遍，几千条时每次复制都要多花几十毫秒
+        guard limit > 0 else { return }
+        PinReleases.reconcile(in: context)
         let unpinned = #Predicate<ClipItem> { $0.pinboard == nil }
         let count = (try? context.fetchCount(FetchDescriptor<ClipItem>(predicate: unpinned))) ?? 0
         guard count > limit else { return }
