@@ -7,6 +7,23 @@ import SwiftUI
 final class SlidePanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    /// ⌘Z 先问这里：返回 true 表示撤回了一次删除。
+    var undoDelete: (() -> Bool)?
+
+    /// ⌘Z 在 keyDown 之前就被 Edit 菜单的「撤销」当作快捷键截走，交给搜索框自己的撤销栈，
+    /// 面板的 onKeyPress 根本收不到；先输入搜索词、再删卡，⌘Z 撤掉的是那串字而不是删除（2026-10-23 实测）。
+    /// 窗口的 performKeyEquivalent 排在主菜单之前，在这里先接住。输入法组字时不拦，⌘Z 归输入法
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.type == .keyDown,
+           event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+           event.charactersIgnoringModifiers == "z",
+           !((firstResponder as? NSTextView)?.hasMarkedText() ?? false),
+           undoDelete?() == true {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
 }
 
 /// 管理 ⇧⌘V 唤出的悬浮面板：定位、显示 / 隐藏动画、预览子窗口、「已复制」轻提示。
@@ -14,6 +31,9 @@ final class SlidePanel: NSPanel {
 final class PanelController: NSObject, NSWindowDelegate {
     private let panel: SlidePanel
     private let pasteService: PasteService
+    private let container: ModelContainer
+    /// 这一次打开面板期间删掉的卡，⌘Z 从最近的一张起逐张撤回；每次呼出时清空
+    private var deletions: [DeletedClip] = []
     private let preview = PreviewWindowController()
     private let toast = CopyToast()
     /// 打开面板前的前台应用，复制后要把焦点还给它
@@ -24,6 +44,7 @@ final class PanelController: NSObject, NSWindowDelegate {
 
     init(container: ModelContainer, pasteService: PasteService) {
         self.pasteService = pasteService
+        self.container = container
         panel = SlidePanel(contentRect: .zero,
                            styleMask: [.borderless, .nonactivatingPanel],
                            backing: .buffered,
@@ -46,6 +67,13 @@ final class PanelController: NSObject, NSWindowDelegate {
                 copy: { [weak self] item, asPlainText in
                     self?.copyAndDismiss(item, asPlainText: asPlainText)
                 },
+                copyKeepingOpen: { [weak self] item in
+                    self?.copyKeepingOpen(item)
+                },
+                didDelete: { [weak self] deleted in
+                    self?.deletions.append(deleted)
+                    self?.showToastAbovePanel(.deleted)
+                },
                 close: { [weak self] in
                     self?.hide(reactivatePrevious: true)
                 },
@@ -67,6 +95,7 @@ final class PanelController: NSObject, NSWindowDelegate {
 
         let hostingView = NSHostingView(rootView: AnyView(rootView))
         panel.contentView = hostingView
+        panel.undoDelete = { [weak self] in self?.undoLastDelete() ?? false }
     }
 
     // MARK: - 几何
@@ -121,6 +150,10 @@ final class PanelController: NSObject, NSWindowDelegate {
         // 从下方 16pt 处上浮并淡入；减弱动态时只淡入
         panel.setFrame(reduceMotion ? finalFrame : finalFrame.offsetBy(dx: 0, dy: -16), display: false)
         panel.alphaValue = 0
+        // 撤销只管这一次呼出：上一次的删除、搜索词输入都不该被这次的 ⌘Z 翻出来
+        // （实测清空搜索后再呼出，⌘Z 会把上一次打过的词填回搜索框）
+        deletions.removeAll()
+        panel.undoManager?.removeAllActions()
         NotificationCenter.default.post(name: .copyoPanelDidShow, object: nil)
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -182,6 +215,30 @@ final class PanelController: NSObject, NSWindowDelegate {
         toast.show(bottomCenter: bottomCenter)
     }
 
+    /// 单击卡片：只写回剪贴板，面板留着（design-spec 4.1.6）
+    private func copyKeepingOpen(_ item: ClipItem) {
+        pasteService.copyToPasteboard(item)
+        showToastAbovePanel(.copiedInPlace)
+    }
+
+    /// 面板还开着时的提示：放到面板顶边上方 12pt（底边处会被面板自己挡住）；预览窗开着就再往上让到它的顶边之上。
+    /// 预览窗能一直长到屏幕顶下方 12pt，那时提示只能压回屏幕里，叠在预览窗顶部
+    private func showToastAbovePanel(_ message: CopyToast.Message) {
+        let top = preview.shownFrame?.maxY ?? panel.frame.maxY
+        let screenTop = panel.screen?.visibleFrame.maxY ?? .greatestFiniteMagnitude
+        let y = min(top + 12, screenTop - CopyToast.height - 8)
+        toast.show(message, bottomCenter: NSPoint(x: panel.frame.midX, y: y))
+    }
+
+    /// ⌘Z：撤回这一次打开面板期间最近的一次删除。删除优先于搜索框的输入撤销——
+    /// 先删后打字再按 ⌘Z，回来的是卡片；没有可撤回的删除时返回 false，⌘Z 照常交给搜索框
+    private func undoLastDelete() -> Bool {
+        guard panel.isVisible, !isAnimatingOut, let deleted = deletions.popLast() else { return false }
+        deleted.restore(into: container.mainContext)
+        NotificationCenter.default.post(name: .copyoDidRestoreClip, object: nil, userInfo: ["index": deleted.index])
+        return true
+    }
+
     private func setPreview(_ item: ClipItem?) {
         guard let item, panel.isVisible, !isAnimatingOut else {
             preview.hide()
@@ -207,7 +264,12 @@ final class PanelController: NSObject, NSWindowDelegate {
 
 /// 面板视图向外发出的动作。视图不直接持有控制器，免得预览、轻提示这些窗口逻辑渗进 SwiftUI。
 struct PanelActions {
+    /// 复制并收起面板、焦点还给之前的应用（↩、双击、右键「复制」）
     var copy: (ClipItem, _ asPlainText: Bool) -> Void
+    /// 复制但面板不收起（单击卡片）
+    var copyKeepingOpen: (ClipItem) -> Void
+    /// 删掉了一张卡（⌘⌫、右键、动作簇）：记下来供 ⌘Z 撤回，并提示可以撤销
+    var didDelete: (DeletedClip) -> Void
     var close: () -> Void
     /// nil 表示关闭预览
     var preview: (ClipItem?) -> Void
@@ -220,4 +282,6 @@ extension Notification.Name {
     /// 面板每次呼出时发出，供 PanelRootView 重置搜索/选中状态
     static let copyoPanelDidShow = Notification.Name("CopyoPanelDidShow")
     static let copyoDidEraseAll = Notification.Name("CopyoDidEraseAll")
+    /// ⌘Z 撤回了一次删除；userInfo["index"] 是那张卡原来的位置，面板把当前卡拨回去
+    static let copyoDidRestoreClip = Notification.Name("CopyoDidRestoreClip")
 }

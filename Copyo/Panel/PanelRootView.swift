@@ -59,6 +59,9 @@ struct PanelRootView: View {
     @State private var pinboardChipFrame: CGRect = .zero
     @State private var currentCardFrame: CGRect = .zero
     @State private var searchHovering = false
+    /// 换了一批卡（换筛选、改搜索词、再次呼出）就加一：卡片据此清掉悬停态。卡片在静止的指针底下换走时
+    /// SwiftUI 不补发离开事件，悬停的动作簇会留在一张根本不在指针下的卡上（2026-10-23 实测）
+    @State private var hoverEpoch = 0
     /// 加一就把轨道滚回最前面（再次呼出、换筛选、改搜索词）。只滚到第一张卡露出来是不够的：
     /// 上一次停在右边时，第一张会贴着面板左缘，当前卡的环被裁掉一半
     @State private var scrollToStartToken = 0
@@ -123,6 +126,9 @@ struct PanelRootView: View {
         .clipShape(RoundedRectangle(cornerRadius: CopyoTheme.Dense.panelRadius, style: .continuous))
         .onAppear { resetForShow() }
         .onReceive(NotificationCenter.default.publisher(for: .copyoPanelDidShow)) { _ in resetForShow() }
+        .onReceive(NotificationCenter.default.publisher(for: .copyoDidRestoreClip)) { note in
+            if let index = note.userInfo?["index"] as? Int { selectedIndex = index }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .copyoDidEraseAll)) { _ in
             // 宿主视图与进程同寿命，擦除后要自己把指向已删对象的瞬时状态清掉
             warmUp?.cancel()
@@ -435,6 +441,7 @@ struct PanelRootView: View {
                      onDelete: { delete(item) },
                      now: now,
                      highlight: search,
+                     hoverEpoch: hoverEpoch,
                      // 与右键菜单 cardMenu 同序同名（4.7.2、4.4.1）：复制 / 纯文本复制 / 固定（已固定时为取消固定）/ 预览 / 删除。
                      // 「固定到 Pinboard」固定到哪个 Pinboard 与 ⌘P、动作簇图钉是同一处设计空白（4.1.6），沿用图钉按钮的行为
                      accessibilityActions: [
@@ -450,8 +457,7 @@ struct PanelRootView: View {
                         CardAccessibilityAction(name: String(localized: "Delete")) { delete(item) },
                      ])
             .id(item.persistentModelID)
-            .onTapGesture(count: 2) { actions.copy(item, false) }
-            .onTapGesture { selectedIndex = index }
+            .onTapGesture { cardClicked(item, at: index) }
             // 拖出按 kind 注册多种表示、多文件卡交出全部文件（§4.5.2、§4.5.3），见 ClipDragSource
             .modifier(ClipDragSource(item: item))
             // macOS 的右键菜单默认只显示 Label 的文字；第 22 条要求菜单项带 SF Symbol，必须显式要图标
@@ -506,7 +512,8 @@ struct PanelRootView: View {
                 KeyHint(keys: "esc", label: String(localized: "Cancel"))
             } else {
                 KeyHint(keys: "↩", label: String(localized: "Copy"))
-                KeyHint(keys: String(localized: "Space"), label: String(localized: "Preview"))
+                // 有搜索词时空格就是空格（第 18(d) 条），预览改由 ⌘Y 打开，提示条跟着印 ⌘Y
+                KeyHint(keys: search.isEmpty ? String(localized: "Space") : "⌘Y", label: String(localized: "Preview"))
                 KeyHint(keys: "⌘P", label: String(localized: "Pin"))
                 KeyHint(keys: "⌘⌫", label: String(localized: "Delete"))
             }
@@ -527,7 +534,7 @@ struct PanelRootView: View {
         if historyIsEmpty || (selectedPinboard != nil && visibleItems.isEmpty) {
             return String(localized: "Esc to close")
         }
-        return String(localized: "Back in your app after copying, press ⌘V to paste")
+        return String(localized: "Click to copy · double-click or ↩ to copy and go back to your app")
     }
 
     // MARK: - 键盘
@@ -621,6 +628,19 @@ struct PanelRootView: View {
         selectFromKeyboard(min(max(0, selectedIndex + delta), count - 1))
     }
 
+    /// 单击选中并复制、面板不收起；双击复制并收起，与 ↩ 相同（4.1.6）。
+    /// 双击按 AppKit 的 `clickCount` 判，不用 `onTapGesture(count: 2)`：那样单击要等双击判定落空才生效，
+    /// 两下之间的微动容忍也比系统严，常要点好几下才复制上。
+    /// 第二下只在落到当前卡上时收起：第一下若把半露的卡滚开，第二下落到邻卡，就按单击处理这张邻卡
+    private func cardClicked(_ item: ClipItem, at index: Int) {
+        if (NSApp.currentEvent?.clickCount ?? 1) >= 2, index == selectedIndex {
+            actions.copy(item, false)
+        } else {
+            selectedIndex = index
+            actions.copyKeepingOpen(item)
+        }
+    }
+
     /// 键盘移动当前卡：记下来源，`onChange(of: selectedIndex)` 据此滚到可视中央。
     /// 下标没变（已在两端再按）时不置标记，免得它残留到下一次单击上
     private func selectFromKeyboard(_ index: Int) {
@@ -679,8 +699,10 @@ struct PanelRootView: View {
             unpin(item)
             return
         }
+        // 每行前的色点与右键子菜单同一枚（PinboardSwatch），三处 Pinboard 列表长得一样
         var entries: [PopupMenu.Entry] = pinboards.map { pinboard in
-            .item(title: pinboard.name, action: { pin(item, to: pinboard) })
+            .item(title: pinboard.name, image: PinboardSwatch.image(colorHex: pinboard.colorHex),
+                  action: { pin(item, to: pinboard) })
         }
         if !entries.isEmpty { entries.append(.separator) }
         entries.append(.item(title: String(localized: "New Pinboard…"), symbol: "plus",
@@ -701,7 +723,8 @@ struct PanelRootView: View {
                                  action: { scope = .kind(nil) }))
             entries.append(.separator)
             entries += pinboards.map { pinboard in
-                .item(title: pinboard.name, checked: pinboard.persistentModelID == current.persistentModelID,
+                .item(title: pinboard.name, image: PinboardSwatch.image(colorHex: pinboard.colorHex),
+                      checked: pinboard.persistentModelID == current.persistentModelID,
                       action: { scope = .pinboard(pinboard.persistentModelID) })
             }
             entries.append(.separator)
@@ -711,7 +734,8 @@ struct PanelRootView: View {
                                  destructive: true, action: { deletePinboard(current) }))
         } else {
             entries += pinboards.map { pinboard in
-                .item(title: pinboard.name, action: { scope = .pinboard(pinboard.persistentModelID) })
+                .item(title: pinboard.name, image: PinboardSwatch.image(colorHex: pinboard.colorHex),
+                      action: { scope = .pinboard(pinboard.persistentModelID) })
             }
             if !entries.isEmpty { entries.append(.separator) }
             entries.append(.item(title: String(localized: "New Pinboard…"), symbol: "plus",
@@ -805,14 +829,18 @@ struct PanelRootView: View {
     private func delete(_ item: ClipItem) {
         // 先记下删之前的数量：@Query 要到下一次渲染才反映删除，删完立刻数会把被删的那条也算进去
         let countBefore = visibleItems.count
+        let deleted = DeletedClip(item, index: selectedIndex)
         modelContext.delete(item)
         saveContext()
         if selectedIndex >= countBefore - 1 {
             selectedIndex = max(0, countBefore - 2)
         }
+        // ⌘Z 撤销（4.1.6）由面板控制器记账、重建，撤回后经 .copyoDidRestoreClip 把当前卡拨回原位
+        actions.didDelete(deleted)
     }
 
     private func restartStrip() {
+        hoverEpoch += 1
         scrollToStartToken += 1
     }
 
