@@ -386,7 +386,7 @@ struct SettingsScreen: View {
         // 系统索引里这一整批就成了点不开的孤儿，要等 30 天的过期兜底才消失
         let indexed = items.map(\.persistentModelID)
         for item in items {
-            ImageMetadataCache.shared.invalidate(item)
+            ClipImages.forget(ClipImages.key(for: item))
             model.modelContext.delete(item)
         }
         try? model.modelContext.save()

@@ -601,9 +601,10 @@ final class AppModel {
         // 标识符要在 delete 之前取：save 之后 `persistentModelID` 再也拿不回来，
         // 系统索引里那一条就成了孤儿，点开只剩一句「这条不在了」
         let id = item.persistentModelID
-        ImageMetadataCache.shared.invalidate(item)
+        let imageKey = ClipImages.key(for: item)
         modelContext.delete(item)
         save()
+        ClipImages.forget(imageKey)
         SpotlightIndexer.remove([id])
         refreshWidgets()
         toast.show(String(localized: "Deleted"), symbol: "trash.fill")

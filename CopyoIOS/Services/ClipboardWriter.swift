@@ -4,6 +4,7 @@ import UIKit
 
 /// 把条目写回系统剪贴板。尽量多给几种表示，粘贴方按自己的能力挑：
 /// 富文本条目同时给 RTF 与纯文本，链接同时给 URL 与字符串，颜色给 hex 字符串。
+@MainActor
 enum ClipboardWriter {
 
     /// 写入结果。文件类条目在 iOS 上没有可用的表示（路径指向的是 Mac 上的文件），
@@ -22,7 +23,7 @@ enum ClipboardWriter {
             return .unsupported
 
         case .image:
-            guard let data = item.imageData, let image = UIImage(data: data) else { return .empty }
+            guard let data = item.originalImageData, let image = UIImage(data: data) else { return .empty }
             // 同时给 image 与 PNG data：只给 image 的话，接收方拿到的是重新编码的位图
             var representation: [String: Any] = ["public.png": data]
             representation[UTTypeIdentifier.image] = image
@@ -77,7 +78,7 @@ enum ClipboardWriter {
     static func shareItems(for item: ClipItem) -> [Any] {
         switch item.kind {
         case .image:
-            if let data = item.imageData, let image = UIImage(data: data) { return [image] }
+            if let data = item.originalImageData, let image = UIImage(data: data) { return [image] }
             return []
         case .link:
             if let url = item.linkURL { return [url] }

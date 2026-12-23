@@ -118,7 +118,7 @@ struct ClipDetailPreview: View {
     /// 里的 RTF blob 整个读回来、建一份 `NSAttributedString`、再逐 run 写回属性——
     /// 滚动、转屏、弹删除确认框都会让它从头来一遍。
     ///
-    /// 不学 `ImageMetadataCache` 挂一个全局 `NSCache`：那边一屏有十几张图要反复取，
+    /// 不学 `ClipImages` 挂一个全局 `NSCache`：那边一屏有十几张图要反复取，
     /// 得为此算内存上限；详情页同时只有一条条目在屏幕上，解码结果跟着视图生灭就够了。
     ///
     /// 不往后台队列挪：`NSAttributedString` 的 documentType 初始化器不保证线程安全，
@@ -217,9 +217,9 @@ struct ClipDetailPreview: View {
     /// 大图：保持比例，双指可缩放
     @ViewBuilder
     private var imageContent: some View {
-        if let image = item.thumbnail {
-            ZoomableImage(image: image)
-        } else {
+        OriginalClipImage(item: item) { image, size in
+            ZoomableImage(image: image, size: size)
+        } placeholder: {
             // CloudKit 的图片资产还没下载下来
             ZStack {
                 CopyoTheme.fill
@@ -397,6 +397,8 @@ struct ChunkedText: View {
 /// 平移手势会和纵向滚动打架，捏合本身与滚动不冲突。
 private struct ZoomableImage: View {
     let image: UIImage
+    /// 原图的尺寸。先顶上来的缩略图比例有取整误差，版面按这个算才不会在换上原图时动一下
+    let size: CGSize
 
     @State private var scale: CGFloat = 1
     @GestureState private var pinch: CGFloat = 1
@@ -413,7 +415,7 @@ private struct ZoomableImage: View {
     /// 圆角与缩放裁切就都落在留白的边上了。
     private var displaySize: CGSize {
         let width = containerWidth > 0 ? containerWidth : 320
-        let ratio = image.size.height > 0 ? image.size.width / image.size.height : 1
+        let ratio = size.height > 0 ? size.width / size.height : 1
         guard ratio > 0 else { return CGSize(width: width, height: Self.maxHeight) }
         let fitted = CGSize(width: width, height: width / ratio)
         guard fitted.height > Self.maxHeight else { return fitted }

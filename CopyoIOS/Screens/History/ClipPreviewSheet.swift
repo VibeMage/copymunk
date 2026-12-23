@@ -41,14 +41,22 @@ struct ClipPreviewSheet: View {
     private func body(for item: ClipItem) -> some View {
         switch item.kind {
         case .image:
-            if let image = item.thumbnail {
+            OriginalClipImage(item: item) { image, size in
                 Image(uiImage: image)
                     .resizable()
-                    .scaledToFit()
+                    .aspectRatio(size, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: CopyoTheme.Radius.inner, style: .continuous))
                     // 没有标签的 `Image` 旁白会整个跳过，这一屏就只剩标题可读了
                     .accessibilityLabel(String(localized: "Image"))
-                if let meta = item.imageMetadata {
+            } placeholder: {
+                // 图还没到：占住一块地方，别让这一屏只剩标题
+                CopyoTheme.fill
+                    .frame(height: 160)
+                    .clipShape(RoundedRectangle(cornerRadius: CopyoTheme.Radius.inner, style: .continuous))
+                    .accessibilityHidden(true)
+            }
+            ClipImageInfoReader(item: item) { meta in
+                if let meta {
                     Text(meta)
                         .font(CopyoTheme.Fonts.footnote)
                         .foregroundStyle(CopyoTheme.labelSecondary)

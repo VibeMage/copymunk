@@ -180,7 +180,7 @@ struct PinboardContentScreen: View {
             Button {
                 model.copy(item)
             } label: {
-                ClipCard(item: item)
+                ClipCard(item: item, width: columnWidth)
             }
             .buttonStyle(.plain)
             .contextMenu { cardMenu(for: item) }
@@ -260,11 +260,11 @@ struct PinboardContentScreen: View {
     ///
     /// 写不成就退回原来的 `UIImage` / 纯文本——少一层格式，总好过分享面板弹不出来。
     private static func activityItems(for item: ClipItem) -> [Any] {
-        if item.kind == .image, let data = item.imageData {
+        if item.kind == .image, let data = item.originalImageData {
             if let url = temporaryFile(data, named: shareFileName(for: item), pathExtension: "png") {
                 return [url]
             }
-            if let image = item.thumbnail { return [image] }
+            if let image = UIImage(data: data) { return [image] }
         }
         if item.kind == .richText, let rtf = item.rtfData,
            let url = temporaryFile(rtf, named: shareFileName(for: item), pathExtension: "rtf") {

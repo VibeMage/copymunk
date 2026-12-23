@@ -9,6 +9,8 @@ struct ClipCard: View {
     let item: ClipItem
     /// 紧凑版（Slide Over、键盘扩展、小组件）：内距 10、字号降一档、截断行数减半
     var dense: Bool = false
+    /// 卡片大概多宽，只用来决定图片解多大；真正的宽度由布局定
+    var width: CGFloat = 240
     /// 2pt 环 + 5pt 光晕（硬件键盘焦点）
     var isFocused: Bool = false
     /// 拖拽 / 长按预览：放大并倾斜
@@ -266,38 +268,7 @@ struct ClipCard: View {
     }
 
     private var imageContent: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // 框先由 Color.clear 定好（列宽 × 缩略图高），图片放在 overlay 里铺满再裁掉。
-            // 不能让图片自己参与布局：scaledToFill 的横图在固定高度下算出来比列宽宽，
-            // 这个宽度会经 maxWidth: .infinity 一路传给卡片，把瀑布流撑出屏幕、压住另一列。
-            // Mac 版 ClipCardBody 也是这个写法
-            Color.clear
-                .frame(maxWidth: .infinity)
-                .frame(height: dense ? CopyoTheme.Metrics.thumbnailDense : CopyoTheme.Metrics.thumbnail)
-                .overlay {
-                    if let thumbnail = item.thumbnail {
-                        Image(uiImage: thumbnail)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        // CloudKit 的图片资产还没下载下来：给一个占位块，不要留空洞
-                        ZStack {
-                            CopyoTheme.fill
-                            Image(systemName: "photo")
-                                .font(.title2)
-                                .foregroundStyle(CopyoTheme.labelTertiary)
-                        }
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: CopyoTheme.Radius.inner, style: .continuous))
-            if let meta = item.imageMetadata, !dense {
-                Text(meta)
-                    .font(.caption)
-                    .foregroundStyle(CopyoTheme.labelSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-        }
+        ClipThumbnail(item: item, width: max(1, width - pad * 2), dense: dense)
     }
 
     private var fileContent: some View {
