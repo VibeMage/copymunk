@@ -386,6 +386,8 @@ private struct FolderSyncSections: View {
         }
         SettingsFooter("Any folder all of your devices share works — for example a folder inside iCloud Drive, or a company drive. Copymunk keeps its files in its own subfolder and can only reach the folder you pick here.")
             .task { refreshFolderPath() }
+            // 页面开着时卷挂上了、计时器自己恢复：路径也要跟着重读
+            .onChange(of: lastError) { refreshFolderPath() }
             // 同步目录可能在应用不活跃时被删除/卸载，回到前台时重新确认一次，
             // 否则这一页会一直显示早已失效的旧路径。
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -522,7 +524,7 @@ private struct FolderSyncSections: View {
     ///
     /// 计时器原本没跑时 `updateActivation()` → `start()` 已经同步过一轮，再补一轮就是在主线程上
     /// 连着导出导入两遍；计时器原本在跑时 `start()` 直接返回，才需要这里补。`lastSyncedAt`
-    /// 变没变就是「刚才同步过没有」，不用去碰 SyncService 的私有计时器。
+    /// 变没变就是「刚才同步成功过没有」，不用去碰 SyncService 的私有计时器；没成功的多试一轮无妨。
     private func applyFolderChange() {
         let service = AppDelegate.shared?.syncService
         let before = UserDefaults.standard.double(forKey: SyncService.lastSyncedAtKey)

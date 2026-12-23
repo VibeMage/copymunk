@@ -118,11 +118,16 @@ final class SyncService {
     /// 设置页用 NSOpenPanel 取得授权后存下安全作用域书签，这里再解析回 URL。
     static let bookmarkKey = "syncFolderBookmark"
 
-    static var syncRoot: URL? {
+    static var syncRoot: URL? { resolveRoot(options: [.withSecurityScope]) }
+
+    /// 用户选过目录没有。选过但眼下解析不出来（卷没挂上）是「够不着」，不是「没选」
+    static var hasChosenFolder: Bool { UserDefaults.standard.data(forKey: bookmarkKey) != nil }
+
+    private static func resolveRoot(options: URL.BookmarkResolutionOptions) -> URL? {
         guard let data = UserDefaults.standard.data(forKey: bookmarkKey) else { return nil }
         var isStale = false
         guard let url = try? URL(resolvingBookmarkData: data,
-                                 options: [.withSecurityScope],
+                                 options: options,
                                  relativeTo: nil,
                                  bookmarkDataIsStale: &isStale) else { return nil }
         // 书签能解析不代表还能访问：拿不到安全作用域时必须报告「没有同步目录」，
@@ -166,6 +171,11 @@ final class SyncService {
 
     static var isAvailable: Bool { syncRoot != nil }
 
+#if !APPSTORE
+    /// 直接分发版有默认目录，不存在「没选」
+    static let hasChosenFolder = true
+#endif
+
     /// 只有「文件夹」这一种同步方式会用到本服务；关闭与 iCloud 方式下计时器必须停住，
     /// 否则 iCloud 同步的删除刚生效就会被快照重新导入回来。
     ///
@@ -188,11 +198,10 @@ final class SyncService {
             stop()
         }
         activeRoot = root
-        let available = root != nil
-#else
-        let available = Self.isAvailable
 #endif
-        if isEnabled && available {
+        // 目录眼下够不着也要起计时器：网络盘、外置盘常常比 App 晚挂上，每轮再看一眼，
+        // 挂上了自己恢复。够不着的那几轮由 syncNow 记成失败，不会显示正常
+        if isEnabled && Self.hasChosenFolder {
             start()
         } else {
             stop()
@@ -204,7 +213,7 @@ final class SyncService {
         syncNow()
         let t = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.syncNow()
+                self?.syncNow(unattended: true)
             }
         }
         RunLoop.main.add(t, forMode: .common)
@@ -216,10 +225,13 @@ final class SyncService {
         timer = nil
     }
 
-    func syncNow() {
-        guard isEnabled else { return }
+    /// - Parameter unattended: 计时器触发。只看卷挂上没有，不替用户去挂载、也不弹登录框，
+    ///   否则连不上的网络盘会每 30 秒卡住主线程一次
+    func syncNow(unattended: Bool = false) {
+        guard isEnabled, Self.hasChosenFolder else { return }
 #if APPSTORE
-        guard let picked = Self.syncRoot else {
+        guard let picked = Self.resolveRoot(options: unattended ? [.withSecurityScope, .withoutMounting, .withoutUI]
+                                                                : [.withSecurityScope]) else {
             Self.recordFailure(.noAccess)
             return
         }

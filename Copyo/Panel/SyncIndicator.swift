@@ -32,20 +32,16 @@ enum SyncIndicator: Equatable {
             // 没挂上镜像（没签 entitlement、建容器失败、改了方式还没重启）一律算需要处理
             return active && containerError.isEmpty ? .icloudOK : .icloudNeedsAttention
         case .folder:
-            let failure = SyncService.lastFailure
 #if APPSTORE
-            guard SyncService.isAvailable else {
-                return failure == .noAccess ? .folderNeedsAttention : .folderUnset
-            }
-#else
-            // 直接分发版默认走 iCloud Drive，不存在「没选目录」；目录够不着就是需要处理
-            guard SyncService.isAvailable else { return .folderNeedsAttention }
+            guard SyncService.hasChosenFolder else { return .folderUnset }
 #endif
-            // 目录在不等于写得进去（只读、盘满），还要看最近一轮的结果
-            switch failure {
+            // 目录在不等于写得进去（只读、盘满），所以先看最近一轮的结果；已知够不着时也不必再碰
+            // 文件系统——解析书签可能会去挂载连不上的网络盘，卡住面板呼出
+            switch SyncService.lastFailure {
             case .noAccess?: return .folderNeedsAttention
             case .incomplete?: return .folderIncomplete
-            case nil: return .folderOK
+            // 直接分发版默认走 iCloud Drive，不存在「没选目录」；目录够不着就是需要处理
+            case nil: return SyncService.isAvailable ? .folderOK : .folderNeedsAttention
             }
         }
     }
