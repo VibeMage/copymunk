@@ -260,6 +260,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CloudSyncStatus.record(pushError: "")
     }
 
+    /// 入库要先等内容稳定下来（ClipboardMonitor.quietPeriod），刚复制完就退出的话那一条还没写。
+    /// 菜单、⌘Q、几条重启自己的路最后都走 NSApp.terminate，都经过这里。
+    /// 没在记录时它什么都不做；「删除所有数据」已经对齐过基线，删除前复制的不会又记回来
+    func applicationWillTerminate(_ notification: Notification) {
+        monitor?.captureNow()
+    }
+
     /// 用户在 Applications 里再次双击 Copyo 时呼出面板（否则毫无反应，会以为应用坏了）
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         panelController.show()
