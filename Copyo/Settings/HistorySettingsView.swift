@@ -41,7 +41,11 @@ struct HistorySettingsView: View {
                 dangerRow(title: Text("Clear History…"),
                           subtitle: Text("Only removes entries that aren’t pinned to a Pinboard"),
                           tile: SettingsTile(color: CopyoTheme.destructive, symbol: "trash")) {
-                    showClearConfirm = true
+                    if let app = AppDelegate.shared, app.storeUnavailable {
+                        app.explainStoreUnavailable()
+                    } else {
+                        showClearConfirm = true
+                    }
                 }
                 SettingsSeparator()
                 dangerRow(title: Text("Delete All Data…"),

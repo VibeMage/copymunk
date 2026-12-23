@@ -23,6 +23,13 @@ enum SyncIndicator: Equatable {
         // 演示模式拍的是设计稿主态（icloud-ok）；读真实偏好的话，开发机设的同步方式会漏进截图，
         // 而且 SyncMode.current 在键缺失时还会把迁移结果写回真实偏好
         if MacDemoData.isEnabled { return .icloudOK }
+        if AppDelegate.shared?.storeUnavailable == true {
+            switch SyncMode.current {
+            case .off: return .hidden
+            case .icloud: return .icloudNeedsAttention
+            case .folder: return .folderIncomplete
+            }
+        }
         switch SyncMode.current {
         case .off:
             return .hidden

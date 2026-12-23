@@ -106,8 +106,14 @@ struct PanelRootView: View {
             topRow(resultCount: items.count)
             if historyIsEmpty {
                 Spacer().frame(height: 12)
-                historyEmptyState
-                    .frame(height: 220)
+                Group {
+                    if AppDelegate.shared?.storeUnavailable == true {
+                        storeUnavailableState
+                    } else {
+                        historyEmptyState
+                    }
+                }
+                .frame(height: 220)
             } else {
                 Spacer().frame(height: 10)
                 filterRow
@@ -349,6 +355,34 @@ struct PanelRootView: View {
         emptyIllustration(title: String(localized: "Nothing here yet"),
                           body: String(localized: "Anything you copy shows up here. Copymunk records it in the background — there is nothing you need to do."),
                           showsHotkey: (AppDelegate.shared?.hotkeyStatus ?? .active) == .active)
+    }
+
+    /// 历史打不开：这时手里是空的内存库，不记录任何东西，所以面板里只有这一屏，直到修好为止
+    private var storeUnavailableState: some View {
+        HStack(spacing: 24) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 44))
+                .foregroundStyle(CopyoTheme.warning)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Can’t open your history")
+                    .font(CopyoTheme.Dense.Font.emptyTitle)
+                    .foregroundStyle(CopyoTheme.label)
+                Text("New clips won’t be saved until this is fixed.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(metaColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Button("Try Again") { AppDelegate.shared?.retryStore() }
+                    if AppDelegate.shared?.storeURL != nil {
+                        Button("Back Up and Start Over") { AppDelegate.shared?.backUpAndStartOver() }
+                    }
+                }
+                .padding(.top, 6)
+            }
+            .frame(maxWidth: 420, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func emptyIllustration(title: String, body: String, showsHotkey: Bool) -> some View {

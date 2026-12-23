@@ -51,6 +51,13 @@ final class SyncService {
         defaults.set(ids, forKey: pastDeviceIDsKey)
     }
 
+    /// 历史重建之后换一个设备标识，快照从此写进新文件。沿用旧标识的话，下一轮就会用空历史
+    /// 盖掉同步文件夹里那份好快照。旧标识仍算自己的（knownDeviceIDs）：不会被导回来，「删除所有数据」也会删它
+    static func startNewSnapshotFile() {
+        registerCurrentDeviceID()
+        UserDefaults.standard.removeObject(forKey: deviceIDKey)
+    }
+
     // MARK: - 目录与设备标识
 
     static var deviceID: String {
@@ -184,7 +191,9 @@ final class SyncService {
     /// 上面那句要避免的。设置页现在会在这种切换时当场拦下并回退选择器，所以这个状态
     /// 正常走不到；这一条留着，因为它才是这个不变式本身。
     var isEnabled: Bool {
+        // 历史打不开时手里只有一个空的内存库：一导出就盖掉本机的好快照，一导入游标就前进
         SyncMode.current == .folder && AppDelegate.shared?.cloudKitActive != true
+            && AppDelegate.shared?.storeUnavailable != true
     }
 
     // MARK: - 生命周期

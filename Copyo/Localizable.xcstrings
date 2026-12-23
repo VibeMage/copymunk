@@ -4916,6 +4916,220 @@
         }
       }
     },
+    "Back Up and Start Over": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "النسخ الاحتياطي والبدء من جديد"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichern und neu beginnen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hacer copia y empezar de nuevo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sauvegarder et recommencer"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cadangkan dan Mulai dari Awal"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esegui il backup e ricomincia"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックアップして最初からやり直す"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백업하고 새로 시작"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maak reservekopie en begin opnieuw"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrób kopię i zacznij od nowa"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fazer Backup e Recomeçar"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить копию и начать заново"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "สำรองข้อมูลแล้วเริ่มใหม่"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yedekle ve Baştan Başla"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sao lưu và bắt đầu lại"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份并重新开始"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "備份並重新開始"
+          }
+        }
+      }
+    },
+    "Back up this history and start over?": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هل تريد نسخ هذا السجل احتياطيًا والبدء من جديد؟"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen Verlauf sichern und neu beginnen?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Hacer una copia de este historial y empezar de nuevo?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sauvegarder cet historique et recommencer ?"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cadangkan riwayat ini dan mulai dari awal?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eseguire il backup di questa cronologia e ricominciare?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この履歴をバックアップして最初からやり直しますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 기록을 백업하고 새로 시작하겠습니까?"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reservekopie van deze geschiedenis maken en opnieuw beginnen?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrobić kopię tej historii i zacząć od nowa?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fazer backup deste histórico e recomeçar?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить копию этой истории и начать заново?"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "สำรองประวัตินี้แล้วเริ่มใหม่หรือไม่"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu geçmiş yedeklenip baştan başlansın mı?"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sao lưu lịch sử này và bắt đầu lại?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份这份历史并重新开始？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要備份這份歷史記錄並重新開始嗎？"
+          }
+        }
+      }
+    },
     "Cancel": {
       "extractionState": "manual",
       "localizations": {
@@ -5126,6 +5340,113 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法存取這個資料夾"
+          }
+        }
+      }
+    },
+    "Can’t open your history": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتعذّر فتح السجل"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Verlauf lässt sich nicht öffnen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede abrir tu historial"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’ouvrir votre historique"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidak dapat membuka riwayat Anda"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile aprire la cronologia"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "履歴を開けません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록을 열 수 없음"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kan je geschiedenis niet openen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można otworzyć historii"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não é possível abrir seu histórico"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удается открыть историю"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เปิดประวัติของคุณไม่ได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geçmişiniz açılamıyor"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể mở lịch sử của bạn"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "历史打不开"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法打開歷史記錄"
           }
         }
       }
@@ -8019,6 +8340,113 @@
         }
       }
     },
+    "Copymunk could not back up your history.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر على Copymunk نسخ السجل احتياطيًا."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk konnte deinen Verlauf nicht sichern."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk no ha podido hacer la copia de tu historial."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk n’a pas pu sauvegarder votre historique."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk tidak dapat mencadangkan riwayat Anda."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk non ha potuto eseguire il backup della cronologia."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunkは履歴をバックアップできませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk가 기록을 백업할 수 없었습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk kon geen reservekopie van je geschiedenis maken."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk nie mógł zrobić kopii historii."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Copymunk não conseguiu fazer backup do seu histórico."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk не удалось сохранить копию истории."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk สำรองประวัติของคุณไม่ได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk geçmişinizi yedekleyemedi."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk không thể sao lưu lịch sử của bạn."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk 没能备份你的历史。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk 無法備份你的歷史記錄。"
+          }
+        }
+      }
+    },
     "Copymunk could not delete your clipboard history.": {
       "extractionState": "manual",
       "localizations": {
@@ -8978,6 +9406,113 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copymunk 常駐在選單列中（右上角的花栗鼠圖像）。\n\n• 隨時按下 %@ 即可叫出剪貼板面板\n• 你拷貝的所有內容都會自動儲存，直接輸入即可搜尋\n• 選取項目後按下 Return 將它放回剪貼板，再由你自己按 ⌘V 貼上；⇧Return 會以純文字拷貝\n• 按一下面板中的齒輪，或在選單列圖像上按右鍵，即可打開設定"
+          }
+        }
+      }
+    },
+    "Copymunk moves the history file and its images to a backup folder, then creates a new history. Nothing is deleted, but Copymunk won’t show what is in the backup.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ينقل Copymunk ملف السجل وصوره إلى مجلد نسخ احتياطي، ثم ينشئ سجلًا جديدًا. لا يُحذف أي شيء، لكن Copymunk لن يعرض ما في النسخة الاحتياطية."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk bewegt die Verlaufsdatei und ihre Bilder in einen Backup-Ordner und legt dann einen neuen Verlauf an. Es wird nichts gelöscht, aber Copymunk zeigt den Inhalt des Backups nicht an."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk mueve el archivo del historial y sus imágenes a una carpeta de copia de seguridad y luego crea un historial nuevo. No se elimina nada, pero Copymunk no mostrará lo que hay en la copia."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk déplace le fichier de l’historique et ses images dans un dossier de sauvegarde, puis crée un nouvel historique. Rien n’est supprimé, mais Copymunk n’affichera pas le contenu de la sauvegarde."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk memindahkan file riwayat beserta gambarnya ke folder cadangan, lalu membuat riwayat baru. Tidak ada yang dihapus, tetapi Copymunk tidak akan menampilkan isi cadangan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk sposta il file della cronologia e le relative immagini in una cartella di backup, poi crea una nuova cronologia. Non viene eliminato nulla, ma Copymunk non mostrerà il contenuto del backup."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunkは履歴のファイルと画像をバックアップフォルダに移動してから、新しい履歴を作成します。何も削除されませんが、バックアップの中身はCopymunkに表示されません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk가 기록 파일과 이미지를 백업 폴더로 옮긴 다음 새 기록을 만듭니다. 아무것도 삭제되지 않지만 백업에 있는 내용은 Copymunk에 표시되지 않습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk verplaatst het geschiedenisbestand en de afbeeldingen naar een reservekopiemap en maakt daarna een nieuwe geschiedenis aan. Er wordt niets verwijderd, maar Copymunk toont niet wat er in de reservekopie zit."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk przeniesie plik historii i jego obrazy do folderu kopii zapasowej, a następnie utworzy nową historię. Nic nie zostanie usunięte, ale Copymunk nie będzie pokazywać zawartości kopii."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Copymunk move o arquivo do histórico e suas imagens para uma pasta de backup e depois cria um histórico novo. Nada é apagado, mas o Copymunk não mostrará o que está no backup."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk переместит файл истории и его изображения в папку резервной копии, а затем создаст новую историю. Ничего не удаляется, но содержимое копии в Copymunk отображаться не будет."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk จะย้ายไฟล์ประวัติและรูปภาพไปไว้ในโฟลเดอร์สำรองข้อมูล แล้วสร้างประวัติใหม่ ไม่มีอะไรถูกลบ แต่ Copymunk จะไม่แสดงสิ่งที่อยู่ในข้อมูลสำรอง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk geçmiş dosyasını ve görüntülerini bir yedekleme klasörüne taşır, ardından yeni bir geçmiş oluşturur. Hiçbir şey silinmez, ancak Copymunk yedektekileri göstermez."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk di chuyển tệp lịch sử và các hình ảnh của tệp vào thư mục sao lưu, sau đó tạo lịch sử mới. Không có gì bị xóa, nhưng Copymunk sẽ không hiển thị nội dung trong bản sao lưu."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk 会把历史文件和里面的图片移到备份文件夹，再重新建一份历史。什么都不会删除，但备份里的内容不会再显示在 Copymunk 里。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk 會將歷史檔案和其中的圖片移到備份資料夾，再重新建立歷史記錄。不會刪除任何東西，但備份中的內容不會再顯示於 Copymunk。"
           }
         }
       }
@@ -14221,6 +14756,113 @@
           "stringUnit": {
             "state": "translated",
             "value": "新增 Pinboard…"
+          }
+        }
+      }
+    },
+    "New clips won’t be saved until this is fixed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لن تُحفظ العناصر الجديدة حتى يُحل هذا الأمر."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Einträge werden erst wieder gesichert, wenn das behoben ist."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los elementos nuevos no se guardarán hasta que esto se solucione."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les nouveaux éléments ne seront pas enregistrés tant que ce problème persiste."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Item baru tidak akan disimpan sampai masalah ini diatasi."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I nuovi elementi non verranno salvati finché il problema non sarà risolto."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解決するまで、新しい項目は保存されません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "문제가 해결될 때까지 새 항목은 저장되지 않습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieuwe items worden pas weer bewaard als dit is opgelost."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowe elementy nie będą zachowywane, dopóki problem nie zostanie rozwiązany."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os itens novos não serão salvos até que isso seja resolvido."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новые элементы не будут сохраняться, пока проблема не устранена."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รายการใหม่จะไม่ถูกบันทึกจนกว่าจะแก้ไขปัญหานี้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu sorun giderilene kadar yeni öğeler kaydedilmez."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các mục mới sẽ không được lưu cho đến khi sự cố này được khắc phục."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修好之前，新内容不会保存。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修復之前，新內容不會儲存。"
           }
         }
       }
@@ -19789,6 +20431,113 @@
         }
       }
     },
+    "Show in Finder": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إظهار في فايندر"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Finder zeigen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar en el Finder"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher dans le Finder"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tampilkan di Finder"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra nel Finder"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finderに表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder에서 보기"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toon in Finder"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokaż w Finderze"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar no Finder"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать в Finder"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "แสดงใน Finder"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder’da Göster"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiển thị trong Finder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在访达中显示"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示於 Finder"
+          }
+        }
+      }
+    },
     "Some images were left in your sync folder. Copymunk could not delete them, or could not tell whether your other Macs still use them.": {
       "extractionState": "manual",
       "localizations": {
@@ -21501,6 +22250,113 @@
         }
       }
     },
+    "The history file has not been deleted, and syncing is paused. If trying again doesn’t help, you can move the file to a backup folder and start a new history.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يُحذف ملف السجل، والمزامنة متوقفة مؤقتًا. إذا لم تنفع إعادة المحاولة، يمكنك نقل الملف إلى مجلد نسخ احتياطي وبدء سجل جديد."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Verlaufsdatei wurde nicht gelöscht und die Synchronisierung ist angehalten. Hilft ein erneuter Versuch nicht, kannst du die Datei in einen Backup-Ordner bewegen und einen neuen Verlauf beginnen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo del historial no se ha eliminado y la sincronización está en pausa. Si reintentarlo no sirve, puedes mover el archivo a una carpeta de copia de seguridad y empezar un historial nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier de l’historique n’a pas été supprimé et la synchronisation est en pause. Si réessayer ne suffit pas, vous pouvez déplacer le fichier dans un dossier de sauvegarde et commencer un nouvel historique."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File riwayat tidak dihapus, dan penyelarasan dijeda. Jika mencoba lagi tidak membantu, Anda dapat memindahkan file itu ke folder cadangan dan memulai riwayat baru."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il file della cronologia non è stato eliminato e la sincronizzazione è in pausa. Se riprovare non basta, puoi spostare il file in una cartella di backup e iniziare una nuova cronologia."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "履歴のファイルは削除されていません。同期は一時停止しています。再試行しても開けない場合は、ファイルをバックアップフォルダに移動して、新しい履歴を始められます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록 파일은 삭제되지 않았으며 동기화는 일시 정지되었습니다. 다시 시도해도 해결되지 않으면 파일을 백업 폴더로 옮기고 새 기록을 시작할 수 있습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het geschiedenisbestand is niet verwijderd en de synchronisatie is gepauzeerd. Als opnieuw proberen niet helpt, kun je het bestand naar een reservekopiemap verplaatsen en een nieuwe geschiedenis beginnen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik historii nie został usunięty, a synchronizacja jest wstrzymana. Jeśli ponowna próba nie pomoże, możesz przenieść plik do folderu kopii zapasowej i zacząć nową historię."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O arquivo do histórico não foi apagado e a sincronização está pausada. Se tentar novamente não resolver, você pode mover o arquivo para uma pasta de backup e começar um histórico novo."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл истории не удален, синхронизация приостановлена. Если повторная попытка не поможет, можно переместить файл в папку резервной копии и начать новую историю."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ไฟล์ประวัติไม่ได้ถูกลบ และการเชื่อมข้อมูลหยุดพักไว้ หากลองอีกครั้งแล้วยังไม่ได้ผล คุณสามารถย้ายไฟล์ไปไว้ในโฟลเดอร์สำรองข้อมูลแล้วเริ่มประวัติใหม่ได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geçmiş dosyası silinmedi ve eşzamanlama duraklatıldı. Yeniden denemek işe yaramazsa dosyayı bir yedekleme klasörüne taşıyıp yeni bir geçmiş başlatabilirsiniz."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp lịch sử chưa bị xóa và việc đồng bộ hóa đang tạm dừng. Nếu thử lại không được, bạn có thể di chuyển tệp vào thư mục sao lưu và bắt đầu lịch sử mới."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "历史文件没有被删除，同步已暂停。如果重试没有用，可以把它移到备份文件夹，重新建一份历史。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歷史檔案沒有被刪除，同步已暫停。如果再試一次仍然無效，可以將它移到備份資料夾，重新建立歷史記錄。"
+          }
+        }
+      }
+    },
     "The same deletion is queued for your iCloud private database and your other Macs. Keep Copymunk open and signed in to iCloud until it finishes — Copymunk cannot tell you when that is.": {
       "extractionState": "manual",
       "localizations": {
@@ -22460,6 +23316,113 @@
           "stringUnit": {
             "state": "translated",
             "value": "這會刪除所有未釘選到 Pinboard 的剪貼板記錄。已釘選的項目和 Pinboard 會保留——若要一併刪除，請使用「刪除所有資料」。此動作無法還原。"
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعادة المحاولة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut versuchen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reintentar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réessayer"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coba Lagi"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riprova"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再試行"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 시도"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probeer opnieuw"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spróbuj ponownie"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tentar Novamente"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторить"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ลองอีกครั้ง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden Dene"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thử lại"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再試一次"
           }
         }
       }
@@ -24065,6 +25028,113 @@
           "stringUnit": {
             "state": "translated",
             "value": "你的歷史記錄只存在於這台 Mac 和你選擇的同步位置中。Copymunk 不收集任何資料。"
+          }
+        }
+      }
+    },
+    "Your old history was backed up": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم نسخ سجلك القديم احتياطيًا"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein alter Verlauf wurde gesichert"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se ha hecho una copia de tu historial anterior"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre ancien historique a été sauvegardé"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riwayat lama Anda telah dicadangkan"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il backup della vecchia cronologia è stato eseguito"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以前の履歴をバックアップしました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전 기록이 백업되었습니다"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er is een reservekopie van je oude geschiedenis gemaakt"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrobiono kopię starej historii"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foi feito backup do seu histórico antigo"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копия старой истории сохранена"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "สำรองประวัติเก่าของคุณแล้ว"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eski geçmişiniz yedeklendi"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã sao lưu lịch sử cũ của bạn"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旧的历史已经备份"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "舊的歷史記錄已備份"
           }
         }
       }

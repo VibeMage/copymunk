@@ -29,13 +29,23 @@ struct SyncSettingsView: View {
             }
             SettingsFooter(modeDescription)
 
-            switch mode {
-            case .off:
-                EmptyView()
-            case .folder:
-                FolderSyncSections()
-            case .icloud:
-                CloudKitSyncSections(needsRestartToStart: needsRestartToStart)
+            if AppDelegate.shared?.storeUnavailable == true {
+                // 历史打不开时两种同步都停着，下面那些「已同步」「历史一条不少」此刻都不成立
+                SettingsGroup {
+                    SettingsRow(title: Text("Can’t open your history"),
+                                subtitle: Text("New clips won’t be saved until this is fixed."),
+                                lead: { SettingsStatusIcon(symbol: "exclamationmark.triangle.fill", color: CopyoTheme.warning) },
+                                trailing: { Button("Try Again") { AppDelegate.shared?.retryStore() } })
+                }
+            } else {
+                switch mode {
+                case .off:
+                    EmptyView()
+                case .folder:
+                    FolderSyncSections()
+                case .icloud:
+                    CloudKitSyncSections(needsRestartToStart: needsRestartToStart)
+                }
             }
 
             if cloudWipePending || icloudCopyMayRemain {
