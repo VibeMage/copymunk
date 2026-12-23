@@ -63,6 +63,18 @@ final class StoreRecoveryTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: store), Data("store".utf8))
     }
 
+    /// 备份名是起名时的本机时间。之后换了时区，那个钟点在当地可能被夏令时跳过，照样要认得
+    func testRecognizesABackupNamedInAnotherTimeZone() throws {
+        let original = NSTimeZone.default
+        defer { NSTimeZone.default = original }
+        NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let store = try CopyoStore.storeURL(in: root)
+        let backup = root.appendingPathComponent("Copyo Backup 2026-03-08 023000")
+        try fileManager.createDirectory(at: backup, withIntermediateDirectories: true)
+        try Data().write(to: backup.appendingPathComponent("Copyo.store"))
+        XCTAssertEqual(try CopyoStore.backups(ofStoreAt: store).map(\.lastPathComponent), [backup.lastPathComponent])
+    }
+
     /// 有一样删不掉时要抛错，剩下的还认得出来，下次能接着删
     func testKeepsABackupRecognizableWhenRemovalFails() throws {
         let store = try CopyoStore.storeURL(in: root)

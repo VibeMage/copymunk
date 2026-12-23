@@ -40,6 +40,9 @@ public extension CopyoStore {
         }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
+        // 这里只确认日期是真的，不关心是哪一刻。用本机时区的话，起名之后换过时区，
+        // 那个钟点又正好被当地的夏令时跳过，就会认不出来
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = "yyyy-MM-dd HHmmss"
         // 换算回去要一模一样：解析本身很宽松，少写一位、前后带别的字符都可能放过
         let stamp = parts[0] + " " + parts[1]
