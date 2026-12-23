@@ -15188,6 +15188,113 @@
         }
       }
     },
+    "None of it is removed until you have copied %lld newer clips.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لن يُزال أي منها إلى أن تنسخ عناصر أحدث يبلغ عددها %lld."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts davon wird entfernt, bis du %lld neuere Einträge kopiert hast."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se eliminará nada de ello hasta que hayas copiado %lld elementos más recientes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien de ce contenu n’est supprimé tant que vous n’avez pas copié %lld éléments plus récents."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidak satu pun dihapus sampai Anda menyalin %lld item yang lebih baru."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nulla di tutto ciò verrà rimosso finché non avrai copiato %lld elementi più recenti."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その後、新たに%lld件コピーするまで削除されません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이후 새 항목을 %lld개 복사할 때까지 그중 아무것도 제거되지 않습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daarvan wordt niets verwijderd totdat je %lld nieuwere items hebt gekopieerd."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nic z tego nie zostanie usunięte, dopóki nie skopiujesz tylu nowszych elementów: %lld."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada disso será removido até você copiar %lld itens mais recentes."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ничего из этого не будет удалено, пока вы не скопируете столько новых элементов: %lld."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "จะไม่มีรายการใดในนั้นถูกลบออกจนกว่าคุณจะคัดลอกรายการใหม่ครบ %lld รายการ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siz %lld yeni öğe kopyalayana kadar bunların hiçbiri kaldırılmaz."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không mục nào trong số đó bị xóa cho đến khi bạn sao chép thêm %lld mục mới hơn."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再复制 %lld 条新内容之前，不会被清掉。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再拷貝 %lld 個新項目之前，不會被移除。"
+          }
+        }
+      }
+    },
     "Not Now": {
       "extractionState": "manual",
       "localizations": {
@@ -22464,113 +22571,6 @@
         }
       }
     },
-    "They stay there until you have copied %lld newer ones.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تبقى هناك إلى أن تنسخ عناصر أحدث يبلغ عددها %lld."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dort bleiben sie, bis du %lld neuere kopiert hast."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Permanecerán ahí hasta que hayas copiado %lld más recientes."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ils y restent jusqu’à ce que vous en ayez copié %lld plus récents."
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semuanya tetap di sana sampai Anda menyalin %lld item yang lebih baru."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ci resteranno finché non ne avrai copiati %lld più recenti."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "その後、新たに%lld件コピーするまで履歴に残ります。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이후 새 항목을 %lld개 복사할 때까지 기록에 남아 있습니다."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ze blijven daar totdat je %lld nieuwere hebt gekopieerd."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pozostaną tam, dopóki nie skopiujesz tylu nowszych elementów: %lld."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eles ficam lá até você copiar %lld mais recentes."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Они останутся там, пока вы не скопируете столько новых элементов: %lld."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "รายการเหล่านั้นจะอยู่ที่นั่นจนกว่าคุณจะคัดลอกรายการใหม่ครบ %lld รายการ"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Siz %lld yeni öğe kopyalayana kadar orada kalırlar."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chúng sẽ ở đó cho đến khi bạn sao chép thêm %lld mục mới hơn."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "它们会一直留着，直到你又复制了 %lld 条新内容。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "它們會一直保留，直到你又拷貝了 %lld 個新項目。"
-          }
-        }
-      }
-    },
     "This Mac has synced with iCloud before. Copymunk cannot touch the iCloud copy while sync is off — set Sync to iCloud, reopen Copymunk and delete again to remove that copy too.": {
       "extractionState": "manual",
       "localizations": {
@@ -25139,43 +25139,43 @@
         }
       }
     },
-    "Your other devices use their own limits and may remove them sooner.": {
+    "Your other devices use their own limits and may remove clips sooner.": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تستخدم أجهزتك الأخرى حدودها الخاصة وقد تزيلها قبل ذلك."
+            "value": "تستخدم أجهزتك الأخرى حدودها الخاصة وقد تزيل العناصر قبل ذلك."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine anderen Geräte haben eigene Limits und entfernen sie möglicherweise früher."
+            "value": "Deine anderen Geräte haben eigene Limits und entfernen Einträge möglicherweise früher."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tus otros dispositivos usan sus propios límites y podrían eliminarlos antes."
+            "value": "Tus otros dispositivos usan sus propios límites y podrían eliminar elementos antes."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vos autres appareils ont leurs propres limites et peuvent les supprimer plus tôt."
+            "value": "Vos autres appareils ont leurs propres limites et peuvent supprimer des éléments plus tôt."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Perangkat Anda yang lain memakai batasnya sendiri dan mungkin menghapusnya lebih cepat."
+            "value": "Perangkat Anda yang lain memakai batasnya sendiri dan mungkin menghapus item lebih cepat."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gli altri tuoi dispositivi hanno limiti propri e potrebbero rimuoverli prima."
+            "value": "Gli altri tuoi dispositivi hanno limiti propri e potrebbero rimuovere elementi prima."
           }
         },
         "ja": {
@@ -25193,55 +25193,55 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Je andere apparaten hanteren hun eigen limiet en kunnen ze eerder verwijderen."
+            "value": "Je andere apparaten hanteren hun eigen limiet en kunnen items eerder verwijderen."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inne Twoje urządzenia mają własne limity i mogą usunąć je wcześniej."
+            "value": "Inne Twoje urządzenia mają własne limity i mogą usunąć elementy wcześniej."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seus outros dispositivos usam limites próprios e podem removê-los antes."
+            "value": "Seus outros dispositivos usam limites próprios e podem remover itens antes."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "На других ваших устройствах действуют свои лимиты, и они могут удалить их раньше."
+            "value": "На других ваших устройствах действуют свои лимиты, и они могут удалить элементы раньше."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "อุปกรณ์เครื่องอื่นของคุณใช้ขีดจำกัดของตัวเอง และอาจลบรายการเหล่านั้นเร็วกว่านี้"
+            "value": "อุปกรณ์เครื่องอื่นของคุณใช้ขีดจำกัดของตัวเอง และอาจลบรายการเร็วกว่านี้"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diğer aygıtlarınız kendi sınırlarını kullanır ve bunları daha erken kaldırabilir."
+            "value": "Diğer aygıtlarınız kendi sınırlarını kullanır ve öğeleri daha erken kaldırabilir."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Các thiết bị khác của bạn dùng giới hạn riêng và có thể xóa chúng sớm hơn."
+            "value": "Các thiết bị khác của bạn dùng giới hạn riêng và có thể xóa các mục sớm hơn."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你的其他设备各有自己的上限，可能会更早清掉它们。"
+            "value": "你的其他设备各有自己的上限，可能会更早清理。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "你的其他裝置各有自己的上限，可能會更早移除它們。"
+            "value": "你的其他裝置各有自己的上限，可能會更早移除。"
           }
         }
       }

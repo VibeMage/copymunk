@@ -259,10 +259,10 @@ final class PanelController: NSObject, NSWindowDelegate {
         var parts = [String(localized: "\(count) clips in it will go back to your history.")]
         let limit = UserDefaults.standard.integer(forKey: "historyLimit")
         if limit > 0 {
-            parts.append(String(localized: "They stay there until you have copied \(limit) newer ones."))
+            parts.append(String(localized: "None of it is removed until you have copied \(limit) newer clips."))
             if AppDelegate.shared?.cloudKitActive == true {
                 // 「放出来的时间」只记在本机（PinReleases），别的设备按自己的上限清
-                parts.append(String(localized: "Your other devices use their own limits and may remove them sooner."))
+                parts.append(String(localized: "Your other devices use their own limits and may remove clips sooner."))
             }
         }
         let alert = NSAlert()
