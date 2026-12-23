@@ -8,7 +8,9 @@ import UniformTypeIdentifiers
 /// 历史页：上限、忽略名单、危险操作三组（v2 `Settings-history.dc.html` 左窗）。
 struct HistorySettingsView: View {
     @Environment(\.modelContext) private var modelContext
-    @AppStorage("historyLimit") private var historyLimit = 500
+    /// 用户选过的上限，没选过是 nil；显示的是实际生效的 `historyLimit`
+    @AppStorage(HistoryLimit.key) private var savedLimit: Int?
+    private var historyLimit: Int { HistoryLimit.effective(chosen: savedLimit) }
     /// 刚在菜单里选的、还没定下来的上限。取消后要清回 nil 让选项退回原值：
     /// 直接在绑定里拦下来的话值没有变过，菜单会停在用户点的那一项上
     @State private var chosenLimit: Int?
@@ -40,7 +42,7 @@ struct HistorySettingsView: View {
                                 }
                             })
             }
-            SettingsFooter("When the limit is exceeded, the oldest unpinned entries are removed automatically. Anything pinned to a Pinboard is unaffected.")
+            SettingsFooter(text: Text(verbatim: limitNote))
 
             SettingsHeader("Don’t Record These Apps", subtitle: "Nothing you copy in them goes into your history")
             IgnoredAppsList()
@@ -75,6 +77,14 @@ struct HistorySettingsView: View {
         } message: {
             Text("This deletes every clipboard entry that isn’t pinned to a Pinboard. Pinned entries and Pinboards are kept — use Delete All Data to remove those too. This action cannot be undone.")
         }
+    }
+
+    private var limitNote: String {
+        var parts = [String(localized: "When the limit is exceeded, the oldest unpinned entries are removed automatically. Anything pinned to a Pinboard is unaffected.")]
+        if historyLimit > 0, HistoryLimit.deletionsReachOtherDevices {
+            parts.append(String(localized: "iCloud Sync is on, so they will be deleted from your other devices too."))
+        }
+        return parts.joinedSentences()
     }
 
     /// 危险操作行：整行是按钮，主文用 `destructive` 色（设计稿 `label_color=DESTRUCT_L`）

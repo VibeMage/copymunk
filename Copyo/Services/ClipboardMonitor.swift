@@ -274,8 +274,7 @@ final class ClipboardMonitor {
 
     /// 超过上限时清掉最旧的（规则见 HistoryLimit）
     private func trimHistory() {
-        let limit = UserDefaults.standard.integer(forKey: HistoryLimit.key)
-        for item in (try? HistoryLimit.overflow(limit: limit, in: context)) ?? [] {
+        for item in (try? HistoryLimit.overflow(limit: HistoryLimit.current, in: context)) ?? [] {
             context.delete(item)
         }
     }

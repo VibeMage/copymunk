@@ -37,8 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.shared = self
 
+        // 历史上限不注册默认值：注册了就分不出「选了 500」和「没选过」（HistoryLimit.current）
         UserDefaults.standard.register(defaults: [
-            "historyLimit": 500,
             "plainTextPaste": false,
         ])
         Preferences.registerDefaults()

@@ -261,7 +261,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     /// 板里有内容时，删之前说清楚有几条、之后会怎样
     private func confirmDeletePinboard(name: String, count: Int) -> Bool {
         var parts = [String(localized: "\(count) clips in it will go back to your history.")]
-        let limit = UserDefaults.standard.integer(forKey: "historyLimit")
+        let limit = HistoryLimit.current
         if limit > 0 {
             parts.append(String(localized: "None of it is removed until you have copied \(limit) newer clips."))
             if AppDelegate.shared?.cloudKitActive == true {
