@@ -1,5 +1,6 @@
 import AppKit
 import CopyoCore
+import os
 import SwiftData
 
 /// 通过 iCloud Drive 文件夹在多台 Mac 之间同步剪贴板历史。
@@ -15,6 +16,8 @@ final class SyncService {
     private static let deviceIDKey = "syncDeviceID"
     private static let cursorsKey = "syncCursors"
     private static let pastDeviceIDsKey = "syncPastDeviceIDs"
+
+    private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Copymunk", category: "FolderSync")
 
 #if APPSTORE
     /// 当前计时器正在同步的目录，用于识别「用户中途换了文件夹」
@@ -389,6 +392,11 @@ final class SyncService {
 
         var cursors = (UserDefaults.standard.dictionary(forKey: Self.cursorsKey) as? [String: Double]) ?? [:]
         var localIdentities: Set<String>? // 惰性构建，多数轮询没有新内容
+        // 导入写进一次性的 context，存不进去就整个丢掉，下一轮重来。不写进共用的 context：
+        // 失败后得撤掉插入的对象，而 rollback 会连带丢掉面板那边没存的改动。
+        // autosave 必须关：实测保存失败约 14 秒后它会自己重试，把每条写成两份
+        let importContext = ModelContext(context.container)
+        importContext.autosaveEnabled = false
         // 不只跳过当前标识：本机换过 UUID 时那份孤儿快照也是自己的
         let mine = Self.knownDeviceIDs
 
@@ -412,7 +420,7 @@ final class SyncService {
 
             var oldestSkipped: Date?
             for remote in fresh where localIdentities?.contains(remote.identity) == false {
-                if insert(remote, assets: assets) {
+                if insert(remote, assets: assets, into: importContext) {
                     localIdentities?.insert(remote.identity)
                 } else {
                     // 图片资产还没同步下来。以前这里写「等下一轮」，其实等不到：游标照样
@@ -424,8 +432,15 @@ final class SyncService {
             advance(&cursors, snapshot, notBeyond: oldestSkipped)
         }
 
-        UserDefaults.standard.set(cursors, forKey: Self.cursorsKey)
-        try? context.save()
+        // 先落盘再写游标：反过来的话保存一失败，这批条目就被当成导入过，再也进不来
+        do {
+            try importContext.save()
+            UserDefaults.standard.set(cursors, forKey: Self.cursorsKey)
+        } catch {
+            // 只记错误域和代码：Core Data 的 userInfo 里可能带着条目正文
+            let error = error as NSError
+            Self.logger.error("Sync import save failed, cursors kept: \(error.domain, privacy: .public) \(error.code, privacy: .public)")
+        }
     }
 
     /// 游标只许前进：旧快照的导出时间更早，直接覆盖会把游标拉回去，下一轮就得白扫一遍全表。
@@ -443,7 +458,7 @@ final class SyncService {
 
     /// - Returns: false 表示这条依赖的图片资产还不在，本轮没有插入
     @discardableResult
-    private func insert(_ remote: SyncItem, assets: URL) -> Bool {
+    private func insert(_ remote: SyncItem, assets: URL, into context: ModelContext) -> Bool {
         let kind = ClipKind(rawValue: remote.kindRaw) ?? .text
         var imageData: Data?
         if kind == .image, let hash = remote.imageHash {
@@ -462,13 +477,13 @@ final class SyncService {
         item.createdAt = remote.createdAt
         item.imageHash = remote.imageHash
         if let boardName = remote.pinboardName {
-            item.pinboard = findOrCreatePinboard(named: boardName)
+            item.pinboard = findOrCreatePinboard(named: boardName, in: context)
         }
         context.insert(item)
         return true
     }
 
-    private func findOrCreatePinboard(named name: String) -> Pinboard {
+    private func findOrCreatePinboard(named name: String, in context: ModelContext) -> Pinboard {
         let boards = (try? context.fetch(FetchDescriptor<Pinboard>())) ?? []
         if let existing = boards.first(where: { $0.name == name }) {
             return existing
