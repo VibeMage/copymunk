@@ -236,7 +236,11 @@ final class CopyoCoreTests: XCTestCase {
         items[0].pinboard = board // 最旧的一条被固定，不该被清理
         try context.save()
 
-        try ClipSaver.enforceHistoryLimit(3, in: context)
+        // 事先报给用户的条数，必须等于真删掉的条数
+        XCTAssertEqual(try ClipSaver.overflowCount(forLimit: 3, in: context), 2)
+        XCTAssertEqual(try ClipSaver.overflowCount(forLimit: 5, in: context), 0)
+        XCTAssertEqual(try ClipSaver.overflowCount(forLimit: 0, in: context), 0)
+        XCTAssertEqual(try ClipSaver.enforceHistoryLimit(3, in: context).count, 2)
 
         let remaining = try context.fetch(FetchDescriptor<ClipItem>(sortBy: [SortDescriptor(\.createdAt)]))
         XCTAssertEqual(remaining.map(\.plainText), ["entry 0", "entry 3", "entry 4", "entry 5"])

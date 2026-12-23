@@ -649,11 +649,49 @@ final class AppModel {
         withAnimation(CopyoTheme.springAnimation) { showsOnboarding = false }
     }
 
-    /// 用户在设置里调小历史上限后立刻生效，不必等下一次采集
+    /// 改小历史上限前要用户点头的那一问。上限要等点了头才写下，取消就等于什么都没发生
+    struct HistoryLimitRequest: Equatable {
+        let limit: Int
+        /// 会被删掉多少条（固定的不算）
+        let clipsToDelete: Int
+    }
+    private(set) var historyLimitRequest: HistoryLimitRequest?
+    /// 确认框开着没有。与上面那一条分开：框收起的动画里标题还要用到条数，一起清掉会闪成「0 条」
+    var asksAboutHistoryLimit = false
+
+    /// 用户在设置里选了一个上限：删不到东西就直接生效，删得到先问
+    func requestHistoryLimit(_ limit: Int) {
+        do {
+            let count = try ClipSaver.overflowCount(forLimit: limit, in: modelContext)
+            guard count == 0 else {
+                historyLimitRequest = HistoryLimitRequest(limit: limit, clipsToDelete: count)
+                asksAboutHistoryLimit = true
+                return
+            }
+            applyHistoryLimit(limit)
+        } catch {
+            // 数不出会删几条就不能动手
+            toast.show(String(localized: "Couldn't save"), symbol: "exclamationmark.triangle.fill", kind: .warning)
+        }
+    }
+
+    /// 这台设备上的删除会不会传到别的设备。只看开关不够：刚关掉、还没重开时镜像仍挂着，
+    /// 照样传出去；刚打开、还没重开时，这次的删除会在下次启动后补传
+    var deletionsReachOtherDevices: Bool {
+        syncStatus.cloudKitActive || (IOSSettings.cloudSyncEnabled && CloudKitEntitlement.isPresent)
+    }
+
+    /// 立刻生效，不必等下一次采集。会删东西，界面走 `requestHistoryLimit(_:)`
     func applyHistoryLimit(_ limit: Int) {
+        do {
+            SpotlightIndexer.remove(try ClipSaver.enforceHistoryLimit(limit, in: modelContext))
+        } catch {
+            // 没删成就不能把上限也改了：设置写着 100、库里还是 600 条
+            modelContext.rollback()
+            toast.show(String(localized: "Couldn't save"), symbol: "exclamationmark.triangle.fill", kind: .warning)
+            return
+        }
         IOSSettings.historyLimit = limit
-        let evicted = (try? ClipSaver.enforceHistoryLimit(limit, in: modelContext)) ?? []
-        SpotlightIndexer.remove(evicted)
         // 这里**故意不刷新小组件**：上限清理删的永远是最旧的那一批，而上限的可选值最小是 100
         //（见 `IOSSettings.historyLimitOptions`），小组件显示的最近 1 / 4 条一条都动不到。
         // 发一次注定画面不变的刷新，白占 WidgetKit 每天那四五十次的配额。
