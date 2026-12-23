@@ -118,23 +118,12 @@ struct PinboardContentScreen: View {
         .toolbarTitleMenu { boardMenu }
         .overlay(alignment: .topTrailing) { demoMenuPreview }
         .renamePinboardAlert(isPresented: $showsRename, currentName: displayName) { newName in
-            // 默认板设置按名字匹配，改名不跟着迁移的话这个板就悄悄不再是默认板了
-            if IOSSettings.defaultPinboardName == board.name {
-                IOSSettings.defaultPinboardName = newName
-            }
-            board.name = newName
-            try? model.modelContext.save()
-            // 板名是 Spotlight 的索引关键词之一，改完要把这个板里的条目重新索引一遍——
-            // 不补的话系统搜索里搜旧板名照样能搜到这些条目、搜新板名反而搜不到，
-            // 而且要一直错到下一次整库续期（`SpotlightIndexer.refreshInterval`，两周）
-            SpotlightIndexer.index(board.items ?? [])
-            model.toast.show(String(localized: "Renamed"), symbol: "pencil")
+            model.rename(board, to: newName)
         }
         .newPinboardAlert(isPresented: $showsNewPinboard) { name in
-            model.createPinboard(named: name,
-                                 iconName: PinboardAppearance.defaultSymbol,
-                                 colorHex: PinboardAppearance.nextColorHex(existingCount: model.pinboards().count))
-            model.toast.show(String(localized: "Pinboard created"), symbol: "pin.fill")
+            _ = model.createPinboard(named: name,
+                                     iconName: PinboardAppearance.defaultSymbol,
+                                     colorHex: PinboardAppearance.nextColorHex(existingCount: model.pinboards().count))
         }
         .alert(String(format: String(localized: "Delete “%@”?"), displayName),
                isPresented: $showsDeleteConfirmation) {
@@ -155,11 +144,15 @@ struct PinboardContentScreen: View {
     private func deleteBoard() {
         deletingName = board.name
         isDeleting = true
+        let selection = model.sidebarSelection
         dismiss()
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(320))
-            model.delete(board)
-            model.toast.show(String(localized: "Pinboard deleted"), symbol: "trash.fill")
+            // 没删成：板还在。iPad 分栏已经跳去历史了，选回这个板，内容也还回来
+            if !model.delete(board) {
+                isDeleting = false
+                if isRegularLayout { model.sidebarSelection = selection }
+            }
         }
     }
 
@@ -376,12 +369,12 @@ struct PinboardContentScreen: View {
     // 两个 Binding 的 getter 会随菜单一起重算，删除流程里同样不能碰模型
     private var iconBinding: Binding<String> {
         Binding(get: { isDeleting ? PinboardAppearance.defaultSymbol : PinboardAppearance.symbol(for: board) },
-                set: { board.iconName = $0 })
+                set: { model.setAppearance(of: board, iconName: $0) })
     }
 
     private var colorBinding: Binding<String> {
         Binding(get: { isDeleting ? PinboardAppearance.palette[0] : PinboardAppearance.colorHex(for: board) },
-                set: { board.colorHex = $0 })
+                set: { model.setAppearance(of: board, colorHex: $0) })
     }
 
     // MARK: - 截图辅助

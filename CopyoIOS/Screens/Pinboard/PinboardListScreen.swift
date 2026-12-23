@@ -170,12 +170,9 @@ struct PinboardListScreen: View {
     }
 
     private func delete(_ board: Pinboard) {
-        // 删掉的正好是默认板时把设置清掉，免得留一个指不到板的名字
-        if board.name == defaultPinboardName { defaultPinboardName = "" }
         if pushedBoard?.persistentModelID == board.persistentModelID { pushedBoard = nil }
         boardPendingDeletion = nil
         model.delete(board)
-        model.toast.show(String(localized: "Pinboard deleted"), symbol: "trash.fill")
     }
 
     private var deleteAlertBinding: Binding<Bool> {

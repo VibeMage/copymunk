@@ -261,6 +261,8 @@ final class PasteboardCapture {
         } catch ClipSaverError.emptyContent {
             return .empty
         } catch {
+            // 新条目已经插进上下文了：不撤的话列表里会冒出一张没存进去的卡片，之后还可能被自动保存带进库
+            context.undoUnsavedChanges()
             return .failed(error)
         }
     }
@@ -277,6 +279,8 @@ final class PasteboardCapture {
         } catch ClipSaverError.emptyContent {
             return .empty
         } catch {
+            // 新条目已经插进上下文了：不撤的话列表里会冒出一张没存进去的卡片，之后还可能被自动保存带进库
+            context.undoUnsavedChanges()
             return .failed(error)
         }
     }

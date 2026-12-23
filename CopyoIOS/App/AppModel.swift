@@ -572,7 +572,18 @@ final class AppModel {
 
     func pin(_ item: ClipItem, to board: Pinboard) {
         item.pinboard = board
-        save()
+        guard save() else { return }
+        didPin(item)
+    }
+
+    /// 新建一个板并把条目放进去。一次保存：存不进去时不会留下一个空板
+    func pin(_ item: ClipItem, toNewPinboardNamed name: String) {
+        item.pinboard = insertPinboard(named: name)
+        guard save() else { return }
+        didPin(item)
+    }
+
+    private func didPin(_ item: ClipItem) {
         // 板名是索引关键词之一（见 `SpotlightIndexer.keywords`），归属一变就得重写那一条
         SpotlightIndexer.index(item)
         // 固定与否只在小尺寸小组件那一格（最新一条）的图钉上看得见，所以这次刷新多半画面不变。
@@ -585,30 +596,54 @@ final class AppModel {
 
     /// 右滑固定：没指定目标时进默认 Pinboard，没有默认就进第一个，一个都没有就现建一个。
     func pinToDefault(_ item: ClipItem) {
-        let board = defaultPinboard() ?? createPinboard(named: String(localized: "Pinboard"))
-        pin(item, to: board)
+        if let board = defaultPinboard() {
+            pin(item, to: board)
+        } else {
+            pin(item, toNewPinboardNamed: String(localized: "Pinboard"))
+        }
     }
 
     func unpin(_ item: ClipItem) {
         item.pinboard = nil
-        save()
+        guard save() else { return }
         SpotlightIndexer.index(item)
         refreshWidgets()
         toast.show(String(localized: "Unpinned"), symbol: "pin.slash")
     }
 
-    func delete(_ item: ClipItem) {
+    /// 返回有没有删成。没删成时条目还在，提示也已经给过了
+    @discardableResult
+    func delete(_ item: ClipItem) -> Bool {
         // 标识符要在 delete 之前取：save 之后 `persistentModelID` 再也拿不回来，
         // 系统索引里那一条就成了孤儿，点开只剩一句「这条不在了」
         let id = item.persistentModelID
         let imageKey = ClipImages.key(for: item)
         modelContext.delete(item)
-        save()
+        guard save() else { return false }
         ClipImages.forget(imageKey)
         SpotlightIndexer.remove([id])
         refreshWidgets()
         toast.show(String(localized: "Deleted"), symbol: "trash.fill")
         feedback(.success)
+        return true
+    }
+
+    /// 清空历史。只删没固定进 Pinboard 的条目，与 Mac 端「清空历史」的口径一致
+    func clearHistory() {
+        let descriptor = FetchDescriptor<ClipItem>(predicate: #Predicate { $0.pinboard == nil })
+        guard let items = try? modelContext.fetch(descriptor) else {
+            toast.show(String(localized: "Couldn't save"), symbol: "exclamationmark.triangle.fill", kind: .warning)
+            return
+        }
+        // 标识符要在 delete 之前收好：save 之后 `persistentModelID` 取不回来，
+        // 系统索引里这一整批就成了点不开的孤儿，要等 30 天的过期兜底才消失
+        let indexed = items.map(\.persistentModelID)
+        let imageKeys = items.filter { $0.kind == .image }.map(ClipImages.key(for:))
+        for item in items { modelContext.delete(item) }
+        guard save() else { return }
+        imageKeys.forEach(ClipImages.forget)
+        SpotlightIndexer.remove(indexed)
+        toast.show(String(localized: "History cleared"), symbol: "trash.fill")
     }
 
     func shareItems(for item: ClipItem) -> [Any] {
@@ -631,12 +666,40 @@ final class AppModel {
         return boards.first
     }
 
-    @discardableResult
-    func createPinboard(named name: String, iconName: String? = nil, colorHex: String? = nil) -> Pinboard {
+    /// 没存成时返回 nil，提示已经给过了
+    func createPinboard(named name: String, iconName: String? = nil, colorHex: String? = nil) -> Pinboard? {
+        let board = insertPinboard(named: name, iconName: iconName, colorHex: colorHex)
+        guard save() else { return nil }
+        toast.show(String(localized: "Pinboard created"), symbol: "pin.fill")
+        return board
+    }
+
+    /// 改图标与颜色。这两样没有成功提示，改完当场就看得到
+    func setAppearance(of board: Pinboard, iconName: String? = nil, colorHex: String? = nil) {
+        if let iconName { board.iconName = iconName }
+        if let colorHex { board.colorHex = colorHex }
+        save()
+    }
+
+    func rename(_ board: Pinboard, to newName: String) {
+        let oldName = board.name
+        board.name = newName
+        guard save() else { return }
+        // 默认板设置按名字匹配，改名不跟着迁移的话这个板就悄悄不再是默认板了
+        if IOSSettings.defaultPinboardName == oldName {
+            IOSSettings.defaultPinboardName = newName
+        }
+        // 板名是 Spotlight 的索引关键词之一，改完要把这个板里的条目重新索引一遍——
+        // 不补的话系统搜索里搜旧板名照样能搜到这些条目、搜新板名反而搜不到，
+        // 而且要一直错到下一次整库续期（`SpotlightIndexer.refreshInterval`，两周）
+        SpotlightIndexer.index(board.items ?? [])
+        toast.show(String(localized: "Renamed"), symbol: "pencil")
+    }
+
+    private func insertPinboard(named name: String, iconName: String? = nil, colorHex: String? = nil) -> Pinboard {
         let nextIndex = (pinboards().map(\.sortIndex).max() ?? -1) + 1
         let board = Pinboard(name: name, sortIndex: nextIndex, iconName: iconName, colorHex: colorHex)
         modelContext.insert(board)
-        save()
         return board
     }
 
@@ -648,19 +711,22 @@ final class AppModel {
         presentsNewPinboard = true
     }
 
-    func delete(_ board: Pinboard) {
+    /// 返回有没有删成。没删成时板和里面的条目都原样还在
+    @discardableResult
+    func delete(_ board: Pinboard) -> Bool {
         let id = board.persistentModelID
-        // 默认板设置存的是名字，删掉后不清就会匹配到别的同名板
-        if let name = IOSSettings.defaultPinboardName, name == board.name {
-            IOSSettings.defaultPinboardName = nil
-        }
+        let name = board.name
         // 关系是 nullify：删板不删条目，条目回到历史。
         // 所以这里**不能**把它们从索引里删掉，要反过来重索引一遍：索引里记着板名
         // （见 `SpotlightIndexer.keywords`），板没了那几条的关键词就是错的。
         // 名单要在删板之前收好，删完 `board.items` 就没了。
         let released = board.items ?? []
         modelContext.delete(board)
-        save()
+        guard save() else { return false }
+        // 默认板设置存的是名字，删掉后不清就会匹配到别的同名板
+        if name == IOSSettings.defaultPinboardName {
+            IOSSettings.defaultPinboardName = nil
+        }
         SpotlightIndexer.index(released)
         // 小组件那一份取的是「不带任何条件的最新 N 条」，固定与否本来就都在里面，
         // 而 nullify 既不删条目也不改 `createdAt`，所以**换不了人**。
@@ -672,6 +738,8 @@ final class AppModel {
             sidebarSelection = .history(nil)
             selectedTab = .history
         }
+        toast.show(String(localized: "Pinboard deleted"), symbol: "trash.fill")
+        return true
     }
 
     // MARK: - 设置
@@ -725,7 +793,7 @@ final class AppModel {
             SpotlightIndexer.remove(try ClipSaver.enforceHistoryLimit(limit, in: modelContext))
         } catch {
             // 没删成就不能把上限也改了：设置写着 100、库里还是 600 条
-            modelContext.rollback()
+            modelContext.undoUnsavedChanges()
             toast.show(String(localized: "Couldn't save"), symbol: "exclamationmark.triangle.fill", kind: .warning)
             return
         }
@@ -907,11 +975,18 @@ final class AppModel {
         }
     }
 
-    private func save() {
+    /// 存盘。没存成就把这次的改动全部撤掉再提示，返回 false：调用方必须就此打住，不能再报成功。
+    /// 不撤的话界面上已经是改过的样子，而主上下文会自动保存——等故障过去，
+    /// 刚说过「没存成」的删除反而悄悄生效
+    @discardableResult
+    private func save() -> Bool {
         do {
             try modelContext.save()
+            return true
         } catch {
+            modelContext.undoUnsavedChanges()
             toast.show(String(localized: "Couldn't save"), symbol: "exclamationmark.triangle.fill", kind: .warning)
+            return false
         }
     }
 

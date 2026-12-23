@@ -370,28 +370,12 @@ struct SettingsScreen: View {
             .confirmationDialog(String(localized: "Clear History?"),
                                 isPresented: $showsClearConfirm,
                                 titleVisibility: .visible) {
-                Button(String(localized: "Clear"), role: .destructive) { clearHistory() }
+                Button(String(localized: "Clear"), role: .destructive) { model.clearHistory() }
                 Button(String(localized: "Cancel"), role: .cancel) {}
             } message: {
                 Text(String(localized: "This deletes every clip that isn't pinned to a Pinboard. It can't be undone."))
             }
         }
-    }
-
-    /// 只删没固定进 Pinboard 的条目，与 Mac 端「清空历史」的口径一致
-    private func clearHistory() {
-        let descriptor = FetchDescriptor<ClipItem>(predicate: #Predicate { $0.pinboard == nil })
-        guard let items = try? model.modelContext.fetch(descriptor) else { return }
-        // 标识符要在 delete 之前收好：save 之后 `persistentModelID` 取不回来，
-        // 系统索引里这一整批就成了点不开的孤儿，要等 30 天的过期兜底才消失
-        let indexed = items.map(\.persistentModelID)
-        for item in items {
-            ClipImages.forget(ClipImages.key(for: item))
-            model.modelContext.delete(item)
-        }
-        try? model.modelContext.save()
-        SpotlightIndexer.remove(indexed)
-        model.toast.show(String(localized: "History cleared"), symbol: "trash.fill")
     }
 
     // MARK: - 关于

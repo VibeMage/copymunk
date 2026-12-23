@@ -476,10 +476,13 @@ private struct HistoryContent: View {
     }
 
     private func delete(_ item: ClipItem, in list: [ClipItem]) {
+        let focusBefore = focusedItemID
         if focusedItemID == item.persistentModelID {
             focusedItemID = neighbourID(of: item, in: list)
         }
-        withAnimation(CopyoTheme.springAnimation) { model.delete(item) }
+        withAnimation(CopyoTheme.springAnimation) {
+            if !model.delete(item) { focusedItemID = focusBefore }
+        }
     }
 
     /// 删掉焦点所在的条目后，焦点落到它的下一个邻居上，不要凭空消失
@@ -508,9 +511,10 @@ private struct HistoryContent: View {
     private func createBoardAndPin() {
         let trimmed = newBoardName.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = trimmed.isEmpty ? String(localized: "Pinboard") : trimmed
-        let board = model.createPinboard(named: name)
         if let item = pendingPinItem {
-            model.pin(item, to: board)
+            model.pin(item, toNewPinboardNamed: name)
+        } else {
+            _ = model.createPinboard(named: name)
         }
         pendingPinItem = nil
         newBoardName = ""

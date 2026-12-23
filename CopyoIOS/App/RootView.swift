@@ -55,13 +55,12 @@ struct RootView: View {
     /// 建板后顺手选中它：iPad 上用户点侧栏的 + 建完就想看到新板，
     /// iPhone 上写 sidebarSelection 没有可见影响，等转屏成分栏时也落在同一处。
     private func createPinboard(named name: String) {
-        let board = model.createPinboard(
+        guard let board = model.createPinboard(
             named: name,
             iconName: PinboardAppearance.defaultSymbol,
             colorHex: PinboardAppearance.nextColorHex(existingCount: model.pinboards().count)
-        )
+        ) else { return }
         model.selectSidebar(.pinboard(board.persistentModelID))
-        model.toast.show(String(localized: "Pinboard created"), symbol: "pin.fill")
     }
 
     // MARK: - iPhone
