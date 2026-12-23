@@ -59,7 +59,9 @@ struct StoreBootstrap {
 
     private static func makeInMemoryContainer() -> ModelContainer {
         let schema = Schema(CopyoSchema.models)
-        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        // cloudKitDatabase 必须显式 .none，理由同 CopyoStore.makeContainer：默认 .automatic 签了 entitlement 就镜像，
+        // 内存库照样会从 iCloud 拉回真实历史，演示数据和删改也会被推上去
+        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         // 内存容器只依赖 schema 本身，建不起来说明模型定义就有问题，早崩比带病运行好
         return try! ModelContainer(for: schema, configurations: configuration)
     }

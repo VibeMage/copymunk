@@ -89,7 +89,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             // 数据库损坏等极端情况：退化为内存存储，保证应用可用（-demoData 也走这里）
             let schema = Schema(CopyoSchema.models)
-            let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+            // cloudKitDatabase 必须显式 .none，理由同 CopyoStore.makeContainer：默认 .automatic 签了 entitlement 就镜像，
+            // 内存库照样会从 iCloud 拉回真实历史（-demoData 搜得到上周的条目），演示数据和删改也会被推上去
+            let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
             container = try! ModelContainer(for: schema, configurations: config)
         }
         if demo {
