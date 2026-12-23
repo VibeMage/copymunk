@@ -59,6 +59,9 @@ struct PanelRootView: View {
     @State private var pinboardChipFrame: CGRect = .zero
     @State private var currentCardFrame: CGRect = .zero
     @State private var searchHovering = false
+    /// 加一就把轨道滚回最前面（再次呼出、换筛选、改搜索词）。只滚到第一张卡露出来是不够的：
+    /// 上一次停在右边时，第一张会贴着面板左缘，当前卡的环被裁掉一半
+    @State private var scrollToStartToken = 0
     /// 面板唤出时那一轮首屏预热（7.5.5）。再次唤出、擦除时撤掉，排队中还没开跑的随之取消
     @State private var warmUp: Task<Void, Never>?
     @FocusState private var focus: Field?
@@ -130,13 +133,19 @@ struct PanelRootView: View {
             previewOpen = false
             cancelNewPinboard()
         }
-        .onChange(of: search) { _, _ in selectedIndex = 0 }
+        .onChange(of: search) { _, _ in
+            selectedIndex = 0
+            restartStrip()
+        }
         .onChange(of: items.count) { _, count in
             // 列表不只在 delete() 里变短：在 Pinboard 里取消固定、菜单栏清空历史、同步导入都会让它缩，
             // 当前卡落在末尾时索引会越界，↩ / 空格 / ⌘P 全部静默失效
             if selectedIndex >= count { selectedIndex = max(0, count - 1) }
         }
-        .onChange(of: scope) { _, _ in selectedIndex = 0 }
+        .onChange(of: scope) { _, _ in
+            selectedIndex = 0
+            restartStrip()
+        }
         .onChange(of: focus) { _, newFocus in
             // 新建 Pinboard 期间焦点离开了那个输入框（点了卡片、点了搜索框）：视为放弃，
             // 否则提示条还写着「↩ 创建 / esc 取消」，按键却已经在别处生效
@@ -382,6 +391,10 @@ struct PanelRootView: View {
                     // 当前卡的焦点光晕向外扩 7pt：轨道上下左右各留出这一圈，不让 ScrollView 把它裁掉
                     .padding(.vertical, 7)
                     .padding(.horizontal, CopyoTheme.Dense.panelPadding)
+                    // 轨道最前端（内距之外）的锚点：滚到这里，第一张卡连同左侧内距一起露出来
+                    .background(alignment: .leading) {
+                        Color.clear.frame(width: 1).id(Self.stripStartID)
+                    }
                 }
             }
             .padding(.vertical, -7)
@@ -389,9 +402,19 @@ struct PanelRootView: View {
             // ← → 移动当前卡时把它滚到可视中央（§01「← → 移动当前卡时」、4.6「当前卡滚动跟随」）；减弱动态时同样居中，只是不包动画。
             // 其余来源（单击、⌘⌫ 后的下标调整、换筛选归零）只滚到刚好露出来：单击可视区里偏右的卡时若整轨平移到中央，
             // 用户在原处接着双击，复制到的是邻卡，而面板随即收起，看不到复制错了。§01 与 4.7「单击卡片」都没写单击要居中
+            .onChange(of: scrollToStartToken) { _, _ in proxy.scrollTo(Self.stripStartID, anchor: .leading) }
             .onChange(of: selectedIndex) { _, newIndex in
                 let anchor: UnitPoint? = centerOnSelect ? .center : nil
                 centerOnSelect = false
+                // 第一张只滚到它露出来会贴着面板左缘、环被裁掉（← 走回第一张、删到只剩前面几张都会这样）
+                if newIndex == 0 {
+                    if reduceMotion {
+                        proxy.scrollTo(Self.stripStartID, anchor: .leading)
+                    } else {
+                        withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(Self.stripStartID, anchor: .leading) }
+                    }
+                    return
+                }
                 guard let id = items[safe: newIndex]?.persistentModelID else { return }
                 if reduceMotion {
                     proxy.scrollTo(id, anchor: anchor)
@@ -752,6 +775,7 @@ struct PanelRootView: View {
         // 面板每次呼出时重置瞬时状态（截图模式下重置到注入的演示状态）；筛选范围保留
         search = Self.initialSearch
         selectedIndex = 0
+        restartStrip()
         previewOpen = Self.initialPreview
         editingPinboard = false
         pendingPinItem = nil
@@ -787,6 +811,12 @@ struct PanelRootView: View {
             selectedIndex = max(0, countBefore - 2)
         }
     }
+
+    private func restartStrip() {
+        scrollToStartToken += 1
+    }
+
+    private static let stripStartID = "strip-start"
 }
 
 /// 只给当前卡记下它在窗口里的位置（⌘P 的 Pinboard 菜单要弹在它旁边）。
