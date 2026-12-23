@@ -31,6 +31,12 @@ struct PinboardContentScreen: View {
     /// 存**算好的** activityItems 而不是条目本身：拼载荷要写临时文件，
     /// 那次 I/O 属于「用户点了分享」这一下，不能留在 `.sheet` 的内容闭包里跟着视图更新反复跑
     @State private var sharePayload: SharePayload?
+    /// 长按菜单与旁白的「预览」「打开详情」。与历史页一样挂在屏幕这一层：
+    /// 卡片在懒加载的网格里，自带一份目的地会随卡片回收而失效
+    @State private var previewItem: ClipItem?
+    @State private var detailItem: ClipItem?
+    /// 详情的 zoom 转场，`sourceID` 是条目自己的标识，与历史页同一套写法
+    @Namespace private var zoomNamespace
 
     /// 旁白「分享」的载荷。`.sheet(item:)` 要一个 `Identifiable`，就拿条目自己的标识当 id
     private struct SharePayload: Identifiable {
@@ -146,6 +152,13 @@ struct PinboardContentScreen: View {
         .sheet(item: $sharePayload) { payload in
             ShareSheet(activityItems: payload.items)
         }
+        .sheet(item: $previewItem) { item in
+            ClipPreviewSheet(item: item)
+        }
+        .navigationDestination(item: $detailItem) { item in
+            ClipDetailScreen(item: item)
+                .navigationTransition(.zoom(sourceID: item.persistentModelID, in: zoomNamespace))
+        }
     }
 
     /// 与 `ClipDetailScreen` 的删除对齐：先退出、等返回动画走完再删。
@@ -184,9 +197,16 @@ struct PinboardContentScreen: View {
             }
             .buttonStyle(.plain)
             .contextMenu { cardMenu(for: item) }
+            .matchedTransitionSource(id: item.persistentModelID, in: zoomNamespace)
             // 长按菜单靠不住：`ClipCard` 已经是一个合成好的旁白元素，菜单项不一定会
             // 冒成转子里的自定义动作。把菜单里几条**不带子菜单**的动作原样挂一遍，
             // 转子里就点得到了。移到别的板要选板，只有子菜单能表达，仍然留给长按菜单。
+            .accessibilityAction(named: String(localized: "Preview")) {
+                previewItem = item
+            }
+            .accessibilityAction(named: String(localized: "Open Details")) {
+                detailItem = item
+            }
             .accessibilityAction(named: String(localized: "Copy as Plain Text")) {
                 model.copyPlainText(item)
             }
@@ -218,6 +238,18 @@ struct PinboardContentScreen: View {
             model.copyPlainText(item)
         } label: {
             Label(String(localized: "Copy as Plain Text"), systemImage: "doc.plaintext")
+        }
+        // 与历史页的长按菜单一致：触屏上看全文、进详情只有这两个入口（轻点是复制）。
+        // 1.3.1 只给历史页加了，板里漏了，用户来信指出
+        Button {
+            previewItem = item
+        } label: {
+            Label(String(localized: "Preview"), systemImage: "eye")
+        }
+        Button {
+            detailItem = item
+        } label: {
+            Label(String(localized: "Open Details"), systemImage: "info.circle")
         }
         ShareLink(item: item.transferable,
                   preview: SharePreview(item.displayTitleLocalized)) {
