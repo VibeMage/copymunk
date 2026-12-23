@@ -98,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MacDemoData.populate(into: container.mainContext)
         } else {
             SourceColorMigration.runIfNeeded(context: container.mainContext)
+            PinReleases.reconcile(in: container.mainContext)
         }
 
         monitor = ClipboardMonitor(context: container.mainContext)

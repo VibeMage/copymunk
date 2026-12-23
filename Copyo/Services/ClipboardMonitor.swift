@@ -188,8 +188,10 @@ final class ClipboardMonitor {
         try? context.save()
     }
 
-    /// 只统计未固定条目，超限时按时间删除最旧的；固定内容不占历史配额
+    /// 只统计未固定条目，超限时按时间删除最旧的；固定内容不占历史配额。
+    /// 从 Pinboard 里放出来的从那一刻重新算起，不会下一次复制就被清掉（HistoryRetention）
     private func trimHistory() {
+        PinReleases.reconcile(in: context)
         let limit = UserDefaults.standard.integer(forKey: "historyLimit")
         guard limit > 0 else { return } // 0 = 无限制
         let unpinned = #Predicate<ClipItem> { $0.pinboard == nil }
@@ -197,6 +199,13 @@ final class ClipboardMonitor {
         guard count > limit else { return }
         var descriptor = FetchDescriptor<ClipItem>(predicate: unpinned,
                                                    sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+        guard PinReleases.isEmpty else {
+            guard let items = try? context.fetch(descriptor) else { return }
+            for index in HistoryRetention.overflow(limit: limit, entries: PinReleases.entries(for: items)) {
+                context.delete(items[index])
+            }
+            return
+        }
         descriptor.fetchOffset = limit
         guard let overflow = try? context.fetch(descriptor) else { return }
         for item in overflow {

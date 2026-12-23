@@ -39,6 +39,8 @@ final class PanelController: NSObject, NSWindowDelegate {
     /// 打开面板前的前台应用，复制后要把焦点还给它
     private(set) var previousApp: NSRunningApplication?
     private var isAnimatingOut = false
+    /// 确认框开着：它会抢走 key，面板这时不能自动收起
+    private var isConfirming = false
 
     var isVisible: Bool { panel.isVisible }
 
@@ -73,6 +75,9 @@ final class PanelController: NSObject, NSWindowDelegate {
                 didDelete: { [weak self] deleted in
                     self?.deletions.append(deleted)
                     self?.showToastAbovePanel(.deleted)
+                },
+                confirmDeletePinboard: { [weak self] name, count in
+                    self?.confirmDeletePinboard(name: name, count: count) ?? false
                 },
                 close: { [weak self] in
                     self?.hide(reactivatePrevious: true)
@@ -239,6 +244,35 @@ final class PanelController: NSObject, NSWindowDelegate {
         return true
     }
 
+    /// 板里有内容时，删之前说清楚有几条、之后会怎样
+    private func confirmDeletePinboard(name: String, count: Int) -> Bool {
+        var parts = [String(localized: "\(count) clips in it will go back to your history.")]
+        let limit = UserDefaults.standard.integer(forKey: "historyLimit")
+        if limit > 0 {
+            parts.append(String(localized: "They stay there until you have copied \(limit) newer ones."))
+            if AppDelegate.shared?.cloudKitActive == true {
+                // 「放出来的时间」只记在本机（PinReleases），别的设备按自己的上限清
+                parts.append(String(localized: "Your other devices use their own limits and may remove them sooner."))
+            }
+        }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Delete Pinboard “\(name)”?")
+        alert.informativeText = parts.joined(separator: " ")
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: String(localized: "Delete"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        // 与「删除所有数据」一致：随手敲回车不该删东西
+        alert.buttons[0].keyEquivalent = ""
+        alert.buttons[1].keyEquivalent = "\r"
+        // 面板在状态栏那一层，不抬高的话小屏上确认框会被它挡住
+        alert.window.level = NSWindow.Level(rawValue: panel.level.rawValue + 1)
+        isConfirming = true
+        let confirmed = alert.runModal() == .alertFirstButtonReturn
+        isConfirming = false
+        if panel.isVisible { panel.makeKeyAndOrderFront(nil) }
+        return confirmed
+    }
+
     private func setPreview(_ item: ClipItem?) {
         guard let item, panel.isVisible, !isAnimatingOut else {
             preview.hide()
@@ -257,7 +291,8 @@ final class PanelController: NSObject, NSWindowDelegate {
 
     func windowDidResignKey(_ notification: Notification) {
         // 点击面板以外区域时自动收起。预览窗与轻提示都不能成为 key、菜单在本进程里跟踪、
-        // 新建 Pinboard 是面板内联输入，所以这里不再需要任何「抑制自动收起」的例外（第 20 条）
+        // 新建 Pinboard 是面板内联输入（第 20 条）；唯一的例外是删 Pinboard 的确认框
+        guard !isConfirming else { return }
         hide()
     }
 }
@@ -270,6 +305,8 @@ struct PanelActions {
     var copyKeepingOpen: (ClipItem) -> Void
     /// 删掉了一张卡（⌘⌫、右键、动作簇）：记下来供 ⌘Z 撤回，并提示可以撤销
     var didDelete: (DeletedClip) -> Void
+    /// 删有内容的 Pinboard 之前确认，返回 true 才删
+    var confirmDeletePinboard: (_ name: String, _ count: Int) -> Bool
     var close: () -> Void
     /// nil 表示关闭预览
     var preview: (ClipItem?) -> Void

@@ -782,11 +782,17 @@ struct PanelRootView: View {
     }
 
     private func unpin(_ item: ClipItem) {
+        PinReleases.record([item])
         item.pinboard = nil
         saveContext()
     }
 
     private func deletePinboard(_ pinboard: Pinboard) {
+        let items = pinboard.items ?? []
+        guard items.isEmpty || actions.confirmDeletePinboard(pinboard.name, items.count) else { return }
+        // 确认框开着时它可能已经被 iCloud 那边删掉了
+        guard pinboard.modelContext != nil else { return }
+        PinReleases.record(pinboard.items ?? [])
         if case .pinboard(let id) = scope, id == pinboard.persistentModelID {
             scope = .kind(nil)
         }

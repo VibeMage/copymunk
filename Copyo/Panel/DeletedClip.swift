@@ -16,6 +16,8 @@ struct DeletedClip {
     let sourceAppName: String?
     let sourceColorHex: String?
     let pinboardID: PersistentIdentifier?
+    /// 从 Pinboard 里放出来的时间（PinReleases）。重建的是新的一条，要替它续上
+    let releasedAt: Date?
 
     @MainActor
     init(_ item: ClipItem) {
@@ -30,6 +32,7 @@ struct DeletedClip {
         sourceAppName = item.sourceAppName
         sourceColorHex = item.sourceColorHex
         pinboardID = item.pinboard?.persistentModelID
+        releasedAt = PinReleases.date(for: item)
     }
 
     /// 重建并落盘。它原来所在的 Pinboard 若在这期间被删了，就回到历史里、不再固定
@@ -50,6 +53,12 @@ struct DeletedClip {
         }
         context.insert(item)
         try? context.save()
+        // 保存之后标识才定下来
+        if pinboardID != nil, item.pinboard == nil {
+            PinReleases.record([item])
+        } else if let releasedAt {
+            PinReleases.record([item], at: releasedAt)
+        }
         return item
     }
 }
