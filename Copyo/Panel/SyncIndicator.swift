@@ -54,7 +54,7 @@ enum SyncIndicator: Equatable {
         case .folderOK: String(localized: "Shared folder is in sync")
         case .folderUnset: String(localized: "No sync folder selected")
         case .folderNeedsAttention: String(localized: "Choose the sync folder again")
-        case .folderIncomplete: String(localized: "Not synced yet")
+        case .folderIncomplete: String(localized: "Last sync didn’t finish")
         }
     }
 }

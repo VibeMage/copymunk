@@ -435,7 +435,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.messageText = String(localized: "Everything on this Mac was deleted.")
             alert.informativeText = String(localized: "Quit Copymunk from the menu bar icon and open it again — it finishes clearing the database file on the next launch.")
         }
-        if result.syncFolderUnreachable {
+        switch result.syncFolder {
+        case .notApplicable, .erased:
+            break
+        case .imagesRemain:
+            alert.informativeText += " " + String(localized: "Some images were left in your sync folder. Copymunk could not delete them, or could not tell whether your other Macs still use them.")
+        case .noAccess:
             alert.informativeText += " " + String(localized: "Copymunk could not reach your sync folder, so the copy there was not deleted. Choose the folder again in Settings, or delete it yourself.")
         }
         NSApp.activate(ignoringOtherApps: true)

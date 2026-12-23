@@ -272,7 +272,7 @@ private struct FolderSyncedRow: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            SettingsRow(title: isSynced ? Text("Synced") : Text("Not synced yet"),
+            SettingsRow(title: isSynced ? Text("Synced") : incomplete ? Text("Last sync didn’t finish") : Text("Not synced yet"),
                         // 图标形状跟同步方式走（第八节第 13/14 条，与面板顶栏同步格同一个 folder）；
                         // 成功绿只属于「已同步 · 时间」，一次都没同步过时用中性灰，别提前报喜
                         lead: { SettingsStatusIcon(symbol: "folder",
@@ -372,7 +372,10 @@ private struct FolderSyncSections: View {
             }
             if lostAccess {
                 SettingsSeparator()
-                FolderUnreachableRow(reason: Text("The folder was moved or renamed, or Copymunk lost permission to it.")) {
+                // 书签解析得通、进得去，却记着「没权限」：文件夹还在，只是写不进去
+                FolderUnreachableRow(reason: folderPath != nil
+                    ? Text("Copymunk can’t write to this folder.")
+                    : Text("The folder was moved or renamed, or Copymunk lost permission to it.")) {
                     chooseFolder()
                 }
             } else if folderPath != nil {
@@ -496,8 +499,9 @@ private struct FolderSyncSections: View {
     }
 
     private var unreachableReason: Text {
-        // 默认位置够得着、却写不进去时，不能说成「iCloud Drive 没开」
-        syncFolderOverride.isEmpty && !available
+        // 够得着却记着「没权限」：文件夹还在，只是写不进去，不能说成「被移走」或「iCloud Drive 没开」
+        if available { return Text("Copymunk can’t write to this folder.") }
+        return syncFolderOverride.isEmpty
             ? Text("iCloud Drive is turned off on this Mac. Turn it on in System Settings, or choose another folder.")
             : Text("The folder was moved or renamed, or Copymunk lost permission to it.")
     }

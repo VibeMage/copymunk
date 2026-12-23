@@ -36,8 +36,8 @@ enum DataEraser {
 
     struct Result {
         var outcome: Outcome
-        /// 同步文件夹够不着，本机写进去的那份快照没能删掉
-        var syncFolderUnreachable = false
+        /// 本机写进同步文件夹的那份删得怎么样
+        var syncFolder = SyncService.EraseResult.notApplicable
     }
 
     /// 这份库有没有被 CloudKit 镜像打开过。
@@ -150,8 +150,7 @@ enum DataEraser {
         var result = Result(outcome: .relaunching)
         // 同步文件夹要在关掉同步之前清：eraseExportedSnapshot 自己会判 mode
         if SyncMode.current == .folder {
-            let folder = app.syncService.eraseExportedSnapshot()
-            result.syncFolderUnreachable = folder == .noAccess
+            result.syncFolder = app.syncService.eraseExportedSnapshot()
             // 快照协议没有删除动作：别的 Mac 下一轮会把它们的全部历史重新送过来，
             // 按完「删除所有数据」30 秒就被填回去。所以擦除同时把文件夹同步关掉。
             //

@@ -7565,6 +7565,113 @@
         }
       }
     },
+    "Copymunk can’t write to this folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يستطيع Copymunk الكتابة في هذا المجلد."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk kann nicht in diesen Ordner schreiben."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk no puede escribir en esta carpeta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk ne peut pas écrire dans ce dossier."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk tidak dapat menulis ke folder ini."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk non può scrivere in questa cartella."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunkはこのフォルダに書き込めません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk가 이 폴더에 쓸 수 없습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk kan niet naar deze map schrijven."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk nie może zapisywać w tym folderze."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Copymunk não consegue gravar nesta pasta."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk не может записывать в эту папку."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk เขียนลงในโฟลเดอร์นี้ไม่ได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk bu klasöre yazamıyor."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk không thể ghi vào thư mục này."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk 没法写入这个文件夹。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk 無法寫入這個資料夾。"
+          }
+        }
+      }
+    },
     "Copymunk could not delete your clipboard history.": {
       "extractionState": "manual",
       "localizations": {
@@ -12697,6 +12804,113 @@
           "stringUnit": {
             "state": "translated",
             "value": "按鍵 %lld"
+          }
+        }
+      }
+    },
+    "Last sync didn’t finish": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تكتمل آخر مزامنة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte Synchronisierung nicht abgeschlossen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La última sincronización no se completó"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La dernière synchronisation n’est pas allée au bout"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Penyelarasan terakhir tidak selesai"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’ultima sincronizzazione non è stata completata"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前回の同期が完了していません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "마지막 동기화가 완료되지 않음"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laatste synchronisatie niet voltooid"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ostatnia synchronizacja nie została ukończona"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A última sincronização não foi concluída"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последняя синхронизация не завершена"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "การเชื่อมข้อมูลครั้งล่าสุดไม่เสร็จสมบูรณ์"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son eşzamanlama tamamlanmadı"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lần đồng bộ hóa gần nhất chưa hoàn tất"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次同步没有完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次同步沒有完成"
           }
         }
       }
@@ -19117,6 +19331,113 @@
           "stringUnit": {
             "state": "translated",
             "value": "在選單列顯示圖像"
+          }
+        }
+      }
+    },
+    "Some images were left in your sync folder. Copymunk could not delete them, or could not tell whether your other Macs still use them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بقيت بعض الصور في مجلد المزامنة. تعذّر على Copymunk حذفها، أو تعذّر عليه معرفة ما إذا كانت أجهزة Mac الأخرى لديك لا تزال تستخدمها."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Bilder sind in deinem Sync-Ordner geblieben. Copymunk konnte sie nicht löschen oder nicht feststellen, ob deine anderen Macs sie noch verwenden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Han quedado algunas imágenes en tu carpeta de sincronización. Copymunk no ha podido eliminarlas o no ha podido saber si tus otros Mac aún las usan."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Des images sont restées dans votre dossier de synchronisation. Copymunk n’a pas pu les supprimer, ou n’a pas pu savoir si vos autres Mac les utilisent encore."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beberapa gambar tertinggal di folder penyelarasan Anda. Copymunk tidak dapat menghapusnya, atau tidak dapat memastikan apakah Mac Anda yang lain masih menggunakannya."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alcune immagini sono rimaste nella cartella di sincronizzazione. Copymunk non ha potuto eliminarle o non ha potuto stabilire se gli altri tuoi Mac le usano ancora."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一部の画像が同期フォルダに残っています。Copymunkが削除できなかったか、ほかのMacがまだ使っているかどうかを確認できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일부 이미지가 동기화 폴더에 남아 있습니다. Copymunk가 이미지를 삭제할 수 없었거나 다른 Mac에서 아직 사용 중인지 확인할 수 없었습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er zijn afbeeldingen achtergebleven in je synchronisatiemap. Copymunk kon ze niet verwijderen of kon niet nagaan of je andere Macs ze nog gebruiken."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niektóre obrazy pozostały w folderze synchronizacji. Copymunk nie mógł ich usunąć lub nie mógł ustalić, czy inne Twoje komputery Mac nadal z nich korzystają."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algumas imagens ficaram na sua pasta de sincronização. O Copymunk não conseguiu apagá-las ou não conseguiu saber se seus outros Macs ainda as usam."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В папке синхронизации остались некоторые изображения. Copymunk не удалось удалить их или определить, используют ли их другие ваши компьютеры Mac."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ยังมีภาพบางส่วนเหลืออยู่ในโฟลเดอร์เชื่อมข้อมูลของคุณ Copymunk ลบภาพเหล่านั้นไม่ได้ หรือไม่สามารถบอกได้ว่า Mac เครื่องอื่นของคุณยังใช้อยู่หรือไม่"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eşzamanlama klasörünüzde bazı görüntüler kaldı. Copymunk bunları silemedi veya diğer Mac’lerinizin bunları hâlâ kullanıp kullanmadığını belirleyemedi."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một số hình ảnh vẫn còn trong thư mục đồng bộ hóa của bạn. Copymunk không thể xóa chúng hoặc không xác định được các máy Mac khác của bạn có còn dùng chúng hay không."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有些图片留在了你的同步文件夹里：Copymunk 没能删掉它们，或者没法确定你的其他 Mac 是否还在用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有些圖片留在了你的同步資料夾裡：Copymunk 無法刪除它們，或無法確定你的其他 Mac 是否仍在使用。"
           }
         }
       }

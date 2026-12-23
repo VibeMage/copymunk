@@ -368,6 +368,8 @@ final class SyncService {
         case notApplicable
         /// 本机写进去的快照和图片都删掉了
         case erased
+        /// 快照删掉了，但有图片留着：删不掉，或者说不准别的设备还用不用
+        case imagesRemain
         /// 够不着同步目录（书签失效、卷没挂载、目录被删、iCloud Drive 没开）。
         /// 对话框已经说了「会删掉」，所以这个必须报出来，绝不能静默当成成功。
         case noAccess
@@ -406,6 +408,7 @@ final class SyncService {
 #endif
         let mine = Self.knownDeviceIDs
         var reachedAll = true
+        var imagesRemain = false
         for root in roots {
             // 目录压根不存在 = 没什么可删的，不算失败
             guard fileManager.fileExists(atPath: root.path) else { continue }
@@ -433,12 +436,12 @@ final class SyncService {
             // 有一份别人的快照读不出来，就不知道哪些图还有人用：宁可留着并报出来，也不能误删
             guard knowsInUse,
                   let images = try? fileManager.contentsOfDirectory(at: assets, includingPropertiesForKeys: nil) else {
-                reachedAll = false
+                imagesRemain = true
                 continue
             }
             for image in images where Self.isExportedImage(image)
                 && !inUse.contains(image.deletingPathExtension().lastPathComponent) {
-                do { try fileManager.removeItem(at: image) } catch { reachedAll = false }
+                do { try fileManager.removeItem(at: image) } catch { imagesRemain = true }
             }
         }
         guard reachedAll else {
@@ -447,7 +450,7 @@ final class SyncService {
 #endif
             return .noAccess
         }
-        return .erased
+        return imagesRemain ? .imagesRemain : .erased
     }
 
     /// `<SHA-256>.png`。用户自己放进 assets/ 的文件不归我们删
