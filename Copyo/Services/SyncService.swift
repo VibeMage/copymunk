@@ -64,20 +64,59 @@ final class SyncService {
     /// 上次同步成功的时间（timeIntervalSince1970），设置页用 @AppStorage 直接读。
     /// 两种构建都记：直接分发版的同步页也收敛成「路径 + 状态行」（第八节第 16 条），要显示「已同步 · 3 分钟前」
     static let lastSyncedAtKey = "syncLastSyncedAt"
+    /// 上次同步失败的原因，空串表示没有失败
+    static let lastErrorKey = "syncLastError"
+
+    /// 同步失败是完全静默的，不记下来的话设置页会一直显示「同步正常」，
+    /// 而实际上可能一个字节都没写出去。
+    enum SyncFailure: String {
+        /// 目录够不着或没有权限：文件夹被删、卷没挂载、目录只读、书签失效
+        case noAccess
+        /// 目录够得着，但这一轮没做完：盘满、本机库存不进去、别的设备的快照读不出来
+        case incomplete
+
+        init(_ error: Error) {
+            switch (error as? CocoaError)?.code {
+            case .fileNoSuchFile?, .fileReadNoSuchFile?, .fileReadNoPermission?,
+                 .fileWriteNoPermission?, .fileWriteVolumeReadOnly?:
+                self = .noAccess
+            default:
+                self = .incomplete
+            }
+        }
+    }
+
+    /// 最近一轮的失败原因，nil 表示成功（或还没同步过）
+    static var lastFailure: SyncFailure? {
+        UserDefaults.standard.string(forKey: lastErrorKey).flatMap(SyncFailure.init(rawValue:))
+    }
+
+    private static func recordSuccess() {
+        let defaults = UserDefaults.standard
+        defaults.set(Date().timeIntervalSince1970, forKey: lastSyncedAtKey)
+        // 30 秒一轮，稳态下不做无谓的写入
+        if defaults.string(forKey: lastErrorKey)?.isEmpty == false {
+            defaults.set("", forKey: lastErrorKey)
+        }
+    }
+
+    private static func recordFailure(_ failure: SyncFailure) {
+        let defaults = UserDefaults.standard
+        guard defaults.string(forKey: lastErrorKey) != failure.rawValue else { return }
+        defaults.set(failure.rawValue, forKey: lastErrorKey)
+    }
+
+    /// 只记错误域和代码：userInfo 里可能带着路径，Core Data 的还可能带着条目正文
+    private static func log(_ step: StaticString, _ error: Error) -> SyncFailure {
+        let nsError = error as NSError
+        logger.error("Sync \(step, privacy: .public) failed: \(nsError.domain, privacy: .public) \(nsError.code, privacy: .public)")
+        return SyncFailure(error)
+    }
 
 #if APPSTORE
     /// 沙盒里进程只能访问用户亲自选过的目录，路径字符串一律无效。
     /// 设置页用 NSOpenPanel 取得授权后存下安全作用域书签，这里再解析回 URL。
     static let bookmarkKey = "syncFolderBookmark"
-    /// 上次同步失败的原因，空串表示没有失败
-    static let lastErrorKey = "syncLastError"
-
-    /// 沙盒同步的失败几乎只有一种：目录访问权没了（文件夹被删、外置卷未挂载、
-    /// iCloud 条目被清理、书签彻底失效）。这类失败完全静默，不记下来的话
-    /// 设置页会一直显示「同步正常」，而实际上一个字节都没写出去。
-    enum SyncFailure: String {
-        case noAccess
-    }
 
     static var syncRoot: URL? {
         guard let data = UserDefaults.standard.data(forKey: bookmarkKey) else { return nil }
@@ -99,26 +138,7 @@ final class SyncService {
         }
         return url
     }
-
-    private static func recordSuccess() {
-        let defaults = UserDefaults.standard
-        defaults.set(Date().timeIntervalSince1970, forKey: lastSyncedAtKey)
-        // 30 秒一轮，稳态下不做无谓的写入
-        if defaults.string(forKey: lastErrorKey)?.isEmpty == false {
-            defaults.set("", forKey: lastErrorKey)
-        }
-    }
-
-    private static func recordFailure(_ failure: SyncFailure) {
-        let defaults = UserDefaults.standard
-        guard defaults.string(forKey: lastErrorKey) != failure.rawValue else { return }
-        defaults.set(failure.rawValue, forKey: lastErrorKey)
-    }
 #else
-    private static func recordSuccess() {
-        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: lastSyncedAtKey)
-    }
-
     /// 同步目录的父目录：默认 iCloud Drive。设置里填了自定义路径时，那个路径本身
     /// 就是同步目录（不再往下加一层 `Copyo/`），这种情况返回 nil。
     static var syncContainer: URL? {
@@ -219,16 +239,24 @@ final class SyncService {
             root = SyncFolderLayout.prepareRoot(in: container)
         } else {
             // 设置里填了自定义目录：那个路径本身就是同步目录，名字由用户定，不改
-            guard let custom = Self.syncRoot else { return }
+            guard let custom = Self.syncRoot else {
+                Self.recordFailure(.noAccess)
+                return
+            }
             root = custom
             try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         }
 #endif
         let assets = root.appendingPathComponent("assets", isDirectory: true)
         try? FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
-        exportSnapshot(to: root, assets: assets)
-        importSnapshots(from: root, assets: assets)
-        Self.recordSuccess()
+        // 导出失败也照样导入：目录只读时别的设备的内容仍然进得来
+        let failures = exportSnapshot(to: root, assets: assets) + importSnapshots(from: root, assets: assets)
+        if failures.isEmpty {
+            Self.recordSuccess()
+        } else {
+            // 两种都有时先说目录够不着，那是用户能处理的
+            Self.recordFailure(failures.contains(.noAccess) ? .noAccess : .incomplete)
+        }
     }
 
     // MARK: - 快照格式
@@ -270,10 +298,13 @@ final class SyncService {
 
     // MARK: - 导出
 
-    private func exportSnapshot(to root: URL, assets: URL) {
+    /// - Returns: 这一轮没写成的原因，空数组表示全部写出
+    private func exportSnapshot(to root: URL, assets: URL) -> [SyncFailure] {
+        var failures: [SyncFailure] = []
         var descriptor = FetchDescriptor<ClipItem>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         descriptor.fetchLimit = 500
-        guard let items = try? context.fetch(descriptor) else { return }
+        let items: [ClipItem]
+        do { items = try context.fetch(descriptor) } catch { return [Self.log("export fetch", error)] }
         let pinboards = (try? context.fetch(FetchDescriptor<Pinboard>())) ?? []
 
         // 快照里的时间只到秒，旧版本又用「createdAt > 游标」过滤：导出之后同一秒里再复制的内容
@@ -287,7 +318,8 @@ final class SyncService {
             if item.kind == .image, let hash = item.imageHash {
                 let assetURL = assets.appendingPathComponent("\(hash).png")
                 if !FileManager.default.fileExists(atPath: assetURL.path), let data = item.imageData {
-                    try? data.write(to: assetURL)
+                    // 原子写：写到一半失败会留下半张图，下一轮看到文件已存在就不再重写
+                    do { try data.write(to: assetURL, options: .atomic) } catch { failures.append(Self.log("image write", error)) }
                 }
             }
             return SyncItem(identity: Self.identity(of: item),
@@ -309,9 +341,13 @@ final class SyncService {
                                     items: syncItems)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        guard let data = try? encoder.encode(snapshot) else { return }
         let target = root.appendingPathComponent("device-\(Self.deviceID).json")
-        try? data.write(to: target, options: .atomic)
+        do {
+            try encoder.encode(snapshot).write(to: target, options: .atomic)
+        } catch {
+            failures.append(Self.log("snapshot write", error))
+        }
+        return failures
     }
 
     /// 「删除所有数据」对同步文件夹的收尾结果
@@ -410,8 +446,15 @@ final class SyncService {
 
     // MARK: - 导入合并
 
-    private func importSnapshots(from root: URL, assets: URL) {
-        guard let files = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return }
+    /// - Returns: 这一轮没导入成的原因，空数组表示没有出错（图片还没到、留给下一轮的不算）
+    private func importSnapshots(from root: URL, assets: URL) -> [SyncFailure] {
+        var failures: [SyncFailure] = []
+        let files: [URL]
+        do {
+            files = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+        } catch {
+            return [Self.log("folder read", error)]
+        }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
 
@@ -431,9 +474,16 @@ final class SyncService {
 
         for file in files where file.lastPathComponent.hasPrefix("device-") && file.pathExtension == "json" {
             let name = file.lastPathComponent
-            guard !mine.contains(where: { name.contains($0) }),
-                  let data = try? Data(contentsOf: file),
-                  let snapshot = try? decoder.decode(SyncSnapshot.self, from: data) else { continue }
+            guard !mine.contains(where: { name.contains($0) }) else { continue }
+            let snapshot: SyncSnapshot
+            do {
+                snapshot = try decoder.decode(SyncSnapshot.self, from: Data(contentsOf: file))
+            } catch CocoaError.fileReadNoSuchFile {
+                continue // 列目录之后对方刚好删掉了
+            } catch {
+                failures.append(Self.log("snapshot read", error))
+                continue
+            }
 
             let cursor = cursors[snapshot.deviceID].map { Date(timeIntervalSince1970: $0) } ?? .distantPast
             var seen = handled[snapshot.deviceID] ?? [:]
@@ -472,10 +522,9 @@ final class SyncService {
             UserDefaults.standard.set(cursors, forKey: Self.cursorsKey)
             UserDefaults.standard.set(handled, forKey: Self.handledKey)
         } catch {
-            // 只记错误域和代码：Core Data 的 userInfo 里可能带着条目正文
-            let error = error as NSError
-            Self.logger.error("Sync import save failed, cursors kept: \(error.domain, privacy: .public) \(error.code, privacy: .public)")
+            failures.append(Self.log("import save", error))
         }
+        return failures
     }
 
     /// 带上时间：对方重新复制同一内容会更新 createdAt，那算新的一条

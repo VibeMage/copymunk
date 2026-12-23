@@ -264,18 +264,23 @@ private struct CloudKitSyncSections: View {
 /// 否则这一行停在打开页面那一刻（7.5.4 同一个坑）。
 private struct FolderSyncedRow: View {
     var lastSyncedAt: Double
+    /// 最近一轮没同步完：不能再说「已同步」，也不能亮绿
+    var incomplete: Bool
     var syncNow: () -> Void
+
+    private var isSynced: Bool { lastSyncedAt > 0 && !incomplete }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            SettingsRow(title: lastSyncedAt > 0 ? Text("Synced") : Text("Not synced yet"),
+            SettingsRow(title: isSynced ? Text("Synced") : Text("Not synced yet"),
                         // 图标形状跟同步方式走（第八节第 13/14 条，与面板顶栏同步格同一个 folder）；
                         // 成功绿只属于「已同步 · 时间」，一次都没同步过时用中性灰，别提前报喜
                         lead: { SettingsStatusIcon(symbol: "folder",
-                                                   color: lastSyncedAt > 0 ? CopyoTheme.success : CopyoTheme.labelSecondary) },
+                                                   color: isSynced ? CopyoTheme.success
+                                                       : incomplete ? CopyoTheme.warning : CopyoTheme.labelSecondary) },
                         trailing: {
                             HStack(spacing: 8) {
-                                if lastSyncedAt > 0 {
+                                if isSynced {
                                     // 第八节第 39 条：相对时间四端共用 RelativeTime
                                     SettingsValue(verbatim: RelativeTime.string(for: Date(timeIntervalSince1970: lastSyncedAt),
                                                                                 reference: context.date))
@@ -372,7 +377,8 @@ private struct FolderSyncSections: View {
                 }
             } else if folderPath != nil {
                 SettingsSeparator()
-                FolderSyncedRow(lastSyncedAt: lastSyncedAt) {
+                FolderSyncedRow(lastSyncedAt: lastSyncedAt,
+                                incomplete: lastError == SyncService.SyncFailure.incomplete.rawValue) {
                     AppDelegate.shared?.syncService.syncNow()
                     refreshFolderPath()
                 }
@@ -410,10 +416,13 @@ private struct FolderSyncSections: View {
                                                    includingResourceValuesForKeys: nil,
                                                    relativeTo: nil) else { return }
         UserDefaults.standard.set(bookmark, forKey: SyncService.bookmarkKey)
-        // 重选文件夹就是「失去访问权」的解法，旧的错误状态到此为止
-        UserDefaults.standard.set("", forKey: SyncService.lastErrorKey)
         folderPath = (url.path as NSString).abbreviatingWithTildeInPath
         AppDelegate.shared?.syncService.updateActivation()
+        // 换了目录时上一行已经同步过一轮。重选的是同一个目录就没有，当场补一轮：
+        // 错误状态只由真的同步成功来清，不能因为点过一次选择就显示正常
+        if SyncService.lastFailure != nil {
+            AppDelegate.shared?.syncService.syncNow()
+        }
     }
 }
 
@@ -429,8 +438,12 @@ private struct FolderSyncSections: View {
 private struct FolderSyncSections: View {
     @AppStorage("syncFolderOverride") private var syncFolderOverride = ""
     @AppStorage(SyncService.lastSyncedAtKey) private var lastSyncedAt = 0.0
-    /// 目录够不够得着要碰文件系统，不在 body 里算；进页面、回前台、换目录时各查一次
+    @AppStorage(SyncService.lastErrorKey) private var lastError = ""
+    /// 目录够不够得着要碰文件系统，不在 body 里算；进页面、回前台、换目录、同步结果变了时各查一次
     @State private var available = false
+
+    /// 目录在但只读也算够不着：同步出过 noAccess 就不能显示成正常
+    private var canAccess: Bool { available && lastError != SyncService.SyncFailure.noAccess.rawValue }
 
     var body: some View {
         SettingsHeader("Sync Folder")
@@ -439,8 +452,9 @@ private struct FolderSyncSections: View {
                 Button("Choose Folder…") { chooseFolder() }
             }
             SettingsSeparator()
-            if available {
-                FolderSyncedRow(lastSyncedAt: lastSyncedAt) {
+            if canAccess {
+                FolderSyncedRow(lastSyncedAt: lastSyncedAt,
+                                incomplete: lastError == SyncService.SyncFailure.incomplete.rawValue) {
                     AppDelegate.shared?.syncService.syncNow()
                     refreshAvailability()
                 }
@@ -459,6 +473,7 @@ private struct FolderSyncSections: View {
             .disabled(syncFolderOverride.isEmpty)
         }
         .task { refreshAvailability() }
+        .onChange(of: lastError) { refreshAvailability() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refreshAvailability()
         }
@@ -479,7 +494,8 @@ private struct FolderSyncSections: View {
     }
 
     private var unreachableReason: Text {
-        syncFolderOverride.isEmpty
+        // 默认位置够得着、却写不进去时，不能说成「iCloud Drive 没开」
+        syncFolderOverride.isEmpty && !available
             ? Text("iCloud Drive is turned off on this Mac. Turn it on in System Settings, or choose another folder.")
             : Text("The folder was moved or renamed, or Copymunk lost permission to it.")
     }
