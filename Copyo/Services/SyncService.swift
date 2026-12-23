@@ -15,6 +15,8 @@ final class SyncService {
 
     private static let deviceIDKey = "syncDeviceID"
     private static let cursorsKey = "syncCursors"
+    /// 每台设备「不早于游标、已经处理过」的条目，见 importSnapshots
+    private static let handledKey = "syncHandledAtCursor"
     private static let pastDeviceIDsKey = "syncPastDeviceIDs"
 
     private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Copymunk", category: "FolderSync")
@@ -274,7 +276,14 @@ final class SyncService {
         guard let items = try? context.fetch(descriptor) else { return }
         let pinboards = (try? context.fetch(FetchDescriptor<Pinboard>())) ?? []
 
-        let syncItems: [SyncItem] = items.map { item in
+        // 快照里的时间只到秒，旧版本又用「createdAt > 游标」过滤：导出之后同一秒里再复制的内容
+        // 会和 exportedAt 相等，永远被滤掉。所以只导出到上一整秒为止，这一秒里的留给下一轮。
+        // 时间比现在还晚的不动：那是从时钟偏快的设备导入来的，不是正在发生的这一秒
+        let now = Date()
+        let currentSecond = Date(timeIntervalSince1970: now.timeIntervalSince1970.rounded(.down))
+        let settled = items.filter { $0.createdAt < currentSecond || $0.createdAt > now }
+
+        let syncItems: [SyncItem] = settled.map { item in
             if item.kind == .image, let hash = item.imageHash {
                 let assetURL = assets.appendingPathComponent("\(hash).png")
                 if !FileManager.default.fileExists(atPath: assetURL.path), let data = item.imageData {
@@ -295,7 +304,7 @@ final class SyncService {
         }
 
         let snapshot = SyncSnapshot(deviceID: Self.deviceID,
-                                    exportedAt: Date(),
+                                    exportedAt: currentSecond.addingTimeInterval(-1),
                                     pinboards: pinboards.map(\.name),
                                     items: syncItems)
         let encoder = JSONEncoder()
@@ -391,6 +400,10 @@ final class SyncService {
         decoder.dateDecodingStrategy = .iso8601
 
         var cursors = (UserDefaults.standard.dictionary(forKey: Self.cursorsKey) as? [String: Double]) ?? [:]
+        // 旧版本写的快照，exportedAt 那一秒可能没写全，所以等于游标的也要看。但光靠内容查重不够：
+        // 用户在本机删掉的条目会每轮都跑回来（对方离线、快照不再变时尤其如此），得记住哪些处理过。
+        // 刚升级、还没有这份记录时，那一秒里本机没有的条目会补进来一次
+        var handled = (UserDefaults.standard.dictionary(forKey: Self.handledKey) as? [String: [String: Double]]) ?? [:]
         var localIdentities: Set<String>? // 惰性构建，多数轮询没有新内容
         // 导入写进一次性的 context，存不进去就整个丢掉，下一轮重来。不写进共用的 context：
         // 失败后得撤掉插入的对象，而 rollback 会连带丢掉面板那边没存的改动。
@@ -407,9 +420,11 @@ final class SyncService {
                   let snapshot = try? decoder.decode(SyncSnapshot.self, from: data) else { continue }
 
             let cursor = cursors[snapshot.deviceID].map { Date(timeIntervalSince1970: $0) } ?? .distantPast
-            let fresh = snapshot.items.filter { $0.createdAt > cursor }
+            var seen = handled[snapshot.deviceID] ?? [:]
+            let fresh = snapshot.items.filter { $0.createdAt >= cursor && seen[Self.handledID(of: $0)] == nil }
             guard !fresh.isEmpty else {
                 advance(&cursors, snapshot)
+                handled[snapshot.deviceID] = seen.filter { $0.value >= cursors[snapshot.deviceID] ?? 0 }
                 continue
             }
 
@@ -419,9 +434,11 @@ final class SyncService {
             }
 
             var oldestSkipped: Date?
-            for remote in fresh where localIdentities?.contains(remote.identity) == false {
-                if insert(remote, assets: assets, into: importContext) {
+            for remote in fresh {
+                if localIdentities?.contains(remote.identity) == true
+                    || insert(remote, assets: assets, into: importContext) {
                     localIdentities?.insert(remote.identity)
+                    seen[Self.handledID(of: remote)] = remote.createdAt.timeIntervalSince1970
                 } else {
                     // 图片资产还没同步下来。以前这里写「等下一轮」，其实等不到：游标照样
                     // 被推到 exportedAt，下一轮 `createdAt > cursor` 就把它滤掉了，这张图
@@ -430,17 +447,24 @@ final class SyncService {
                 }
             }
             advance(&cursors, snapshot, notBeyond: oldestSkipped)
+            handled[snapshot.deviceID] = seen.filter { $0.value >= cursors[snapshot.deviceID] ?? 0 }
         }
 
         // 先落盘再写游标：反过来的话保存一失败，这批条目就被当成导入过，再也进不来
         do {
             try importContext.save()
             UserDefaults.standard.set(cursors, forKey: Self.cursorsKey)
+            UserDefaults.standard.set(handled, forKey: Self.handledKey)
         } catch {
             // 只记错误域和代码：Core Data 的 userInfo 里可能带着条目正文
             let error = error as NSError
             Self.logger.error("Sync import save failed, cursors kept: \(error.domain, privacy: .public) \(error.code, privacy: .public)")
         }
+    }
+
+    /// 带上时间：对方重新复制同一内容会更新 createdAt，那算新的一条
+    private static func handledID(of item: SyncItem) -> String {
+        "\(item.identity)@\(Int(item.createdAt.timeIntervalSince1970))"
     }
 
     /// 游标只许前进：旧快照的导出时间更早，直接覆盖会把游标拉回去，下一轮就得白扫一遍全表。
