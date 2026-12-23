@@ -823,6 +823,8 @@ struct PanelRootView: View {
 
     private func deletePinboard(_ pinboard: Pinboard) {
         let items = pinboard.items ?? []
+        // 预览窗会挡住确认框（控制器那边已经收起），这里的状态跟着对齐
+        previewOpen = false
         guard items.isEmpty || actions.confirmDeletePinboard(pinboard.name, items.count) else { return }
         // 确认框开着时它可能已经被 iCloud 那边删掉了
         guard pinboard.modelContext != nil else { return }

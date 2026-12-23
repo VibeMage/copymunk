@@ -109,6 +109,13 @@ final class CopyToast {
             .priority: NSAccessibilityPriorityLevel.high.rawValue,
         ])
     }
+
+    /// 立刻收起：接下来要弹确认框，这个小窗的层级更高，会盖在上面
+    func hide() {
+        hideWork?.cancel()
+        generation += 1
+        window.orderOut(nil)
+    }
 }
 
 private struct ToastView: View {

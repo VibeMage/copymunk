@@ -131,7 +131,15 @@ final class PanelController: NSObject, NSWindowDelegate {
 
     // MARK: - 显示 / 隐藏
 
+    /// 有确认框开着时按快捷键：面板会盖住确认框，自己又收不到点击，像卡死了。改为把确认框叫到前面
+    private func yieldToAlert() -> Bool {
+        guard NSApp.modalWindow != nil else { return false }
+        NSApp.activate(ignoringOtherApps: true)
+        return true
+    }
+
     func toggle() {
+        guard !yieldToAlert() else { return }
         // 淡出途中再按一次快捷键，是想把它叫回来
         if panel.isVisible && !isAnimatingOut {
             hide(reactivatePrevious: true)
@@ -141,6 +149,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     }
 
     func show() {
+        guard !yieldToAlert() else { return }
         guard !panel.isVisible || isAnimatingOut else { return }
         // 前台应用可能已经是 Copyo 自己（如设置窗口在前台），此时保留上一次记录的目标应用
         let front = NSWorkspace.shared.frontmostApplication
@@ -264,11 +273,16 @@ final class PanelController: NSObject, NSWindowDelegate {
         // 与「删除所有数据」一致：随手敲回车不该删东西
         alert.buttons[0].keyEquivalent = ""
         alert.buttons[1].keyEquivalent = "\r"
-        // 面板在状态栏那一层，不抬高的话小屏上确认框会被它挡住
-        alert.window.level = NSWindow.Level(rawValue: panel.level.rawValue + 1)
+        // 面板在状态栏那一层，会挡住确认框；抬高确认框没用，runModal 会把它的层级改回 .modalPanel。
+        // 所以这期间反过来把面板降到它下面。预览窗和轻提示也在状态栏那一层，直接收起
+        preview.hide()
+        toast.hide()
+        let level = panel.level
+        panel.level = .floating
         isConfirming = true
         let confirmed = alert.runModal() == .alertFirstButtonReturn
         isConfirming = false
+        panel.level = level
         if panel.isVisible { panel.makeKeyAndOrderFront(nil) }
         return confirmed
     }
