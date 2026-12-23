@@ -148,13 +148,17 @@ final class PanelController: NSObject, NSWindowDelegate {
         }
     }
 
-    func show() {
+    /// - Parameter fallback: 前台已经是 Copymunk 自己、面板又没记过之前的 App 时（历史重新打开后面板是新建的），
+    ///   收起后把焦点还给它
+    func show(returningTo fallback: NSRunningApplication? = nil) {
         guard !yieldToAlert() else { return }
         guard !panel.isVisible || isAnimatingOut else { return }
         // 前台应用可能已经是 Copyo 自己（如设置窗口在前台），此时保留上一次记录的目标应用
         let front = NSWorkspace.shared.frontmostApplication
         if front?.processIdentifier != ProcessInfo.processInfo.processIdentifier {
             previousApp = front
+        } else if let fallback {
+            previousApp = fallback
         }
         pasteService.monitor.captureNow()
 

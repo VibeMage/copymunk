@@ -22,6 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 磁盘上的历史打不开，container 只是撑住界面的空内存库。这期间不记录、不同步，
     /// 面板、菜单栏和设置里凡是会动到历史的地方都改为说明这件事。演示模式不算
     private(set) var storeUnavailable = false
+    /// 「历史打不开」那几个框是从哪个 App 上弹出来的，走完之后焦点还给它（StoreRecovery）
+    var appBehindRecovery: NSRunningApplication?
     private let hotkey = HotkeyManager()
     /// 当前保存的全局快捷键的注册结果（含冲突探测，见 HotkeyManager.register）。
     /// 启动时就冲突的话，设置 · 快捷键页据此亮警示

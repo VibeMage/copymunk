@@ -7,6 +7,7 @@ extension AppDelegate {
     /// 启动时发现打不开，以及用户这时去清空、删除历史，都落到这里。
     /// - Parameter retried: 刚重试过仍然打不开：不再给「重试」，免得同一个框没完没了（面板里那个一直在）
     func explainStoreUnavailable(retried: Bool = false) {
+        rememberAppBehind()
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = String(localized: "Can’t open your history")
@@ -22,7 +23,7 @@ extension AppDelegate {
         if !retried {
             add(String(localized: "Try Again")) { self.retryStore() }
         }
-        add(String(localized: "Not Now")) {}
+        add(String(localized: "Not Now")) { self.returnToAppBehind() }
         // 回车留给「重试」（刚重试过就没有默认按钮），两样都不会动到历史
         alert.buttons.last?.keyEquivalent = "\u{1b}"
         if storeURL != nil {
@@ -34,8 +35,9 @@ extension AppDelegate {
     }
 
     func retryStore() {
+        rememberAppBehind()
         if reopenStore() {
-            panelController.show()
+            panelController.show(returningTo: appBehindRecovery)
         } else {
             explainStoreUnavailable(retried: true)
         }
@@ -43,6 +45,7 @@ extension AppDelegate {
 
     func backUpAndStartOver() {
         guard let storeURL else { return }
+        rememberAppBehind()
         let confirm = NSAlert()
         confirm.messageText = String(localized: "Back up this history and start over?")
         confirm.informativeText = String(localized: "Copymunk moves the history file and its images to a backup folder, then creates a new history. Nothing is deleted, but Copymunk won’t show what is in the backup.")
@@ -50,9 +53,9 @@ extension AppDelegate {
         confirm.addButton(withTitle: String(localized: "Cancel"))
         confirm.requireClick()
         NSApp.activate(ignoringOtherApps: true)
-        guard confirm.runModal() == .alertFirstButtonReturn else { return }
+        guard confirm.runModal() == .alertFirstButtonReturn else { return returnToAppBehind() }
         // 确认框开着的时候可能已经能打开了（比如磁盘刚腾出空间），那就不要把好好的历史移走
-        if reopenStore() { return panelController.show() }
+        if reopenStore() { return panelController.show(returningTo: appBehindRecovery) }
 
         let backup: URL
         do {
@@ -64,7 +67,7 @@ extension AppDelegate {
             failed.informativeText = String(localized: "Nothing was deleted. Try again, and if it keeps failing, quit Copymunk from the menu bar icon and open it again.")
             NSApp.activate(ignoringOtherApps: true)
             failed.runModal()
-            return
+            return returnToAppBehind()
         }
         SyncService.startNewSnapshotFile()
         let reopened = reopenStore()
@@ -75,13 +78,32 @@ extension AppDelegate {
         done.addButton(withTitle: String(localized: "Got It"))
         done.addButton(withTitle: String(localized: "Show in Finder"))
         NSApp.activate(ignoringOtherApps: true)
-        if done.runModal() == .alertSecondButtonReturn {
+        let showsInFinder = done.runModal() == .alertSecondButtonReturn
+        if showsInFinder {
             NSWorkspace.shared.activateFileViewerSelecting([backup])
         }
-        if reopened {
-            panelController.show()
-        } else {
+        if !reopened {
             explainStoreUnavailable(retried: true)
+        } else if !showsInFinder {
+            panelController.show(returningTo: appBehindRecovery)
         }
+    }
+
+    /// 记下弹框之前用户在用的 App。几个框会接连弹出，后面几个弹出时前台已经是 Copymunk，不能覆盖掉第一次记的
+    private func rememberAppBehind() {
+        let front = NSWorkspace.shared.frontmostApplication
+        if front?.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            appBehindRecovery = front
+        } else if panelController.isVisible {
+            // 从面板里点的：前台是 Copymunk，面板自己记着之前那个
+            appBehindRecovery = panelController.previousApp
+        }
+    }
+
+    /// 走完了又没有窗口留下时，把焦点还回去，否则用户要再点一下原来的 App 才能打字
+    private func returnToAppBehind() {
+        // 设置窗口开着：焦点该留在它上面
+        guard !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return }
+        appBehindRecovery?.activate(options: [])
     }
 }
