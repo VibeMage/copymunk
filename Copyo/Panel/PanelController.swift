@@ -156,6 +156,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         if front?.processIdentifier != ProcessInfo.processInfo.processIdentifier {
             previousApp = front
         }
+        pasteService.monitor.captureNow()
 
         guard let screen = screenWithMouse() ?? NSScreen.main else { return }
         isAnimatingOut = false

@@ -4,7 +4,7 @@ import CopyoCore
 /// 负责把历史条目写回剪贴板。选中条目后面板收起并把焦点还给之前的应用，由用户按 ⌘V 粘贴。
 @MainActor
 final class PasteService {
-    private let monitor: ClipboardMonitor
+    let monitor: ClipboardMonitor
 
     init(monitor: ClipboardMonitor) {
         self.monitor = monitor

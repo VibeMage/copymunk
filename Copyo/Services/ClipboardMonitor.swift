@@ -102,7 +102,15 @@ final class ClipboardMonitor {
         return Set(ids)
     }
 
-    private func checkPasteboard() {
+    /// 打开面板之前调用：刚复制的那条不等下一次轮询、也不等 quietPeriod，马上入库，打开就能看到。
+    /// 内容还没写进来的照旧接着等。要在 Copymunk 激活之前调用，否则来源会记成 Copymunk 自己，忽略名单也认不出来
+    func captureNow() {
+        // 没在记录（演示模式、历史打不开）时不读剪贴板
+        guard timer != nil else { return }
+        checkPasteboard(waitsForQuiet: false)
+    }
+
+    private func checkPasteboard(waitsForQuiet: Bool = true) {
         let pb = NSPasteboard.general
         let changeCount = pb.changeCount
         guard changeCount != settledChangeCount else { return }
@@ -143,7 +151,7 @@ final class ClipboardMonitor {
         if current.clip == nil {
             // 先读再看时限：主线程卡住过的话，这一次可能已经隔了很久
             if now - current.firstSeen >= Self.emptyPatience { settle(changeCount) }
-        } else if now - current.typesSince >= Self.quietPeriod {
+        } else if !waitsForQuiet || now - current.typesSince >= Self.quietPeriod {
             savePendingClip()
             settle(changeCount)
         }
