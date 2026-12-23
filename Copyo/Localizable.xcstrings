@@ -12224,6 +12224,113 @@
         }
       }
     },
+    "Everything else on this Mac was deleted. These backups still contain your old history, so delete them yourself in Finder:\n%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حُذف كل شيء آخر على هذا الـ Mac. لا تزال هذه النسخ الاحتياطية تحتوي على سجلّك القديم، لذا احذفها بنفسك في فايندر:\n%@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles andere auf diesem Mac wurde gelöscht. Diese Backups enthalten noch deinen alten Verlauf. Lösche sie bitte selbst im Finder:\n%@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo lo demás en este Mac se eliminó. Estas copias de seguridad aún contienen tu historial anterior; elimínalas tú mismo en el Finder:\n%@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout le reste a été supprimé sur ce Mac. Ces sauvegardes contiennent encore votre ancien historique : supprimez-les vous-même dans le Finder :\n%@"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semua yang lain di Mac ini telah dihapus. Cadangan ini masih berisi riwayat lama Anda, jadi hapus sendiri di Finder:\n%@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutto il resto su questo Mac è stato eliminato. Questi backup contengono ancora la vecchia cronologia: eliminali tu stesso nel Finder:\n%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このMac上のほかのデータはすべて削除されました。次のバックアップには以前の履歴が残っているため、Finderで削除してください。\n%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac의 다른 모든 항목은 삭제되었습니다. 다음 백업에는 이전 기록이 남아 있으므로 Finder에서 직접 삭제하십시오.\n%@"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al het andere op deze Mac is verwijderd. Deze reservekopieën bevatten nog je oude geschiedenis. Verwijder ze zelf in de Finder:\n%@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wszystko inne na tym Macu zostało usunięte. Te kopie zapasowe nadal zawierają starą historię, więc usuń je samodzielnie w Finderze:\n%@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo o resto neste Mac foi apagado. Estes backups ainda contêm seu histórico antigo; apague-os você mesmo no Finder:\n%@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё остальное на этом Mac удалено. В этих резервных копиях осталась ваша старая история — удалите их самостоятельно в Finder:\n%@"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ข้อมูลอื่นทั้งหมดบน Mac เครื่องนี้ถูกลบแล้ว ข้อมูลสำรองเหล่านี้ยังมีประวัติเก่าของคุณอยู่ โปรดลบด้วยตัวเองใน Finder:\n%@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Mac’teki diğer her şey silindi. Bu yedekler hâlâ eski geçmişinizi içeriyor; onları Finder’da kendiniz silin:\n%@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mọi thứ khác trên máy Mac này đã bị xóa. Các bản sao lưu này vẫn chứa lịch sử cũ của bạn, vì vậy hãy tự xóa chúng trong Finder:\n%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台 Mac 上的其他内容都已删除。下面这些备份里还有你以前的历史，请在访达里自己删除：\n%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這台 Mac 上的其他內容都已刪除。下列備份裡還有你以前的歷史記錄，請在 Finder 中自行刪除：\n%@"
+          }
+        }
+      }
+    },
     "Everything on this Mac was deleted.": {
       "extractionState": "manual",
       "localizations": {
@@ -13932,6 +14039,113 @@
           "stringUnit": {
             "state": "translated",
             "value": "包括所有 Pinboard 及其中釘選的項目"
+          }
+        }
+      }
+    },
+    "It also deletes the backups Copymunk made when it could not open your history.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ويحذف أيضًا النسخ الاحتياطية التي أنشأها Copymunk عندما تعذّر عليه فتح سجلّك."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auch die Backups, die Copymunk angelegt hat, als es deinen Verlauf nicht öffnen konnte, werden gelöscht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "También elimina las copias de seguridad que Copymunk creó cuando no pudo abrir tu historial."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les sauvegardes créées par Copymunk lorsqu’il n’a pas pu ouvrir votre historique sont également supprimées."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cadangan yang dibuat Copymunk saat tidak dapat membuka riwayat Anda juga dihapus."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elimina anche i backup che Copymunk ha creato quando non è riuscito ad aprire la cronologia."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "履歴を開けなかったときにCopymunkが作成したバックアップも削除されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록을 열 수 없었을 때 Copymunk가 만든 백업도 함께 삭제됩니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ook de reservekopieën die Copymunk heeft gemaakt toen je geschiedenis niet kon worden geopend, worden verwijderd."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuwa też kopie zapasowe utworzone przez Copymunk, gdy nie udało się otworzyć historii."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Também apaga os backups que o Copymunk criou quando não conseguiu abrir seu histórico."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Также будут удалены резервные копии, которые Copymunk создал, когда не смог открыть историю."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ข้อมูลสำรองที่ Copymunk สร้างไว้ตอนที่เปิดประวัติของคุณไม่ได้จะถูกลบด้วย"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk’ın geçmişinizi açamadığında oluşturduğu yedekler de silinir."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các bản sao lưu mà Copymunk đã tạo khi không mở được lịch sử của bạn cũng bị xóa."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "历史打不开时 Copymunk 留下的备份也会一起删除。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法打開歷史記錄時 Copymunk 留下的備份也會一併刪除。"
           }
         }
       }
@@ -20994,6 +21208,113 @@
           "stringUnit": {
             "state": "translated",
             "value": "顯示於 Finder"
+          }
+        }
+      }
+    },
+    "Some history backups were not deleted": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تُحذف بعض النسخ الاحتياطية للسجل"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Backups des Verlaufs wurden nicht gelöscht"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algunas copias de seguridad del historial no se eliminaron"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certaines sauvegardes de l’historique n’ont pas été supprimées"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beberapa cadangan riwayat tidak dihapus"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alcuni backup della cronologia non sono stati eliminati"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一部の履歴バックアップを削除できませんでした"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일부 기록 백업이 삭제되지 않았습니다"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sommige reservekopieën van de geschiedenis zijn niet verwijderd"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niektóre kopie zapasowe historii nie zostały usunięte"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alguns backups do histórico não foram apagados"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Некоторые резервные копии истории не удалены"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ข้อมูลสำรองประวัติบางรายการยังไม่ถูกลบ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bazı geçmiş yedekleri silinmedi"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một số bản sao lưu lịch sử chưa bị xóa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有些历史备份没有删掉"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有些歷史記錄備份沒有刪除"
           }
         }
       }

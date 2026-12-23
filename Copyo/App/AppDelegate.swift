@@ -119,8 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UserDefaults.standard.set(false, forKey: DataEraser.justErasedKey)
             let done = NSAlert()
             done.messageText = String(localized: "Everything on this Mac was deleted.")
-            NSApp.activate(ignoringOtherApps: true)
-            done.runModal()
+            runEraseResult(done)
         }
     }
 
@@ -471,7 +470,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 擦除结果一律要有回声：菜单栏这条路没有窗口，什么都不说的话用户会再按一次
     private func report(_ result: DataEraser.Result) {
-        guard result.outcome != .relaunching else { return }   // 进程马上就没了，弹窗没意义
+        guard result.outcome != .relaunching else { return }   // 进程马上就没了，弹窗没意义；重启之后再说
         let alert = NSAlert()
         switch result.outcome {
         case .relaunching:
@@ -498,8 +497,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .noAccess:
             alert.informativeText = [alert.informativeText, String(localized: "Copymunk could not reach your sync folder, so the copy there was not deleted. Choose the folder again in Settings, or delete it yourself.")].joinedSentences()
         }
+        if result.outcome == .failed {
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+        } else {
+            runEraseResult(alert)
+        }
+    }
+
+    /// 说删除的结果。旧历史的备份有没删掉的，就不能说「都删了」：换掉标题，列出还剩哪些
+    private func runEraseResult(_ alert: NSAlert) {
+        let left = DataEraser.backups
+        if !left.isEmpty {
+            alert.alertStyle = .critical
+            alert.messageText = String(localized: "Some history backups were not deleted")
+            let paths = left.map { ($0.path as NSString).abbreviatingWithTildeInPath }.joined(separator: "\n")
+            let note = String(localized: "Everything else on this Mac was deleted. These backups still contain your old history, so delete them yourself in Finder:\n\(paths)")
+            alert.informativeText = [note, alert.informativeText].filter { !$0.isEmpty }.joined(separator: "\n\n")
+            alert.addButton(withTitle: String(localized: "Got It"))
+            alert.addButton(withTitle: String(localized: "Show in Finder"))
+        }
         NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
+        if alert.runModal() == .alertSecondButtonReturn {
+            NSWorkspace.shared.activateFileViewerSelecting(left)
+        }
     }
 
     /// CloudKit 那一路的后半程，由设置页那一行的按钮调用

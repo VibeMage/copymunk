@@ -77,6 +77,9 @@ enum DataEraser {
     @MainActor
     static var confirmationMessage: String {
         var parts = [String(localized: "This deletes every clipboard entry and every Pinboard, including everything pinned to them. This action cannot be undone.")]
+        if !backups.isEmpty {
+            parts.append(String(localized: "It also deletes the backups Copymunk made when it could not open your history."))
+        }
         if AppDelegate.shared?.cloudKitActive == true {
             // 镜像活着 = 删除会进导出队列。但「容器建得起来」不等于「传得出去」：
             // hasCloudKitEntitlement 只是签名检查，没登录 iCloud 账号时队列会一直堆着，
@@ -96,6 +99,13 @@ enum DataEraser {
             parts.append(String(localized: "Copymunk will restart itself to finish clearing the database file."))
         }
         return parts.joinedSentences()
+    }
+
+    /// 「备份并重新开始」留在库旁边的旧历史。删完之后还在这里的，就是没删掉的
+    @MainActor
+    static var backups: [URL] {
+        guard let url = AppDelegate.shared?.storeURL else { return [] }
+        return (try? CopyoStore.backups(ofStoreAt: url)) ?? []
     }
 
     @MainActor
@@ -143,6 +153,9 @@ enum DataEraser {
             app.monitor.start()
             return Result(outcome: .failed)
         }
+
+        // 旧历史的备份一起删。删不掉的不在这里报：说结果的地方（重启之后那句也是）自己再看一遍还剩哪些
+        for backup in backups { try? CopyoStore.removeBackup(at: backup) }
 
         // 缓存只在内存里，但键是 imageHash，相同字节的新条目会命中旧缩略图
         ThumbnailCache.removeAll()

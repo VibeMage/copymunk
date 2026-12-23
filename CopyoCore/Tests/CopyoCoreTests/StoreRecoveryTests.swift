@@ -27,6 +27,59 @@ final class StoreRecoveryTests: XCTestCase {
                        ["Copyo.store", "Copyo.store-wal"])
     }
 
+    /// 只认自己留下的备份；删也只删它们
+    func testFindsAndRemovesOnlyItsOwnBackups() throws {
+        func makeStore() throws -> URL {
+            let store = try CopyoStore.storeURL(in: root)
+            try Data("store".utf8).write(to: store)
+            let blobs = store.deletingLastPathComponent().appendingPathComponent(".Copyo_SUPPORT")
+            try fileManager.createDirectory(at: blobs, withIntermediateDirectories: true)
+            try Data("image".utf8).write(to: blobs.appendingPathComponent("image"))
+            return store
+        }
+        let now = Date()
+        let made = try (0..<2).map { _ in try CopyoStore.setAsideStore(at: makeStore(), date: now) }
+        let store = try makeStore()
+
+        // 名字不对的里面放着库文件也不认；名字对、里面没有库文件的也不认
+        let theirs = ["Copyo Backup of my notes", "Copyo Backup", "Copyo Backup 2026-12-23", "Copyo Backup 2026-13-41 221010",
+                      "Copyo Backup 2026-12-23 22.10.10", "Copyo Backup 2026-12-23 221010 1", "Copyo Backup 2026-12-23 221010 copy",
+                      "Copyo Backup 2026-12-23 221010 ", "My Copyo Backup 2026-12-23 221010", "copyo Backup 2026-12-23 221010"]
+        for name in theirs {
+            let folder = root.appendingPathComponent(name)
+            try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data().write(to: folder.appendingPathComponent("Copyo.store"))
+        }
+        try fileManager.createDirectory(at: root.appendingPathComponent("Copyo Backup 2020-01-01 000000"), withIntermediateDirectories: true)
+        try fileManager.createSymbolicLink(at: root.appendingPathComponent("Copyo Backup 2020-01-02 000000"),
+                                           withDestinationURL: root.appendingPathComponent(theirs[0]))
+
+        let found = try CopyoStore.backups(ofStoreAt: store)
+        XCTAssertEqual(Set(found.map(\.lastPathComponent)), Set(made.map(\.lastPathComponent)))
+
+        for backup in found { try CopyoStore.removeBackup(at: backup) }
+        XCTAssertEqual(try CopyoStore.backups(ofStoreAt: store), [])
+        XCTAssertEqual(try fileManager.contentsOfDirectory(atPath: root.path).count, theirs.count + 3)
+        XCTAssertEqual(try Data(contentsOf: store), Data("store".utf8))
+    }
+
+    /// 有一样删不掉时要抛错，剩下的还认得出来，下次能接着删
+    func testKeepsABackupRecognizableWhenRemovalFails() throws {
+        let store = try CopyoStore.storeURL(in: root)
+        try Data().write(to: store)
+        try Data().write(to: store.deletingLastPathComponent().appendingPathComponent("Copyo.store-wal"))
+        let backup = try CopyoStore.setAsideStore(at: store)
+        XCTAssertThrowsError(try CopyoStore.removeBackup(at: backup, fileManager: StubbornFileManager()))
+        XCTAssertEqual(try CopyoStore.backups(ofStoreAt: store).map(\.lastPathComponent), [backup.lastPathComponent])
+    }
+
+    private final class StubbornFileManager: FileManager {
+        override func removeItem(at url: URL) throws {
+            if url.lastPathComponent == "Copyo.store-wal" { throw CocoaError(.fileWriteNoPermission) }
+            try super.removeItem(at: url)
+        }
+    }
+
     private final class FailingFileManager: FileManager {
         override func moveItem(at srcURL: URL, to dstURL: URL) throws {
             throw CocoaError(.fileWriteNoPermission)
