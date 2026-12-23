@@ -9,6 +9,9 @@ import UniformTypeIdentifiers
 struct HistorySettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @AppStorage("historyLimit") private var historyLimit = 500
+    /// 刚在菜单里选的、还没定下来的上限。取消后要清回 nil 让选项退回原值：
+    /// 直接在绑定里拦下来的话值没有变过，菜单会停在用户点的那一项上
+    @State private var chosenLimit: Int?
     @State private var showClearConfirm = false
 
     var body: some View {
@@ -18,7 +21,7 @@ struct HistorySettingsView: View {
                 SettingsRow(title: Text("Keep up to"),
                             lead: { SettingsTile(hex: "#FF9F0A", symbol: "clock") },
                             trailing: {
-                                Picker(selection: $historyLimit) {
+                                Picker(selection: Binding { chosenLimit ?? historyLimit } set: { chosenLimit = $0 }) {
                                     Text("100 items").tag(100)
                                     Text("300 items").tag(300)
                                     Text("500 items").tag(500)
@@ -30,6 +33,11 @@ struct HistorySettingsView: View {
                                 .labelsHidden()
                                 .pickerStyle(.menu)
                                 .fixedSize()
+                                .onChange(of: chosenLimit) { _, limit in
+                                    guard let limit else { return }
+                                    HistoryLimit.change(to: limit, in: modelContext)
+                                    chosenLimit = nil
+                                }
                             })
             }
             SettingsFooter("When the limit is exceeded, the oldest unpinned entries are removed automatically. Anything pinned to a Pinboard is unaffected.")

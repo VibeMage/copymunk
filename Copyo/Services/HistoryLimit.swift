@@ -1,0 +1,74 @@
+import AppKit
+import CopyoCore
+import SwiftData
+
+/// 历史上限：该清哪些，以及在设置里把上限改小时先问一声。
+/// 问的时候报的条数和真正删掉的出自同一处（`overflow`），复制时的自动清理走的也是它。
+@MainActor
+enum HistoryLimit {
+    static let key = "historyLimit"
+
+    /// 上限为 `limit` 时该清掉的条目。只算未固定的，固定内容不占历史配额；
+    /// 从 Pinboard 里放出来的从那一刻重新算起，不会下一次复制就被清掉（HistoryTrimming）
+    static func overflow(limit: Int, in context: ModelContext) throws -> [ClipItem] {
+        // 0 = 无限制。不清就不用对账：对账要把整份历史的标识取一遍，几千条时每次复制都要多花几十毫秒
+        guard limit > 0 else { return [] }
+        PinReleases.reconcile(in: context)
+        let unpinned = #Predicate<ClipItem> { $0.pinboard == nil }
+        guard try context.fetchCount(FetchDescriptor<ClipItem>(predicate: unpinned)) > limit else { return [] }
+        var descriptor = FetchDescriptor<ClipItem>(predicate: unpinned,
+                                                   sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+        guard PinReleases.isEmpty else {
+            let items = try context.fetch(descriptor)
+            return HistoryTrimming.overflow(limit: limit, entries: PinReleases.entries(for: items)).map { items[$0] }
+        }
+        descriptor.fetchOffset = limit
+        return try context.fetch(descriptor)
+    }
+
+    /// 用户在设置里选了一个上限：删不到东西就直接生效；删得到先问，点了「删除」才写下新上限并立刻清理。
+    /// 取消、没删成时上限和历史都不变
+    static func change(to limit: Int, in context: ModelContext) {
+        guard limit != UserDefaults.standard.integer(forKey: key) else { return }
+        // 演示模式和历史打不开时，这里数的是内存里那份：数出来不用删，写下的上限却会在下次清掉真正的历史
+        guard !MacDemoData.isEnabled else { return NSSound.beep() }
+        if let app = AppDelegate.shared, app.storeUnavailable { return app.explainStoreUnavailable() }
+        do {
+            let items = try overflow(limit: limit, in: context)
+            if !items.isEmpty {
+                guard confirm(deleting: items.count) else { return }
+                // 只删问过的那些。确认框开着时又复制进来的，等下一次复制再按新上限清；
+                // 这期间被别的设备删掉或固定住的跳过
+                for item in items where item.modelContext != nil && item.pinboard == nil { context.delete(item) }
+                try context.save()
+            }
+            UserDefaults.standard.set(limit, forKey: key)
+        } catch {
+            context.rollback()
+            let failed = NSAlert()
+            failed.alertStyle = .critical
+            failed.messageText = String(localized: "Copymunk could not delete your clipboard history.")
+            failed.informativeText = String(localized: "Nothing was deleted. Try again, and if it keeps failing, quit Copymunk from the menu bar icon and open it again.")
+            NSApp.activate(ignoringOtherApps: true)
+            failed.runModal()
+        }
+    }
+
+    private static func confirm(deleting count: Int) -> Bool {
+        var parts = [String(localized: "Your history is over the new limit. Pinned clips are kept. This can’t be undone.")]
+        // 只看这次会话挂没挂镜像不够：刚打开 iCloud、还没重启时，这次的删除会在重启后补传
+        if AppDelegate.shared?.cloudKitActive == true
+            || (SyncMode.current == .icloud && CloudSyncStatus.hasCloudKitEntitlement) {
+            parts.append(String(localized: "iCloud Sync is on, so they will be deleted from your other devices too."))
+        }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Delete the oldest \(count) clips?")
+        alert.informativeText = parts.joinedSentences()
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: String(localized: "Delete"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.requireClick()
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+}
