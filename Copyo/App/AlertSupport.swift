@@ -12,3 +12,11 @@ extension NSAlert {
         }
     }
 }
+
+extension Array where Element == String {
+    /// 几句各自翻译好的话接成一段。中文和日文的句号自带空隙，句间再加空格就多了
+    func joinedSentences() -> String {
+        let language = Bundle.main.preferredLocalizations.first ?? ""
+        return joined(separator: ["zh", "ja"].contains { language.hasPrefix($0) } ? "" : " ")
+    }
+}

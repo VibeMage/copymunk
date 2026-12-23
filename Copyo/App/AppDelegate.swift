@@ -492,9 +492,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .notApplicable, .erased:
             break
         case .imagesRemain:
-            alert.informativeText += " " + String(localized: "Some images were left in your sync folder. Copymunk could not delete them, or could not tell whether your other Macs still use them.")
+            alert.informativeText = [alert.informativeText, String(localized: "Some images were left in your sync folder. Copymunk could not delete them, or could not tell whether your other Macs still use them.")].joinedSentences()
         case .noAccess:
-            alert.informativeText += " " + String(localized: "Copymunk could not reach your sync folder, so the copy there was not deleted. Choose the folder again in Settings, or delete it yourself.")
+            alert.informativeText = [alert.informativeText, String(localized: "Copymunk could not reach your sync folder, so the copy there was not deleted. Choose the folder again in Settings, or delete it yourself.")].joinedSentences()
         }
         NSApp.activate(ignoringOtherApps: true)
         alert.runModal()

@@ -95,7 +95,7 @@ enum DataEraser {
             // 事先不说一声，菜单栏图标一消失就是一份崩溃报告。
             parts.append(String(localized: "Copymunk will restart itself to finish clearing the database file."))
         }
-        return parts.joined(separator: " ")
+        return parts.joinedSentences()
     }
 
     @MainActor

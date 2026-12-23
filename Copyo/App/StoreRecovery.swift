@@ -13,7 +13,7 @@ extension AppDelegate {
         alert.informativeText = [
             String(localized: "New clips won’t be saved until this is fixed."),
             String(localized: "The history file has not been deleted, and syncing is paused. If trying again doesn’t help, you can move the file to a backup folder and start a new history."),
-        ].joined(separator: " ")
+        ].joinedSentences()
         var actions: [() -> Void] = []
         func add(_ title: String, _ action: @escaping () -> Void) {
             alert.addButton(withTitle: title)

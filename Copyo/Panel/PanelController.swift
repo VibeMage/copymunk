@@ -267,7 +267,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         }
         let alert = NSAlert()
         alert.messageText = String(localized: "Delete Pinboard “\(name)”?")
-        alert.informativeText = parts.joined(separator: " ")
+        alert.informativeText = parts.joinedSentences()
         alert.alertStyle = .warning
         alert.addButton(withTitle: String(localized: "Delete"))
         alert.addButton(withTitle: String(localized: "Cancel"))
