@@ -325,18 +325,17 @@ final class SyncService {
         case noAccess
     }
 
-    /// 删掉本机写进同步文件夹的快照，以及这些快照引用到的图片。
+    /// 删掉本机写进同步文件夹的快照，以及没有别的设备在用的图片。
     ///
-    /// 只删本机自己的那几份（当前标识 + 用过的旧标识）：别的设备的 device-*.json 是
+    /// 只删本机自己的那几份快照（当前标识 + 用过的旧标识）：别的设备的 device-*.json 是
     /// 人家的数据，删了对方下一轮还会原样写回来。所以同步文件夹永远不可能被这个按钮
     /// 清干净，确认框必须照实说。
     ///
-    /// 图片哈希取自快照文件本身而不是本地行：被 trimHistory 清掉过的老图片在库里
-    /// 已经没有对应条目，只有快照里还记着它们的哈希——只按本地行算会漏掉绝大多数。
-    /// assets/ 是按内容哈希命名、多台设备共用的，所以这里可能删掉别的设备也引用着的
-    /// 那一份；对方下一轮 exportSnapshot 的 fileExists 判断会把它重新写出来，而导入端的
-    /// 游标已经改成「资产缺失就不前进」，所以不会有设备因此永久丢图。
-    func eraseExportedSnapshot(extraImageHashes: Set<String>) -> EraseResult {
+    /// 图片不能按「本机快照 + 本机库」里的哈希去删：早先删卡、清空、超过上限被清走的图，
+    /// 两边都没有记录了，文件却还在。所以反过来，凡是没有别的设备快照引用的都删。
+    /// 别的设备正要引用、快照却还没同步到这里的那一张可能被误删；对方下一轮 exportSnapshot
+    /// 的 fileExists 判断会重新写出来，导入端的游标也停在它之前，不会永久丢图。
+    func eraseExportedSnapshot() -> EraseResult {
         guard SyncMode.current == .folder else { return .notApplicable }
         let fileManager = FileManager.default
         let roots: [URL]
@@ -366,21 +365,32 @@ final class SyncService {
                 reachedAll = false
                 continue
             }
-            var hashes = extraImageHashes
-            let assets = root.appendingPathComponent("assets", isDirectory: true)
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
+            var inUse: Set<String> = []
+            var knowsInUse = true
             for file in files where file.lastPathComponent.hasPrefix("device-") && file.pathExtension == "json" {
                 let name = file.lastPathComponent
-                guard mine.contains(where: { name.contains($0) }) else { continue }
-                if let data = try? Data(contentsOf: file),
-                   let snapshot = try? decoder.decode(SyncSnapshot.self, from: data) {
-                    hashes.formUnion(snapshot.items.compactMap(\.imageHash))
+                if mine.contains(where: { name.contains($0) }) {
+                    do { try fileManager.removeItem(at: file) } catch { reachedAll = false }
+                } else if let data = try? Data(contentsOf: file),
+                          let snapshot = try? decoder.decode(SyncSnapshot.self, from: data) {
+                    inUse.formUnion(snapshot.items.compactMap(\.imageHash))
+                } else {
+                    knowsInUse = false
                 }
-                try? fileManager.removeItem(at: file)
             }
-            for hash in hashes {
-                try? fileManager.removeItem(at: assets.appendingPathComponent("\(hash).png"))
+            let assets = root.appendingPathComponent("assets", isDirectory: true)
+            guard fileManager.fileExists(atPath: assets.path) else { continue }
+            // 有一份别人的快照读不出来，就不知道哪些图还有人用：宁可留着并报出来，也不能误删
+            guard knowsInUse,
+                  let images = try? fileManager.contentsOfDirectory(at: assets, includingPropertiesForKeys: nil) else {
+                reachedAll = false
+                continue
+            }
+            for image in images where Self.isExportedImage(image)
+                && !inUse.contains(image.deletingPathExtension().lastPathComponent) {
+                do { try fileManager.removeItem(at: image) } catch { reachedAll = false }
             }
         }
         guard reachedAll else {
@@ -390,6 +400,12 @@ final class SyncService {
             return .noAccess
         }
         return .erased
+    }
+
+    /// `<SHA-256>.png`。用户自己放进 assets/ 的文件不归我们删
+    private static func isExportedImage(_ url: URL) -> Bool {
+        let hash = url.deletingPathExtension().lastPathComponent
+        return url.pathExtension == "png" && hash.count == 64 && hash.allSatisfy(\.isHexDigit)
     }
 
     // MARK: - 导入合并

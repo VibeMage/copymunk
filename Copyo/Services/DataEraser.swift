@@ -122,8 +122,6 @@ enum DataEraser {
             app.monitor.start()
             return Result(outcome: .failed)
         }
-        // 同步文件夹里的图片按内容哈希命名，条目一删就再也算不出来，先留一份
-        let imageHashes = Set(items.compactMap(\.imageHash))
         for item in items { context.delete(item) }
         // 这两次 save 绝不能用 try? 吞掉。既有的「清空历史记录」那样写没问题，那里
         // 最坏就是「没清掉」；这里失败的话行还原样在盘上、也还在用户的 iCloud 私有
@@ -152,7 +150,7 @@ enum DataEraser {
         var result = Result(outcome: .relaunching)
         // 同步文件夹要在关掉同步之前清：eraseExportedSnapshot 自己会判 mode
         if SyncMode.current == .folder {
-            let folder = app.syncService.eraseExportedSnapshot(extraImageHashes: imageHashes)
+            let folder = app.syncService.eraseExportedSnapshot()
             result.syncFolderUnreachable = folder == .noAccess
             // 快照协议没有删除动作：别的 Mac 下一轮会把它们的全部历史重新送过来，
             // 按完「删除所有数据」30 秒就被填回去。所以擦除同时把文件夹同步关掉。
