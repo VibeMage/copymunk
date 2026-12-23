@@ -277,7 +277,7 @@ struct SettingsScreen: View {
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 Text(String(localized: "With this off, Copymunk won't read the clipboard when it opens — use the banner at the top of History to paste and save by hand."))
-                Text(String(localized: "Once history goes over the limit, the oldest clips are deleted automatically. Pinned clips don't count."))
+                Text(historyLimitFootnote)
             }
         }
     }
@@ -295,6 +295,16 @@ struct SettingsScreen: View {
         } set: { limit in
             model.requestHistoryLimit(limit)
         }
+    }
+
+    /// 「不限」时什么都不会删，就不提其他设备
+    private var historyLimitFootnote: String {
+        let base = String(localized: "Once history goes over the limit, the oldest clips are deleted automatically. Pinned clips don't count.")
+        guard IOSSettings.historyLimit != HistoryRetention.unlimited, model.deletionsReachOtherDevices else { return base }
+        // 中文和日文的句号自带空隙，句间再加空格就多了（与 Mac 版同一条规则）
+        let language = Bundle.main.preferredLocalizations.first ?? ""
+        let separator = ["zh", "ja"].contains { language.hasPrefix($0) } ? "" : " "
+        return base + separator + String(localized: "iCloud Sync is on, so they will be deleted from your other devices too.")
     }
 
     /// 用插值而不是 `String(format:)`：各语言的单复数在目录里，插值才会按条数挑

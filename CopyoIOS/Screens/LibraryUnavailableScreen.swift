@@ -12,19 +12,23 @@ struct LibraryUnavailableScreen: View {
     @State private var confirmsStartOver = false
 
     var body: some View {
-        // 辅助功能字号下装不下一屏，要能滚
-        ScrollView {
-            EmptyState(symbol: "exclamationmark.triangle",
-                       title: String(localized: "Can't open your history"),
-                       message: String(localized: "New clips won't be saved until this is fixed."),
-                       actionTitle: String(localized: "Try Again"),
-                       action: retry,
-                       secondaryTitle: model.brokenStoreURL == nil ? nil : String(localized: "Back Up and Start Over"),
-                       secondaryAction: { confirmsStartOver = true })
-            .padding(.vertical, 40)
-            .containerRelativeFrame(.vertical, alignment: .center) { height, _ in height }
+        GeometryReader { proxy in
+            ScrollView {
+                EmptyState(symbol: "exclamationmark.triangle",
+                           title: String(localized: "Can't open your history"),
+                           message: String(localized: "New clips won't be saved until this is fixed."),
+                           actionTitle: String(localized: "Try Again"),
+                           action: retry,
+                           secondaryTitle: model.brokenStoreURL == nil ? nil : String(localized: "Back Up and Start Over"),
+                           secondaryAction: { confirmsStartOver = true })
+                .padding(.vertical, 40)
+                // 是**最少**一屏高，不是正好一屏：辅助功能字号下装不下，压成一屏文字会被截断
+                .frame(minHeight: proxy.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .scrollBounceBehavior(.basedOnSize)
+        // 这一页没有导航栏，不裁的话滚上去的文字会和状态栏的时钟叠在一起
+        .clipped()
         .background(CopyoTheme.bgGrouped)
         .alert(String(localized: "Start over with an empty history?"), isPresented: $confirmsStartOver) {
             Button(String(localized: "Cancel"), role: .cancel) {}
