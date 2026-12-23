@@ -437,6 +437,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.informativeText = String(localized: "This deletes every clipboard entry that isn’t pinned to a Pinboard. Pinned entries and Pinboards are kept — use Delete All Data to remove those too. This action cannot be undone.")
         alert.addButton(withTitle: String(localized: "Clear"))
         alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.requireClick()
         alert.alertStyle = .warning
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
@@ -460,10 +461,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.alertStyle = .critical
         alert.addButton(withTitle: String(localized: "Delete All"))
         alert.addButton(withTitle: String(localized: "Cancel"))
-        // NSAlert 默认把先加进去的那个按钮绑到 Return 上。销毁性操作不能是默认按钮：
-        // 随手敲一下回车就把全部数据删了。位置不变（销毁项在右），只改键。
-        alert.buttons[0].keyEquivalent = ""
-        alert.buttons[1].keyEquivalent = "\r"
+        alert.requireClick()
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         report(DataEraser.eraseAll())
@@ -511,8 +509,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.alertStyle = .critical
         alert.addButton(withTitle: String(localized: "Restart Copymunk"))
         alert.addButton(withTitle: String(localized: "Cancel"))
-        alert.buttons[0].keyEquivalent = ""
-        alert.buttons[1].keyEquivalent = "\r"
+        alert.requireClick()
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         guard DataEraser.finishScrub() == false else { return }

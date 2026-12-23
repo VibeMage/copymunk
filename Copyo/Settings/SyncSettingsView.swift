@@ -130,9 +130,7 @@ struct SyncSettingsView: View {
             : String(localized: "Until Copymunk restarts, this Mac keeps sending your clipboard history to your iCloud private database. If you don’t restart now, Copymunk keeps using iCloud sync for the rest of this session.")
         alert.addButton(withTitle: String(localized: "Restart Copymunk"))
         alert.addButton(withTitle: String(localized: "Not Now"))
-        // 关掉对话框不该顺手把应用退掉：Return 给「稍后」
-        alert.buttons[0].keyEquivalent = ""
-        alert.buttons[1].keyEquivalent = "\r"
+        alert.requireClick()
         NSApp.activate(ignoringOtherApps: true)
         let wantsRestart = alert.runModal() == .alertFirstButtonReturn
         if wantsRestart, AppDelegate.shared?.restartForSyncChange() == true { return }

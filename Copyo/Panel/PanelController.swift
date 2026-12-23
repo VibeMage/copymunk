@@ -270,9 +270,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         alert.alertStyle = .warning
         alert.addButton(withTitle: String(localized: "Delete"))
         alert.addButton(withTitle: String(localized: "Cancel"))
-        // 与「删除所有数据」一致：随手敲回车不该删东西
-        alert.buttons[0].keyEquivalent = ""
-        alert.buttons[1].keyEquivalent = "\r"
+        alert.requireClick()
         // 面板在状态栏那一层，会挡住确认框；抬高确认框没用，runModal 会把它的层级改回 .modalPanel。
         // 所以这期间反过来把面板降到它下面。预览窗和轻提示也在状态栏那一层，直接收起
         preview.hide()
