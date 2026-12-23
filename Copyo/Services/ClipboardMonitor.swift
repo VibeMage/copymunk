@@ -73,10 +73,11 @@ final class ClipboardMonitor {
         timer = nil
     }
 
-    /// 擦除前调用：让所有还在后台转码、尚未落库的采集作废
+    /// 擦除前调用：让所有还在后台转码、尚未落库的采集作废，剪贴板上现有的那份也算处理过，
+    /// 否则删完一开始轮询，又把删除前刚复制的那条记进来
     func invalidatePendingCaptures() {
         captureGeneration &+= 1
-        pending = nil
+        settle(NSPasteboard.general.changeCount)
     }
 
     /// PasteService 写回剪贴板后调用。直接把基线对齐到写入后的 changeCount，
