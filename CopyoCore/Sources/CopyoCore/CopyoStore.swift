@@ -101,60 +101,19 @@ public enum CopyoStore {
     /// 只删名字能算出来的那几样，不做前缀匹配：用户手工放在同目录下的
     /// `Copyo.store.backup` 之类不该被顺手带走。
     public static func destroyStore(at url: URL, fileManager: FileManager = .default) {
-        for file in files(ofStoreAt: url) {
-            try? fileManager.removeItem(at: file)
-        }
-    }
-
-    /// 把打不开的数据库连同 -wal、-shm、图片的外部存储目录一起**移**到旁边的备份文件夹，原名不变，
-    /// 之后就能在原处重建。只移动，不删除；中途有一样移不动就把已经移走的放回原位再抛错。
-    ///
-    /// 必须在没有容器开着这份库的时候调用。
-    /// - Returns: 备份文件夹
-    public static func setAsideStore(at url: URL, now: Date = Date(), fileManager: FileManager = .default) throws -> URL {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        let name = "Backup \(formatter.string(from: now))"
-        let directory = url.deletingLastPathComponent()
-        var backup = directory.appendingPathComponent(name, isDirectory: true)
-        var suffix = 2
-        while fileManager.fileExists(atPath: backup.path) {
-            backup = directory.appendingPathComponent("\(name) \(suffix)", isDirectory: true)
-            suffix += 1
-        }
-        try fileManager.createDirectory(at: backup, withIntermediateDirectories: false)
-        var moved: [(from: URL, to: URL)] = []
-        do {
-            // 主文件最后移：万一中途断电，原处剩下的仍是那份打不开的库，下次启动照样会说，
-            // 而不是建出一个新库、再把旧的 -wal 认成它的
-            for file in files(ofStoreAt: url).reversed() where fileManager.fileExists(atPath: file.path) {
-                let target = backup.appendingPathComponent(file.lastPathComponent)
-                try fileManager.moveItem(at: file, to: target)
-                moved.append((file, target))
-            }
-        } catch {
-            for (from, to) in moved.reversed() { try? fileManager.moveItem(at: to, to: from) }
-            if (try? fileManager.contentsOfDirectory(atPath: backup.path))?.isEmpty == true {
-                try? fileManager.removeItem(at: backup)
-            }
-            throw error
-        }
-        return backup
-    }
-
-    /// 一份数据库在磁盘上的全部文件，主文件在最前
-    private static func files(ofStoreAt url: URL) -> [URL] {
         let directory = url.deletingLastPathComponent()
         let storeName = url.lastPathComponent
         let base = (storeName as NSString).deletingPathExtension
-        return [
+        let names = [
             storeName,                  // Copyo.store
             storeName + "-wal",
             storeName + "-shm",
             storeName + "-journal",     // 回滚日志模式下的那一份
             ".\(base)_SUPPORT",         // externalStorage 的大块数据
             "\(base)_ckAssets",         // CloudKit 资产暂存
-        ].map { directory.appendingPathComponent($0) }
+        ]
+        for name in names {
+            try? fileManager.removeItem(at: directory.appendingPathComponent(name))
+        }
     }
 }

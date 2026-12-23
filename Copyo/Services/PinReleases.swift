@@ -2,7 +2,7 @@ import CopyoCore
 import Foundation
 import SwiftData
 
-/// 记下条目是什么时候从 Pinboard 里放出来的，清上限时用（规则见 `HistoryRetention`）。
+/// 记下条目是什么时候从 Pinboard 里放出来的，清上限时用（规则见 `HistoryTrimming`）。
 ///
 /// 只记在这台 Mac 的偏好里，没给数据模型加字段：加字段会改动 iCloud 的数据结构。
 /// 代价是别的设备不知道这个时间，iCloud 同步时 iPhone 或旧版 Mac 仍可能按原来的时间清掉它们。
@@ -23,10 +23,10 @@ enum PinReleases {
 
     static var isEmpty: Bool { stored.isEmpty }
 
-    static func entries(for items: [ClipItem]) -> [HistoryRetention.Entry] {
+    static func entries(for items: [ClipItem]) -> [HistoryTrimming.Entry] {
         let released = stored
         return items.map { item in
-            HistoryRetention.Entry(createdAt: item.createdAt,
+            HistoryTrimming.Entry(createdAt: item.createdAt,
                                    releasedAt: key(for: item.persistentModelID).flatMap { released[$0] }
                                        .map(Date.init(timeIntervalSinceReferenceDate:)))
         }
