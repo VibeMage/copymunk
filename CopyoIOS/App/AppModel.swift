@@ -52,6 +52,11 @@ final class AppModel {
 
     var modelContext: ModelContext { container.mainContext }
 
+    /// 库打不开，`container` 是空的占位。根视图据此换成 `LibraryUnavailableScreen`，采集全部暂停。
+    /// 本对象不会自己恢复：重新开库成功后由 `CopyoIOSApp` 换一个新的 `AppModel`
+    let isLibraryUnavailable: Bool
+    let brokenStoreURL: URL?
+
     // MARK: - 导航
 
     var selectedTab: CopyoTab = .history
@@ -160,6 +165,8 @@ final class AppModel {
 
     init(bootstrap: StoreBootstrap, launch: LaunchOptions = .current) {
         self.container = bootstrap.container
+        self.isLibraryUnavailable = bootstrap.isLibraryUnavailable
+        self.brokenStoreURL = bootstrap.brokenStoreURL
         self.launch = launch
         // 演示 / 截图模式不碰小组件：一轮截图会把应用拉起几十次，每次都发一遍刷新请求，
         // 当天真正需要刷新时配额就没了。合在这里就够——`DemoData.populate` 是直接往上下文里
@@ -180,7 +187,8 @@ final class AppModel {
             self.syncStatus = SyncStatusMonitor(cloudKitActive: bootstrap.cloudKitActive,
                                                 offReason: bootstrap.offReason)
         }
-        self.capture = PasteboardCapture(context: bootstrap.container.mainContext)
+        self.capture = PasteboardCapture(context: bootstrap.container.mainContext,
+                                         isPaused: bootstrap.isLibraryUnavailable)
 
         // history-empty 要的是「有样例库但一条都没有」，所以只建内存容器、不灌样例
         if launch.useDemoData, launch.demoRoute != .historyEmpty {
@@ -243,6 +251,12 @@ final class AppModel {
     /// 一键保存**排在演示模式的短路之前**：`-simulateQuickSave` 就是靠它在模拟器上走通整条链路，
     /// 这时数据落在内存容器里（见 StoreBootstrap），仍然不会碰真实库。
     func handleScenePhaseActive() {
+        // 库打不开：不读剪贴板，也不做任何对账——拿空的占位库去和 Spotlight 账本比，
+        // 会把整份索引当成「库里已经没有」撤掉。用户亲手按下的那两条仍要给个说法
+        guard !isLibraryUnavailable else {
+            if !consumePendingQuickSave() { consumePendingWidgetCopy() }
+            return
+        }
         // 账号状态与本次激活走哪条采集通道无关，放在最前面，
         // 免得被一键保存的提前 return 顺带跳过（那次激活的胶囊会停在上一次的状态）
         if !launch.useDemoData {
@@ -301,6 +315,11 @@ final class AppModel {
     func consumePendingWidgetCopy() -> Bool {
         guard !launch.useDemoData else { return false }
         guard let clipID = QuickSaveCoordinator.consumeCopyRequest() else { return false }
+        guard !isLibraryUnavailable else {
+            toast.show(String(localized: "Can't open your history"),
+                       symbol: "exclamationmark.triangle.fill", kind: .warning)
+            return true
+        }
         // 解不开或库里已经没有：都是「小组件上那一格已经过期了」，给一句话，不要静默什么都不做
         guard let id = SpotlightIndexer.modelID(from: clipID), let item = clip(with: id) else {
             toast.show(String(localized: "That clip is no longer in Copymunk."), symbol: "questionmark.circle", kind: .info)
@@ -308,6 +327,21 @@ final class AppModel {
         }
         copy(item)
         return true
+    }
+
+    // MARK: - 库打不开
+
+    /// 把打不开的库移到旁边留作备份。只移动不删除；移不动就什么都没变
+    func setAsideBrokenStore() -> Bool {
+        guard let brokenStoreURL else { return false }
+        return (try? CopyoStore.setAsideStore(at: brokenStoreURL)) != nil
+    }
+
+    /// 重新开库成功、本对象刚接手时调一次：补上一直没做的那次激活
+    /// （打不开期间没读过剪贴板，此刻手上那份正好补存），并让小组件重新取数
+    func resumeAfterReopening() {
+        WidgetRefresher.reloadRecentClips()
+        handleScenePhaseActive()
     }
 
     // MARK: - 搜索防抖
@@ -407,6 +441,9 @@ final class AppModel {
                 toast.show(String(localized: "Open History and tap Paste to save it"),
                            symbol: "doc.on.clipboard", kind: .info)
             }
+        case .libraryUnavailable:
+            toast.show(String(localized: "Not saved. Can't open your history."),
+                       symbol: "exclamationmark.triangle.fill", kind: .warning)
         case .failed:
             toast.show(String(localized: "Couldn't save"), symbol: "exclamationmark.triangle.fill", kind: .warning)
         case .empty:

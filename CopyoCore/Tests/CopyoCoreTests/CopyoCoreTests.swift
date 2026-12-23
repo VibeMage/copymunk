@@ -307,6 +307,46 @@ final class CopyoCoreTests: XCTestCase {
         XCTAssertFalse(record(false, exists: true))
     }
 
+    // MARK: - 库打不开
+
+    /// 坏库整组移进备份、一个字节不差，原位置能重新建库；同一秒再移一次也不会撞名覆盖
+    @MainActor
+    func testSetAsideStoreMovesEverything() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("copyo-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        let names = ["Copyo.store", "Copyo.store-wal", "Copyo.store-shm", ".Copyo_SUPPORT/_EXTERNAL_DATA/A"]
+        func breakStore() throws -> URL {
+            let url = try CopyoStore.storeURL(in: root)
+            try fm.createDirectory(at: url.deletingLastPathComponent().appendingPathComponent(".Copyo_SUPPORT/_EXTERNAL_DATA"),
+                                   withIntermediateDirectories: true)
+            for name in names {
+                try Data(repeating: 0x41, count: 65_536).write(to: url.deletingLastPathComponent().appendingPathComponent(name))
+            }
+            return url
+        }
+        let now = Date()
+        var backups: Set<URL> = []
+        for _ in 0..<2 {
+            let url = try breakStore()
+            XCTAssertThrowsError(try CopyoStore.makeContainer(url: url, cloudKit: false))
+            let backup = try CopyoStore.setAsideStore(at: url, date: now)
+            XCTAssertFalse(fm.fileExists(atPath: url.path))
+            backups.insert(backup)
+        }
+        XCTAssertEqual(backups.count, 2)
+        for backup in backups {
+            for name in names {
+                XCTAssertEqual(try Data(contentsOf: backup.appendingPathComponent(name)), Data(repeating: 0x41, count: 65_536), name)
+            }
+        }
+
+        let container = try CopyoStore.makeContainer(url: CopyoStore.storeURL(in: root), cloudKit: false)
+        try CopyoStore.checkReadable(container)
+        _ = try ClipSaver.save(text: "fresh", source: .local, historyLimit: nil, in: ModelContext(container))
+        XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<ClipItem>()), 1)
+    }
+
     // MARK: - 代码识别与展示派生值
 
     func testLooksLikeCode() {
