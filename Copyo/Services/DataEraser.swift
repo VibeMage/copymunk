@@ -163,7 +163,8 @@ enum DataEraser {
             // 这里故意不做「按时间戳设一个导入下限」那种方案：下限是本机的墙上时钟，
             // 而过滤比的是条目创建设备写下的 createdAt，对方时钟慢几分钟就会把人家
             // 真正的新内容静默丢掉。syncCursors 一个都不能清——清掉等于把每台设备的
-            // 游标退回 .distantPast，下一轮把所有快照整份重新导入。
+            // 游标退回 .distantPast，下一轮把所有快照整份重新导入。syncSeenItems 同样要留着：
+            // 刚同步出去的最后几条比游标晚，没有这份记录就会从别的 Mac 回来。
             UserDefaults.standard.set(SyncMode.off.rawValue, forKey: SyncMode.defaultsKey)
         }
         app.syncService.updateActivation()

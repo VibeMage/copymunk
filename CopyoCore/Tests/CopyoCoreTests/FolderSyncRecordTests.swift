@@ -41,11 +41,12 @@ final class FolderSyncRecordTests: XCTestCase {
                 if isNew, !items.contains(where: { $0.text == item.text }) { items.append(item) }
                 record?.note(identity: identity, createdAt: date)
             }
-            record?.finish(snapshot.device, createdAt: snapshot.items.map { Date(timeIntervalSince1970: $0.time) })
+            cursors[snapshot.device] = max(cursor ?? 0, snapshot.exportedAt)
+            record?.finish(snapshot.device, items: snapshot.items.map { ("t:" + $0.text, Date(timeIntervalSince1970: $0.time)) },
+                           cursor: cursors[snapshot.device])
             record?.trim()
             // 存盘再读回来，和真的一样
             if let saved = record { record = FolderSyncRecord(stored: saved.stored) }
-            cursors[snapshot.device] = max(cursor ?? 0, snapshot.exportedAt)
         }
     }
 
@@ -134,7 +135,7 @@ final class FolderSyncRecordTests: XCTestCase {
     func testSnapshotShortOfAFewIsStillFull() {
         let start = Date(timeIntervalSince1970: 1000)
         var record = FolderSyncRecord()
-        record.finish("B", createdAt: (0..<498).map { start.addingTimeInterval(Double($0)) })
+        record.finish("B", items: (0..<498).map { ("t:\($0)", start.addingTimeInterval(Double($0))) }, cursor: 2000)
         XCTAssertFalse(record.isNew(identity: "t:old", createdAt: start.addingTimeInterval(-5), from: "B", cursor: 2000))
         XCTAssertTrue(record.isNew(identity: "t:new", createdAt: start.addingTimeInterval(5), from: "B", cursor: 2000))
     }
@@ -169,6 +170,50 @@ final class FolderSyncRecordTests: XCTestCase {
         XCTAssertEqual(a.texts, ["after", "kept"])
     }
 
+    /// B 停用了，最后一份快照一直留在文件夹里。里面不早于导出时间的那条在 A 删掉之后，
+    /// A 又复制了 3600 条，每 100 条读一次 B 的快照，数它回来几次
+    private func comebacks(itemAt time: Double, exportedAt: Double) -> Int {
+        var a = Mac("A")
+        let last = Snapshot(device: "B", exportedAt: exportedAt, items: [Item(text: "X", time: time)])
+        a.read(last)
+        XCTAssertEqual(a.texts, ["X"])
+        a.delete("X")
+        var count = 0
+        for i in 1...3600 {
+            a.copy("n\(i)", at: 2000 + Double(i) * 60)
+            guard i % 100 == 0 else { continue }
+            _ = a.export(at: 2000 + Double(i) * 60 + 5)
+            a.read(last)
+            if a.texts.contains("X") { count += 1; a.delete("X") }
+        }
+        return count
+    }
+
+    func testClipDeletedHereStaysDeletedAfterTheOtherMacIsRetired() {
+        XCTAssertEqual(comebacks(itemAt: 990, exportedAt: 1000), 0)
+        XCTAssertEqual(comebacks(itemAt: 1000, exportedAt: 1000), 0, "正好在导出那一秒复制的")
+        XCTAssertEqual(comebacks(itemAt: 1500, exportedAt: 1000), 0, "从时钟偏快的设备来的")
+    }
+
+    /// 图片一直没到，游标停在它之前：它后面的全都比游标晚，删掉的不能回来，它自己仍然要等得到
+    func testClipsHeldBackByAMissingImageStayDeleted() {
+        func date(_ time: Double) -> Date { Date(timeIntervalSince1970: time) }
+        var record = FolderSyncRecord()
+        let items = [(identity: "i:image", createdAt: date(1000)), (identity: "t:X", createdAt: date(1005))]
+        record.note(identity: "t:X", createdAt: date(1005))
+        record.finish("B", items: items, cursor: 999.999)
+        for i in 0..<4000 { record.note(identity: "t:n\(i)", createdAt: date(2000 + Double(i))) }
+        record.trim()
+        record = FolderSyncRecord(stored: record.stored)
+        XCTAssertFalse(record.isNew(identity: "t:X", createdAt: date(1005), from: "B", cursor: 999.999))
+        XCTAssertTrue(record.isNew(identity: "i:image", createdAt: date(1000), from: "B", cursor: 999.999))
+        // 图片到了，游标走过去之后不用再特意留着
+        record.finish("B", items: items, cursor: 1010)
+        record.trim()
+        XCTAssertEqual((record.stored["known"] as? [String: Double])?.count, FolderSyncRecord.capacity)
+        XCTAssertFalse(record.isNew(identity: "t:X", createdAt: date(1005), from: "B", cursor: 1010))
+    }
+
     func testRecordStaysBounded() {
         var a = Mac("A"), b = Mac("B")
         for i in 0..<8000 {
@@ -176,12 +221,14 @@ final class FolderSyncRecordTests: XCTestCase {
             if i % 400 == 399 { a.read(b.export(at: 1001 + Double(i))); a.items = [] }
         }
         let known = a.record?.stored["known"] as? [String: Double]
-        XCTAssertLessThanOrEqual(known?.count ?? .max, FolderSyncRecord.capacity)
+        // 多出来的一条是最后那份快照里和导出时间同一秒的
+        XCTAssertEqual(a.record?.stored["heldByCursor"] as? [String: [String]], ["B": ["t:n7999@8999"]])
+        XCTAssertLessThanOrEqual(known?.count ?? .max, FolderSyncRecord.capacity + 1)
         // 丢掉的那些太旧，仍然不会回来
         var c = Mac("C")
         for i in 0..<100 { c.copy("n\(i)", at: 1000 + Double(i)) }
         a.cursors["C"] = 5000
-        a.record?.finish("C", createdAt: [])
+        a.record?.finish("C", items: [], cursor: 5000)
         a.read(c.export(at: 9000))
         XCTAssertEqual(a.texts, [])
         let size = try? PropertyListSerialization.data(fromPropertyList: a.record?.stored ?? [:], format: .binary, options: 0).count

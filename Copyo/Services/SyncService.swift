@@ -559,8 +559,8 @@ final class SyncService {
                 }
                 record.note(identity: remote.identity, createdAt: remote.createdAt)
             }
-            record.finish(snapshot.deviceID, createdAt: snapshot.items.map(\.createdAt))
             advance(&cursors, snapshot, notBeyond: oldestSkipped)
+            record.finish(snapshot.deviceID, items: snapshot.items.map { ($0.identity, $0.createdAt) }, cursor: cursors[snapshot.deviceID])
         }
 
         // 先落盘再写游标：反过来的话保存一失败，这批条目就被当成导入过，再也进不来

@@ -14,6 +14,9 @@ public struct FolderSyncRecord: Equatable {
     private var known: [String: Double] = [:]
     /// 每台设备：不早于这个时间的都见过。没有值 = 还没完整看过它的快照（刚从旧版升级）
     private var completeSince: [String: Double] = [:]
+    /// 每台设备：它最近一份快照里不早于游标的那几条。游标挡不住它们，只能靠 `known`，所以多旧都不丢：
+    /// 设备停用后快照一直留在文件夹里，丢了的话在本机删掉的会反复回来。一份快照最多 500 条，平时只有一两条
+    private var heldByCursor: [String: [String]] = [:]
     /// 记录太多时丢掉了最旧的一批，不早于这个时间的还全
     private var trimmedBefore = 0.0
 
@@ -40,16 +43,26 @@ public struct FolderSyncRecord: Equatable {
         known[Self.key(identity, createdAt)] = createdAt.timeIntervalSince1970
     }
 
-    /// 看完了一台设备的一份快照。`createdAt` 是里面全部条目的时间
-    public mutating func finish(_ device: String, createdAt: [Date]) {
-        completeSince[device] = createdAt.count < Self.nearlyFull ? 0 : createdAt.min()?.timeIntervalSince1970 ?? 0
+    /// 看完了一台设备的一份快照
+    /// - Parameters:
+    ///   - items: 里面的全部条目
+    ///   - cursor: 看完之后这台设备的游标，下一轮就拿它比
+    public mutating func finish(_ device: String, items: [(identity: String, createdAt: Date)], cursor: Double?) {
+        completeSince[device] = items.count < Self.nearlyFull ? 0 : items.map(\.createdAt).min()?.timeIntervalSince1970 ?? 0
+        // 图片还没到、留给下一轮的不在 `known` 里，不能算
+        let held = items.filter { $0.createdAt.timeIntervalSince1970 >= cursor ?? -.infinity }
+            .map { Self.key($0.identity, $0.createdAt) }.filter { known[$0] != nil }
+        heldByCursor[device] = held.isEmpty ? nil : held.sorted()
     }
 
-    /// 只留最近的 `capacity` 条。存盘前调用
+    /// 只留最近的 `capacity` 条，`heldByCursor` 里的另外留着。存盘前调用
     public mutating func trim() {
         guard known.count > Self.capacity else { return }
-        let dropped = known.values.sorted(by: >)[Self.capacity]
-        known = known.filter { $0.value > dropped }
+        let held = Set(heldByCursor.values.joined())
+        let times = known.filter { !held.contains($0.key) }.values.sorted(by: >)
+        guard times.count > Self.capacity else { return }
+        let dropped = times[Self.capacity]
+        known = known.filter { $0.value > dropped || held.contains($0.key) }
         // 时间只到秒，丢掉的那一秒里可能还有别的
         trimmedBefore = max(trimmedBefore, dropped.rounded(.down) + 1)
     }
@@ -65,10 +78,11 @@ public struct FolderSyncRecord: Equatable {
     public init(stored: [String: Any]?) {
         known = stored?["known"] as? [String: Double] ?? [:]
         completeSince = stored?["completeSince"] as? [String: Double] ?? [:]
+        heldByCursor = stored?["heldByCursor"] as? [String: [String]] ?? [:]
         trimmedBefore = stored?["trimmedBefore"] as? Double ?? 0
     }
 
     public var stored: [String: Any] {
-        ["known": known, "completeSince": completeSince, "trimmedBefore": trimmedBefore]
+        ["known": known, "completeSince": completeSince, "heldByCursor": heldByCursor, "trimmedBefore": trimmedBefore]
     }
 }
