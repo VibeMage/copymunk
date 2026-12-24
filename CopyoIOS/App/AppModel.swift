@@ -56,6 +56,8 @@ final class AppModel {
     /// 本对象不会自己恢复：重新开库成功后由 `CopyoIOSApp` 换一个新的 `AppModel`
     let isLibraryUnavailable: Bool
     let brokenStoreURL: URL?
+    /// 打不开是因为空间不足。每次重试没成都会更新：原因可能已经变了
+    var isStorageFull: Bool
 
     // MARK: - 导航
 
@@ -167,6 +169,7 @@ final class AppModel {
         self.container = bootstrap.container
         self.isLibraryUnavailable = bootstrap.isLibraryUnavailable
         self.brokenStoreURL = bootstrap.brokenStoreURL
+        self.isStorageFull = bootstrap.isStorageFull
         self.launch = launch
         // 演示 / 截图模式不碰小组件：一轮截图会把应用拉起几十次，每次都发一遍刷新请求，
         // 当天真正需要刷新时配额就没了。合在这里就够——`DemoData.populate` 是直接往上下文里
@@ -330,12 +333,6 @@ final class AppModel {
     }
 
     // MARK: - 库打不开
-
-    /// 把打不开的库移到旁边留作备份。只移动不删除；移不动就什么都没变
-    func setAsideBrokenStore() -> Bool {
-        guard let brokenStoreURL else { return false }
-        return (try? CopyoStore.setAsideStore(at: brokenStoreURL)) != nil
-    }
 
     /// 重新开库成功、本对象刚接手时调一次：补上一直没做的那次激活
     /// （打不开期间没读过剪贴板，此刻手上那份正好补存），并让小组件重新取数

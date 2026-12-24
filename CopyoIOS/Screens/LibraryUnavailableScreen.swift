@@ -1,3 +1,4 @@
+import CopyoCore
 import SwiftUI
 
 /// 库打不开时替掉整个应用界面的那一页。
@@ -10,16 +11,19 @@ struct LibraryUnavailableScreen: View {
 
     @Environment(AppModel.self) private var model
     @State private var confirmsStartOver = false
+    @State private var showsLeftInBackup = false
 
     var body: some View {
         GeometryReader { proxy in
             ScrollView {
                 EmptyState(symbol: "exclamationmark.triangle",
                            title: String(localized: "Can't open your history"),
-                           message: String(localized: "New clips won't be saved until this is fixed."),
+                           message: model.isStorageFull
+                               ? String(localized: "This device is out of storage. Free up some space, then try again.")
+                               : String(localized: "New clips won't be saved until this is fixed."),
                            actionTitle: String(localized: "Try Again"),
                            action: retry,
-                           secondaryTitle: model.brokenStoreURL == nil ? nil : String(localized: "Back Up and Start Over"),
+                           secondaryTitle: model.brokenStoreURL == nil || model.isStorageFull ? nil : String(localized: "Back Up and Start Over"),
                            secondaryAction: { confirmsStartOver = true })
                 .padding(.vertical, 40)
                 // 是**最少**一屏高，不是正好一屏：辅助功能字号下装不下，压成一屏文字会被截断
@@ -36,6 +40,11 @@ struct LibraryUnavailableScreen: View {
         } message: {
             Text(String(localized: "The history that won't open is moved to a backup on this device. Nothing is deleted."))
         }
+        .alert(String(localized: "Couldn't start over"), isPresented: $showsLeftInBackup) {
+            Button(String(localized: "OK"), role: .cancel) {}
+        } message: {
+            Text(String(localized: "Your old history was moved to a backup on this device and couldn't be moved back. It hasn't been deleted."))
+        }
     }
 
     private func retry() {
@@ -44,13 +53,21 @@ struct LibraryUnavailableScreen: View {
     }
 
     private func startOver() {
-        // 确认框开着的时候可能已经自己恢复了（比如切出去再回来），那就不要再移
-        guard !reopen() else { return }
-        guard model.setAsideBrokenStore() else {
+        // 确认框开着的时候可能已经自己恢复了（比如切出去再回来），那就不要再换。
+        // 也可能这时才发现是空间不足：页面会改口，同样不能换
+        guard !reopen(), !model.isStorageFull, let url = model.brokenStoreURL else { return }
+        do {
+            try CopyoStore.startOver(at: url) {
+                if !reopen() { throw CocoaError(.fileReadUnknown) }
+            }
+        } catch CopyoStore.StartOverError.leftInBackup {
+            // 旧历史不在原处了，一闪而过的提示不够
+            showsLeftInBackup = true
+        } catch {
+            // 旧历史还在原处。新库建不出来多半是空间不足，让页面跟着改口
+            model.isStorageFull = CopyoStore.isStorageFull(at: url)
             warn(String(localized: "Couldn't make the backup. Nothing was changed."))
-            return
         }
-        if !reopen() { warn(String(localized: "Still can't open your history")) }
     }
 
     private func warn(_ text: String) {

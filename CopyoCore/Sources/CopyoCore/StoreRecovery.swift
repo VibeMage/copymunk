@@ -1,14 +1,15 @@
 import Foundation
 import SwiftData
 
-/// 库打不开时要用的两件事：确认真的读得出来，以及把坏库整组移开。
+/// 库打不开时要用的几件事：确认真的读得出来、分辨是不是空间不足、换一份新库并把旧的留作备份。
 public extension CopyoStore {
 
     /// 容器建起来了不等于读得出来：文件头完好、里面的页坏了时 `ModelContainer` 照样建成，
     /// 之后每次查询都失败，而 `@Query` 把失败显示成「一条都没有」。所以建完要真的读一次。
     ///
-    /// 按时间取最新一条：`createdAt` 没有索引，这一下会把条目表从头扫到尾，哪一页坏了都碰得到；
-    /// 历史页一打开本来就要做同样的查询，不额外多花什么。
+    /// 按时间取最新一条：`createdAt` 没有索引，条目表的数据页会从头扫到尾，这些页坏了都查得出来。
+    /// **查不出的**：长文本放不进数据页的部分在溢出页里，这里只取一条，别的条目的溢出页坏了照样通过，
+    /// 要等历史页取全部条目时才报错。图片在库外的文件里，也不检查。
     static func checkReadable(_ container: ModelContainer) throws {
         let context = ModelContext(container)
         var newest = FetchDescriptor<ClipItem>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
@@ -17,15 +18,86 @@ public extension CopyoStore {
         _ = try context.fetchCount(FetchDescriptor<Pinboard>())
     }
 
-    /// 把打不开的库移到旁边留作备份，返回备份目录。**只移动，不删除。**
+    /// 库所在的盘是不是写不下东西了。空间不足时好好的库也打不开，那时该做的是腾空间，不是换新库。
     ///
-    /// 移的是库所在的整个目录，不逐个挑文件：主文件、`-wal`、`-shm` 和图片的外部存储目录
-    /// 靠文件名互相认，必须一起走、名字不变，备份才有救回来的可能；而整个目录改名是一次系统调用，
-    /// 要么全移走、要么原样不动，不会停在一半。
+    /// 不猜错误码：SwiftData 报上来的都是同一个笼统的错。直接在库的旁边试写 1 MB，
+    /// 只有系统明确说「没有空间 / 超出配额」才算；没权限、设备锁着之类的都不算。
+    /// 1 MB 比打开一份库要写的零碎多一截，盘上只剩一点点时也能认出来。
+    static func isStorageFull(at url: URL) -> Bool {
+        let probe = url.deletingLastPathComponent().appendingPathComponent(".space-\(UUID().uuidString)")
+        func outOfSpace() -> Bool { errno == ENOSPC || errno == EDQUOT }
+        let file = open(probe.path, O_CREAT | O_EXCL | O_WRONLY, 0o600)
+        guard file >= 0 else { return outOfSpace() }
+        defer {
+            close(file)
+            unlink(probe.path)
+        }
+        let block = [UInt8](repeating: 0x41, count: 65_536)
+        for _ in 0..<16 {
+            let written = write(file, block, block.count)
+            if written < 0 { return outOfSpace() }
+            // 只写进去一部分：下一次就该报错了，没报就当还有空间
+            if written < block.count { return write(file, block, block.count) < 0 && outOfSpace() }
+        }
+        // 有的文件系统到真正落盘才报空间不足
+        return fsync(file) != 0 && outOfSpace()
+    }
+
+    enum StartOverError: Error {
+        /// 新库没建成，或没能换上去。旧库一直在原处，什么都没变
+        case nothingChanged(Error)
+        /// 换上去之后打不开，已经换回来：旧库在原处
+        case restored(Error)
+        /// 换上去之后打不开，也没能换回来：旧库在这个备份目录里。**必须告诉用户**
+        case leftInBackup(URL, Error)
+    }
+
+    /// 用一份空的新库换下打不开的旧库，旧的整组留作备份，返回备份目录。旧库只移动，不删除。
     ///
-    /// 只能用在目录归数据库独占的地方，也就是 App Group 里的 `Copyo/`。
-    static func setAsideStore(at url: URL, date: Date = Date(), fileManager: FileManager = .default) throws -> URL {
+    /// 先在旁边把新库建好、确认能用，再把两个目录**对调**。对调是一次系统调用，要么换成、要么原样不动，
+    /// 原处任何时候都有一份库。先移走再新建不行：空间不足时好好的库也打不开，移走之后新库又建不出来，
+    /// 等用户腾出空间再打开，看到的就是一份空历史。
+    ///
+    /// 换的是库所在的整个目录，不逐个挑文件：主文件、`-wal`、`-shm` 和图片的外部存储目录
+    /// 靠文件名互相认，必须一起走、名字不变，备份才有救回来的可能。
+    /// 只能用在目录归数据库独占的地方，也就是各平台的 `Copyo/`。
+    ///
+    /// - Parameter reopen: 按应用自己的方式打开原处的新库（比如挂上 iCloud），打不开就抛错，那时会换回旧库。
+    /// - Throws: 只抛 `StartOverError`
+    @discardableResult
+    static func startOver(at url: URL, date: Date = Date(), fileManager: FileManager = .default,
+                          reopen: () throws -> Void) throws -> URL {
         let directory = url.deletingLastPathComponent()
+        // 新库一开始就建在备份那个名字下面：对调之后这个目录里装的正好是旧库，不用再改一次名
+        let backup = unusedBackupDirectory(for: directory, date: date, fileManager: fileManager)
+        do {
+            try fileManager.createDirectory(at: backup, withIntermediateDirectories: false)
+            _ = try contentCount(at: backup.appendingPathComponent(url.lastPathComponent))
+            try swapDirectories(directory, backup)
+        } catch {
+            // 还没换上去，里面只有刚建的空库
+            try? fileManager.removeItem(at: backup)
+            throw StartOverError.nothingChanged(error)
+        }
+
+        do {
+            try reopen()
+            return backup
+        } catch {
+            do {
+                try swapDirectories(directory, backup)
+            } catch let swapError {
+                throw StartOverError.leftInBackup(backup, swapError)
+            }
+            // 换上去的那一会儿别的进程可能已经往新库里存了东西（分享扩展），确认是空的才删，数不出来就留着
+            if (try? contentCount(at: backup.appendingPathComponent(url.lastPathComponent))) == 0 {
+                try? fileManager.removeItem(at: backup)
+            }
+            throw StartOverError.restored(error)
+        }
+    }
+
+    private static func unusedBackupDirectory(for directory: URL, date: Date, fileManager: FileManager) -> URL {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HHmmss"
@@ -37,7 +109,24 @@ public extension CopyoStore {
             backup = parent.appendingPathComponent("\(name) \(suffix)", isDirectory: true)
             suffix += 1
         }
-        try fileManager.moveItem(at: directory, to: backup)
         return backup
+    }
+
+    /// 打开（没有就新建）一份库，数里面有多少条目和 Pinboard。容器用完就放掉，不占着文件
+    private static func contentCount(at url: URL) throws -> Int {
+        try autoreleasepool {
+            let container = try makeContainer(url: url, cloudKit: false)
+            try checkReadable(container)
+            let context = ModelContext(container)
+            return try context.fetchCount(FetchDescriptor<ClipItem>())
+                + context.fetchCount(FetchDescriptor<Pinboard>())
+        }
+    }
+
+    /// 两个目录原子对调。文件系统不支持时直接失败，不退而求其次分两步改名
+    private static func swapDirectories(_ first: URL, _ second: URL) throws {
+        guard renamex_np(first.path, second.path, UInt32(RENAME_SWAP)) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
     }
 }

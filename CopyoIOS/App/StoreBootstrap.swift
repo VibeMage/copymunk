@@ -14,6 +14,8 @@ struct StoreBootstrap {
     var isLibraryUnavailable = false
     /// 打不开的那份库在哪。取不到 App Group 容器时是 nil：没有文件可移，只能重试
     var brokenStoreURL: URL?
+    /// 打不开是因为空间不足：该让用户腾空间，不给「重新开始」
+    var isStorageFull = false
 
     /// 按启动参数与用户设置建库。
     /// 顺序：内存演示库 → App Group 共享库（可能带 CloudKit）→ 同一文件的本地库 → 内存库兜底。
@@ -66,7 +68,8 @@ struct StoreBootstrap {
                                   cloudKitActive: false,
                                   offReason: .failed(error.localizedDescription),
                                   isLibraryUnavailable: true,
-                                  brokenStoreURL: storeURL)
+                                  brokenStoreURL: storeURL,
+                                  isStorageFull: storeURL.map(CopyoStore.isStorageFull(at:)) ?? false)
         }
     }
 

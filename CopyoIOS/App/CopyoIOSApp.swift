@@ -51,7 +51,10 @@ struct CopyoIOSApp: App {
     /// 逐个替换容易漏；打不开时旧的那个手上本来就没有值得留的东西
     private func reopenLibrary() -> Bool {
         let bootstrap = StoreBootstrap.make(launch: launch)
-        guard !bootstrap.isLibraryUnavailable else { return false }
+        guard !bootstrap.isLibraryUnavailable else {
+            model.isStorageFull = bootstrap.isStorageFull
+            return false
+        }
         let reopened = AppModel(bootstrap: bootstrap, launch: launch)
         model = reopened
         reopened.resumeAfterReopening()
