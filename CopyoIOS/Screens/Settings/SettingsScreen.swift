@@ -296,9 +296,13 @@ struct SettingsScreen: View {
             .alert(historyLimitQuestion, isPresented: $model.asksAboutHistoryLimit,
                    presenting: model.historyLimitRequest) { request in
                 Button(String(localized: "Cancel"), role: .cancel) {}
-                Button(String(localized: "Delete"), role: .destructive) { model.confirmHistoryLimit(request) }
-            } message: { _ in
-                Text(historyLimitWarning)
+                if request.clipsToDelete > 0 {
+                    Button(String(localized: "Delete"), role: .destructive) { model.confirmHistoryLimit(request) }
+                } else {
+                    Button(String(localized: "Use This Limit")) { model.confirmHistoryLimit(request) }
+                }
+            } message: { request in
+                Text(historyLimitWarning(request))
             }
         } header: {
             Text(String(localized: "Clipboard"))
@@ -328,18 +332,29 @@ struct SettingsScreen: View {
 
     /// 「不限」时什么都不会删，就不提其他设备
     private var historyLimitFootnote: String {
-        let base = String(localized: "Once history goes over the limit, the oldest clips are deleted automatically. Pinned clips don't count.")
+        let base = Self.historyLimitRule
         guard IOSSettings.historyLimit != HistoryRetention.unlimited, let note = model.otherDevicesNote else { return base }
         return [base, note].joinedSentences()
     }
 
-    /// 用插值而不是 `String(format:)`：各语言的单复数在目录里，插值才会按条数挑
-    private var historyLimitQuestion: String {
-        String(localized: "Delete the oldest \(model.historyLimitRequest?.clipsToDelete ?? 0) clips?")
+    private static var historyLimitRule: String {
+        String(localized: "Once history goes over the limit, the oldest clips are deleted automatically. Pinned clips don't count.")
     }
 
-    private var historyLimitWarning: String {
-        withOtherDevicesNote(String(localized: "Your history is over the new limit. Pinned clips are kept. This can't be undone."))
+    /// 用插值而不是 `String(format:)`：各语言的单复数在目录里，插值才会按条数挑
+    private var historyLimitQuestion: String {
+        let count = model.historyLimitRequest?.clipsToDelete ?? 0
+        return count > 0
+            ? String(localized: "Delete the oldest \(count) clips?")
+            : String(localized: "Delete older clips from your other devices too?")
+    }
+
+    private func historyLimitWarning(_ request: AppModel.HistoryLimitRequest) -> String {
+        let base = request.clipsToDelete > 0
+            ? String(localized: "Your history is over the new limit. Pinned clips are kept. This can't be undone.")
+            : Self.historyLimitRule
+        guard let note = model.otherDevicesNote else { return base }
+        return base + "\n\n" + [note, String(localized: "This includes older clips that are still downloading from iCloud.")].joinedSentences()
     }
 
     /// 会删东西的确认框共用：只要这台设备的删除会传出去，就另起一段说明其他设备也会删

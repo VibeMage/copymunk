@@ -967,14 +967,15 @@ final class AppModel {
     /// 改小历史上限前要用户点头的那一问。上限要等点了头才写下，取消就等于什么都没发生
     struct HistoryLimitRequest: Equatable {
         let limit: Int
-        /// 会被删掉多少条（固定的不算）
+        /// 会被删掉多少条（固定的不算）。0 = 这台设备上还没有要删的，但其他设备上更早的内容会按新上限删
         let clipsToDelete: Int
     }
     private(set) var historyLimitRequest: HistoryLimitRequest?
     /// 确认框开着没有。与上面那一条分开：框收起的动画里标题还要用到条数，一起清掉会闪成「0 条」
     var asksAboutHistoryLimit = false
 
-    /// 用户在设置里选了一个上限：删不到东西就直接生效，删得到先问
+    /// 用户在设置里选了一个上限：现在就要删东西，或者改小之后会删到别的设备上的，先问
+    /// （`HistoryRetention.asksBeforeChanging`）。其他情况直接生效
     func requestHistoryLimit(_ limit: Int) {
         do {
             // 「不限」不用删东西，也要先过这一关：设置和历史在同一块盘上，盘满时设置同样写不进去，
@@ -986,7 +987,8 @@ final class AppModel {
                 return
             }
             let count = try ClipSaver.overflowCount(forLimit: limit, restored: CopyoAppGroup.restoredClips, in: modelContext)
-            guard count == 0 else {
+            guard !HistoryRetention.asksBeforeChanging(to: limit, from: IOSSettings.historyLimit, clipsToDelete: count,
+                                                       deletionsReachOtherDevices: deletionsReachOtherDevices) else {
                 historyLimitRequest = HistoryLimitRequest(limit: limit, clipsToDelete: count)
                 asksAboutHistoryLimit = true
                 return
