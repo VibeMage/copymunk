@@ -361,7 +361,8 @@ struct PanelRootView: View {
 
     /// 历史打不开：这时手里是空的内存库，不记录任何东西，所以面板里只有这一屏，直到修好为止
     private var storeUnavailableState: some View {
-        HStack(spacing: 24) {
+        let trouble = AppDelegate.shared?.storeTrouble
+        return HStack(spacing: 24) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 44))
                 .foregroundStyle(CopyoTheme.warning)
@@ -370,13 +371,13 @@ struct PanelRootView: View {
                 Text("Can’t open your history")
                     .font(CopyoTheme.Dense.Font.emptyTitle)
                     .foregroundStyle(CopyoTheme.label)
-                Text("New clips won’t be saved until this is fixed.")
+                Text(verbatim: trouble?.explanation ?? "")
                     .font(.system(size: 12))
                     .foregroundStyle(metaColor)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     Button("Try Again") { AppDelegate.shared?.retryStore() }
-                    if AppDelegate.shared?.storeURL != nil {
+                    if AppDelegate.shared?.storeURL != nil, trouble?.isStorageFull != true {
                         Button("Back Up and Start Over") { AppDelegate.shared?.backUpAndStartOver() }
                     }
                 }

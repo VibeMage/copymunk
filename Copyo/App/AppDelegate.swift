@@ -22,6 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 磁盘上的历史打不开，container 只是撑住界面的空内存库。这期间不记录、不同步，
     /// 面板、菜单栏和设置里凡是会动到历史的地方都改为说明这件事。演示模式不算
     private(set) var storeUnavailable = false
+    /// 打不开是不是因为空间不足。每次重试没成都重新判断：原因可能已经变了
+    let storeTrouble = StoreTrouble()
     /// 「历史打不开」那几个框是从哪个 App 上弹出来的，走完之后焦点还给它（StoreRecovery）
     var appBehindRecovery: NSRunningApplication?
     private let hotkey = HotkeyManager()
@@ -64,6 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // 照常运行的话，新复制的内容退出就丢，空库还会盖掉同步文件夹里能用来恢复的那份快照
             container = Self.makeInMemoryContainer()
             storeUnavailable = true
+            checkStorage()
         }
         if demo {
             MacDemoData.populate(into: container.mainContext)
@@ -179,7 +182,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 历史打不开之后再试一次。成功就把界面和服务整套换到真正的历史上，不用重启 App
     func reopenStore() -> Bool {
         CloudSyncStatus.clearErrors()
-        guard let opened = try? openStore(syncMode: SyncMode.current) else { return false }
+        guard let opened = try? openStore(syncMode: SyncMode.current) else {
+            checkStorage()
+            return false
+        }
         panelController.hideImmediately()
         // 设置窗口拿着旧的内存库，下次打开时重建
         settingsController?.close()

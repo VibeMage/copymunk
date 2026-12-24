@@ -23887,6 +23887,113 @@
         }
       }
     },
+    "This Mac is out of storage. Free up some space, then try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مساحة التخزين على هذا الـ Mac ممتلئة. وفّر بعض المساحة، ثم أعد المحاولة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Mac ist kein Speicherplatz mehr frei. Gib etwas Speicherplatz frei und versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No queda espacio en este Mac. Libera algo de espacio y vuelve a intentarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il n’y a plus d’espace de stockage sur ce Mac. Libérez de l’espace, puis réessayez."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Penyimpanan Mac ini penuh. Kosongkan sebagian ruang, lalu coba lagi."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo spazio su questo Mac è esaurito. Libera un po’ di spazio, poi riprova."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このMacのストレージがいっぱいです。空き容量を増やしてから、もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac의 저장 공간이 가득 찼습니다. 공간을 확보한 다음 다시 시도하세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De opslagruimte op deze Mac is vol. Maak wat ruimte vrij en probeer het opnieuw."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na tym Macu zabrakło miejsca. Zwolnij trochę miejsca i spróbuj ponownie."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O armazenamento deste Mac está cheio. Libere espaço e tente novamente."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом Mac закончилось место. Освободите немного места и повторите попытку."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "พื้นที่จัดเก็บข้อมูลบน Mac เครื่องนี้เต็มแล้ว เพิ่มพื้นที่ว่าง แล้วลองอีกครั้ง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Mac’te saklama alanı kalmadı. Biraz yer açıp yeniden deneyin."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Máy Mac này đã hết dung lượng lưu trữ. Hãy giải phóng bớt dung lượng rồi thử lại."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台 Mac 的存储空间不足。请腾出一些空间，然后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這台 Mac 的儲存空間不足。請騰出一些空間，然後重試。"
+          }
+        }
+      }
+    },
     "This Mac keeps only the newest %lld clips. Once iCloud Sync is on, older ones will also be deleted from your other devices. Pinned clips are kept. This can’t be undone.": {
       "extractionState": "manual",
       "localizations": {

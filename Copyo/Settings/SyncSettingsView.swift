@@ -37,7 +37,7 @@ struct SyncSettingsView: View {
                 // 历史打不开时两种同步都停着，下面那些「已同步」「历史一条不少」此刻都不成立
                 SettingsGroup {
                     SettingsRow(title: Text("Can’t open your history"),
-                                subtitle: Text("New clips won’t be saved until this is fixed."),
+                                subtitle: Text(verbatim: AppDelegate.shared?.storeTrouble.explanation ?? ""),
                                 lead: { SettingsStatusIcon(symbol: "exclamationmark.triangle.fill", color: CopyoTheme.warning) },
                                 trailing: { Button("Try Again") { AppDelegate.shared?.retryStore() } })
                 }
