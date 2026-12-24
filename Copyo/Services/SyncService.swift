@@ -558,6 +558,9 @@ final class SyncService {
         // 先落盘再写游标：反过来的话保存一失败，这批条目就被当成导入过，再也进不来
         do {
             if importContext.hasChanges {
+                // 放不下的图片和富文本，存的时候不报错而是直接崩溃，要先量空间。放不下就算这一轮没成，下一轮再来
+                let blobs = importContext.insertedModelsArray.compactMap { $0 as? ClipItem }.flatMap { [$0.rtfData, $0.imageData] }
+                try CopyoStore.ensureRoom(for: blobs, in: importContext)
                 try importContext.save()
                 AppDelegate.shared?.history.noteExternalChange()
             }
