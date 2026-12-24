@@ -498,10 +498,10 @@ private struct HistoryContent: View {
                             onUnpin: { model.unpin(item) },
                             onCreatePinboard: { promptNewPinboard(pinning: item) },
                             onDelete: { delete(item, in: visible) },
-                            onPreview: { previewItem = item },
+                            onPreview: { if model.confirmExists(item) { previewItem = item } },
                             // 长按菜单与旁白的「打开详情」都落到屏幕这一层的 `navigationDestination(item:)`：
                             // 卡片在 `LazyVStack` 里，自带一份目的地会被回收掉，动作就哑了
-                            onOpenDetail: { detailItem = item })
+                            onOpenDetail: { if model.confirmExists(item) { detailItem = item } })
         }
     }
 
@@ -647,7 +647,7 @@ private struct HistoryContent: View {
             return .handled
         case .space:
             guard let item = focusedItem(in: list) else { return .ignored }
-            previewItem = item
+            if model.confirmExists(item) { previewItem = item }
             return .handled
         case .delete, .deleteForward:
             guard let item = focusedItem(in: list) else { return .ignored }
@@ -688,8 +688,7 @@ private struct HistoryContent: View {
         // `items` 带着当前的类型与关键词条件，那一条未必在里面——一律走上下文按标识符取回
         guard let item = model.clip(with: id) else {
             // 索引里还留着、库里已经没了：Mac 上删掉后镜像过来，或者是还没到 30 天过期的孤儿
-            model.toast.show(String(localized: "That clip is no longer in Copymunk."),
-                             symbol: "questionmark.circle", kind: .info)
+            model.sayClipIsGone()
             return
         }
         detailItem = item

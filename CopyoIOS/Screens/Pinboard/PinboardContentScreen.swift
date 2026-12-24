@@ -215,16 +215,16 @@ struct PinboardContentScreen: View {
             // 冒成转子里的自定义动作。把菜单里几条**不带子菜单**的动作原样挂一遍，
             // 转子里就点得到了。移到别的板要选板，只有子菜单能表达，仍然留给长按菜单。
             .accessibilityAction(named: String(localized: "Preview")) {
-                previewItem = item
+                if model.confirmExists(item) { previewItem = item }
             }
             .accessibilityAction(named: String(localized: "Open Details")) {
-                detailItem = item
+                if model.confirmExists(item) { detailItem = item }
             }
             .accessibilityAction(named: String(localized: "Copy as Plain Text")) {
                 model.copyPlainText(item)
             }
             .accessibilityAction(named: String(localized: "Share")) {
-                sharePayload = SharePayload(item: item)
+                if model.confirmExists(item) { sharePayload = SharePayload(item: item) }
             }
             .accessibilityAction(named: String(localized: "Unpin")) {
                 model.unpin(item)
@@ -255,12 +255,12 @@ struct PinboardContentScreen: View {
         // 与历史页的长按菜单一致：触屏上看全文、进详情只有这两个入口（轻点是复制）。
         // 1.3.1 只给历史页加了，板里漏了，用户来信指出
         Button {
-            previewItem = item
+            if model.confirmExists(item) { previewItem = item }
         } label: {
             Label(String(localized: "Preview"), systemImage: "eye")
         }
         Button {
-            detailItem = item
+            if model.confirmExists(item) { detailItem = item }
         } label: {
             Label(String(localized: "Open Details"), systemImage: "info.circle")
         }

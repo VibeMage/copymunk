@@ -39,8 +39,7 @@ struct StoredClip<Content: View>: View {
                 .ignoresSafeArea()
                 .onAppear {
                     onGone()
-                    model.toast.show(String(localized: "That clip is no longer in Copymunk."),
-                                     symbol: "questionmark.circle", kind: .info)
+                    model.sayClipIsGone()
                 }
         }
     }

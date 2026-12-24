@@ -325,7 +325,7 @@ final class AppModel {
         }
         // 解不开或库里已经没有：都是「小组件上那一格已经过期了」，给一句话，不要静默什么都不做
         guard let id = SpotlightIndexer.modelID(from: clipID), let item = clip(with: id) else {
-            toast.show(String(localized: "That clip is no longer in Copymunk."), symbol: "questionmark.circle", kind: .info)
+            sayClipIsGone()
             return true
         }
         copy(item)
@@ -524,7 +524,22 @@ final class AppModel {
 
     // MARK: - 条目动作
 
+    /// 界面上的动作都要先过这一关，**排在读这一条的任何字段之前**。
+    ///
+    /// 长按菜单开着的时候，这一条可能被别的设备删掉。菜单不会自己收起，手上的对象也不会变成 nil，
+    /// 接着去读它、改它，SwiftData 会直接闪退。返回 false 时提示已经给过了
+    func confirmExists(_ item: ClipItem) -> Bool {
+        if clip(with: item.persistentModelID) != nil { return true }
+        sayClipIsGone()
+        return false
+    }
+
+    func sayClipIsGone() {
+        toast.show(String(localized: "That clip is no longer in Copymunk."), symbol: "questionmark.circle", kind: .info)
+    }
+
     func copy(_ item: ClipItem) {
+        guard confirmExists(item) else { return }
         switch ClipboardWriter.write(item) {
         case .written:
             capture.markSeen()
@@ -538,6 +553,7 @@ final class AppModel {
     }
 
     func copyPlainText(_ item: ClipItem) {
+        guard confirmExists(item) else { return }
         switch ClipboardWriter.writePlainText(item) {
         case .written:
             capture.markSeen()
@@ -554,7 +570,10 @@ final class AppModel {
     /// 走 AppModel 而不是界面直接写 `UIPasteboard`，才能顺带 `markSeen()`——
     /// 少了这一步，下次回前台会把自己刚写进去的内容再存一遍。
     func copyAllAsPlainText(_ items: [ClipItem]) {
+        // 菜单开着时别的设备删掉的不能再读，见 `confirmExists`
+        let stored = Set((try? modelContext.fetchIdentifiers(FetchDescriptor<ClipItem>())) ?? [])
         let text = items
+            .filter { stored.contains($0.persistentModelID) }
             .compactMap { item -> String? in
                 let body = (item.plainText ?? item.displayTitle).trimmingCharacters(in: .whitespacesAndNewlines)
                 return body.isEmpty ? nil : body
@@ -568,6 +587,7 @@ final class AppModel {
     }
 
     func pin(_ item: ClipItem, to board: Pinboard) {
+        guard confirmExists(item) else { return }
         item.pinboard = board
         guard save() else { return }
         didPin(item)
@@ -575,6 +595,7 @@ final class AppModel {
 
     /// 新建一个板并把条目放进去。一次保存：存不进去时不会留下一个空板
     func pin(_ item: ClipItem, toNewPinboardNamed name: String) {
+        guard confirmExists(item) else { return }
         item.pinboard = insertPinboard(named: name)
         guard save() else { return }
         didPin(item)
@@ -601,6 +622,7 @@ final class AppModel {
     }
 
     func unpin(_ item: ClipItem) {
+        guard confirmExists(item) else { return }
         item.pinboard = nil
         guard save() else { return }
         SpotlightIndexer.index(item)
@@ -608,9 +630,10 @@ final class AppModel {
         toast.show(String(localized: "Unpinned"), symbol: "pin.slash")
     }
 
-    /// 返回有没有删成。没删成时条目还在，提示也已经给过了
+    /// 返回这一条是不是没有了（本来就已经不在也算）。没删成时条目还在，提示也已经给过了
     @discardableResult
     func delete(_ item: ClipItem) -> Bool {
+        guard confirmExists(item) else { return true }
         // 标识符要在 delete 之前取：save 之后 `persistentModelID` 再也拿不回来，
         // 系统索引里那一条就成了孤儿，点开只剩一句「这条不在了」
         let id = item.persistentModelID
