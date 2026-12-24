@@ -258,6 +258,8 @@ final class PanelController: NSObject, NSWindowDelegate {
         guard panel.isVisible, !isAnimatingOut, let deleted = deletions.popLast() else { return false }
         let restored = deleted.restore(into: container.mainContext)
         NotificationCenter.default.post(name: .copyoDidRestoreClip, object: restored)
+        // 换过筛选或搜索词时它不在当前列表里，不说一声就像没成功，用户会再按一次、把更早删的也撤回来
+        showToastAbovePanel(.restored)
         return true
     }
 

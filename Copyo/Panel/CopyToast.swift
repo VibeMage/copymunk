@@ -9,8 +9,8 @@ import SwiftUI
 /// 约 1.2s 后淡出。`⇧↩` 纯文本复制、「始终以纯文本复制」之后出的也是这一条（第八节第 6 条「只保留『已复制』」，§01g、3.5），
 /// 读屏播报也是同一句。
 ///
-/// 面板不收起的两种操作另有两句（4.1.6）：单击卡片复制后只说「已复制」——焦点还在面板上，
-/// 这时教用户按 ⌘V 会粘进搜索框；删除卡片后说「已删除 · ⌘Z 撤销」，否则没人知道删除能撤回。固定仍不出提示，
+/// 面板不收起的几种操作另有各自的一句（4.1.6）：单击卡片复制后只说「已复制」——焦点还在面板上，
+/// 这时教用户按 ⌘V 会粘进搜索框；删除卡片后说「已删除 · ⌘Z 撤销」，否则没人知道删除能撤回；撤回之后说「已恢复」。固定仍不出提示，
 /// 卡片上的图钉就是反馈。
 /// 播报按 4.7.2 的逗号句「已复制，按 ⌘V 粘贴」单独取串，不直接念可见文案：可见文案里的「·」只是排版分隔符，
 /// 标点朗读级别调高时 VoiceOver 可能按符号名把它念出来（未实测）。
@@ -49,12 +49,15 @@ final class CopyToast {
         case copiedInPlace
         /// 删除卡片，⌘Z 可撤销
         case deleted
+        /// ⌘Z 撤回了一次删除
+        case restored
 
         var text: String {
             switch self {
             case .copied: String(localized: "Copied · press ⌘V to paste")
             case .copiedInPlace: String(localized: "Copied")
             case .deleted: String(localized: "Deleted · ⌘Z to undo")
+            case .restored: String(localized: "Restored")
             }
         }
 
@@ -63,6 +66,7 @@ final class CopyToast {
             case .copied: String(localized: "Copied, press ⌘V to paste")
             case .copiedInPlace: String(localized: "Copied")
             case .deleted: String(localized: "Deleted, press ⌘Z to undo")
+            case .restored: String(localized: "Restored")
             }
         }
     }
