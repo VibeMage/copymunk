@@ -21,10 +21,11 @@ enum HistoryClearing {
     }
 
     /// 一条都没删掉，说清楚为什么。清空、改小上限、删除所有数据三处是同一句
-    static func explainFailure(_ error: Error?) {
+    static func explainFailure(_ error: Error?,
+                               title: String = String(localized: "Copymunk could not delete your clipboard history.")) {
         let alert = NSAlert()
         alert.alertStyle = .critical
-        alert.messageText = String(localized: "Copymunk could not delete your clipboard history.")
+        alert.messageText = title
         alert.informativeText = failureReason(error)
         NSApp.activate(ignoringOtherApps: true)
         alert.runModal()

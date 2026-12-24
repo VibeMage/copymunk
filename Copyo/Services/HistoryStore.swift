@@ -393,11 +393,6 @@ final class HistoryStore {
     /// Pinboard 的动作，读之前都要先过这一关
     func checkReady() throws {
         if let storeURL, freeSpace < Self.ampleSpace, CopyoStore.isStorageFull(at: storeURL) { throw SaveFailure(isStorageFull: true) }
-        try finishUndo()
-    }
-
-    /// 上次没存成的改动没撤干净的话，现在撤完。只读不写，磁盘满着也能过
-    func finishUndo() throws {
         guard needsSettling else { return }
         // 各读成一条，没撤干净的改动才真正作废。读不成就不能存
         var item = FetchDescriptor<ClipItem>()
