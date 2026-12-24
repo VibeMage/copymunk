@@ -74,6 +74,17 @@ final class RemovedClipTests: XCTestCase {
         XCTAssertTrue(RemovedClip(ClipItem(kind: .text, plainText: "a")).isRestorable)
     }
 
+    /// 留的总大小有上限，先放掉最早删的；最后删的那条再大也留着
+    func testKeepsOnlyTheLatestClipsWithinTheByteLimit() throws {
+        let clips = [30, 40, 50].map { RemovedClip(ClipItem(kind: .image, imageData: Data(count: $0))) }
+        XCTAssertEqual(RemovedClip.latest(clips, within: 120).count, 3)
+        XCTAssertEqual(RemovedClip.latest(clips, within: 119).count, 2)
+        XCTAssertEqual(RemovedClip.latest(clips, within: 10).count, 1)
+        XCTAssertEqual(RemovedClip.latest([], within: 10).count, 0)
+        let restored = try RemovedClip.restore(RemovedClip.latest(clips, within: 119), into: context)
+        XCTAssertEqual(restored.map { $0.imageData?.count }, [40, 50])
+    }
+
     /// 历史满着，找回来的那条比谁都旧：接着再存，也要等新增满一轮才轮到它
     func testRestoredClipSurvivesTheHistoryLimit() throws {
         for second in 10..<13 { add("clip \(second)", at: Double(second)) }

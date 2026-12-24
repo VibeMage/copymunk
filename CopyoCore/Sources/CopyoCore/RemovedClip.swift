@@ -49,6 +49,21 @@ public struct RemovedClip {
         kindRaw != ClipKind.image.rawValue || imageData?.isEmpty == false
     }
 
+    /// 整张图和富文本占的字节。文字按条算可以忽略
+    private var byteCount: Int { (rtfData?.count ?? 0) + (imageData?.count ?? 0) }
+
+    /// 连着删很多张大图，手里留的原图会越积越多，内存不够时整个 App 会被系统结束。
+    /// 所以总大小有上限，超出后先放掉最早删的。最后删的那条不管多大都留着：它本来就已经在内存里了
+    /// - Parameter clips: 按删除的先后排
+    public static func latest(_ clips: [RemovedClip], within bytes: Int = 100_000_000) -> [RemovedClip] {
+        var total = 0
+        let kept = clips.reversed().prefix { clip in
+            total += clip.byteCount
+            return total <= bytes
+        }
+        return clips.suffix(max(1, kept.count))
+    }
+
     /// 全部重建并落盘，一次保存：要么都回来，要么都没有。原来所在的 Pinboard 已经不在了的，回到历史里。
     ///
     /// 不走 `ClipSaver`：那边会去重、改时间、按上限清理，找回来的就不是原来那条了。
