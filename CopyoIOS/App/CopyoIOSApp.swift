@@ -27,6 +27,9 @@ struct CopyoIOSApp: App {
             RootView(reopenLibrary: reopenLibrary)
                 .environment(model)
                 .modelContainer(model.container)
+                .onChange(of: model.libraryFailure == nil) { _, readable in
+                    if !readable { closeLibrary() }
+                }
                 .preferredColorScheme(launch.demoColorScheme)
                 // 系统搜索结果被点开。冷启动时系统也是把这条 activity 交到这里，
                 // 所以冷启、热启、以及「当前停在别的标签上」三种情况共用同一条路径；
@@ -50,7 +53,7 @@ struct CopyoIOSApp: App {
     /// 重新开库。成功就换一个全新的 `AppModel`——容器、采集、同步状态都绑在旧的那个上，
     /// 逐个替换容易漏；打不开时旧的那个手上本来就没有值得留的东西
     private func reopenLibrary() -> Bool {
-        let bootstrap = StoreBootstrap.make(launch: launch)
+        let bootstrap = StoreBootstrap.make(launch: launch, readingEveryClip: true)
         guard !bootstrap.isLibraryUnavailable else {
             model.isStorageFull = bootstrap.isStorageFull
             return false
@@ -60,5 +63,11 @@ struct CopyoIOSApp: App {
         reopened.resumeAfterReopening()
         reopened.retryPendingQuickSaveShortly()
         return true
+    }
+
+    /// 用着用着才发现库读不出来：换成「打不开」那一页，不然历史看上去是空的
+    private func closeLibrary() {
+        guard !model.isLibraryUnavailable, let error = model.libraryFailure else { return }
+        model = AppModel(bootstrap: .unavailable(error, at: try? CopyoStore.appGroupStoreURL()), launch: launch)
     }
 }

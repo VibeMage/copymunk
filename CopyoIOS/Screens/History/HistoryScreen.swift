@@ -34,6 +34,7 @@ struct HistoryScreen: View {
                        activeKind: kindFilter ?? model.kindFilter,
                        query: model.debouncedSearchText,
                        sortOrder: ClipSortOrder(rawValue: sortRaw) ?? .time)
+            .id(model.libraryEpoch)
     }
 }
 
@@ -317,6 +318,7 @@ private struct HistoryContent: View {
             // 用 onChange 而不是 onAppear：首次布局时还没量到宽度，那会儿判断一定是 false。
             if regular { gridFocused = true }
         }
+        .checksLibrary(after: _items.fetchError)
         .task { await applyDemoRouteIfNeeded() }
         // 用 `task(id:)` 而不是 `onChange`：冷启动时这条请求可能在本视图出现**之前**就写好了
         // （系统把 Spotlight 的 activity 交给场景，通常早于首次布局），那样 onChange 一次都不会触发。

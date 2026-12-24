@@ -334,6 +334,32 @@ final class AppModel {
 
     // MARK: - 库打不开
 
+    /// 复核过、确实读不出来的错误。`CopyoIOSApp` 看到它就换成「打不开」那一页
+    private(set) var libraryFailure: Error?
+    /// 换一个就让各处的 `@Query` 重新取一遍，见 `LibraryReadCheck`
+    private(set) var libraryEpoch = 0
+    @ObservationIgnored private var lastLibraryCheck: Date?
+
+    /// 界面上的 `@Query` 报错了。它把失败显示成「一条都没有」，不管的话用户以为历史没了。
+    ///
+    /// 可能只是一时的（设备刚锁上、库正忙），所以过一秒用全新的 context 把每一条都读一遍再下结论。
+    /// 读得出来就让界面重取；十秒内又报错的不再重来，免得没完没了地重建界面
+    func libraryReadFailed() async {
+        guard !isLibraryUnavailable, !launch.useDemoData, libraryFailure == nil,
+              lastLibraryCheck.map({ Date().timeIntervalSince($0) > 10 }) ?? true else { return }
+        lastLibraryCheck = Date()
+        repeat {
+            try? await Task.sleep(for: .seconds(1))
+            // 在后台时读不出来不能说明什么，等回到前台
+        } while UIApplication.shared.applicationState == .background
+        do {
+            try CopyoStore.checkEveryClipReadable(container)
+            libraryEpoch += 1
+        } catch {
+            libraryFailure = error
+        }
+    }
+
     /// 重新开库成功、本对象刚接手时调一次：补上一直没做的那次激活
     /// （打不开期间没读过剪贴板，此刻手上那份正好补存），并让小组件重新取数
     func resumeAfterReopening() {

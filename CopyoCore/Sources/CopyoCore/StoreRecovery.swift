@@ -9,13 +9,20 @@ public extension CopyoStore {
     ///
     /// 按时间取最新一条：`createdAt` 没有索引，条目表的数据页会从头扫到尾，这些页坏了都查得出来。
     /// **查不出的**：长文本放不进数据页的部分在溢出页里，这里只取一条，别的条目的溢出页坏了照样通过，
-    /// 要等历史页取全部条目时才报错。图片在库外的文件里，也不检查。
+    /// 要等历史页取全部条目时才报错，那时用 `checkEveryClipReadable` 复核。图片在库外的文件里，也不检查。
     static func checkReadable(_ container: ModelContainer) throws {
         let context = ModelContext(container)
         var newest = FetchDescriptor<ClipItem>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         newest.fetchLimit = 1
         _ = try context.fetch(newest)
         _ = try context.fetchCount(FetchDescriptor<Pinboard>())
+    }
+
+    /// 把每一条都真的取出来一次，溢出页坏了也查得出来。条目多时要花一会儿，
+    /// 所以不放在每次启动里，只在历史页取不出来、或者从「打不开」恢复时用
+    static func checkEveryClipReadable(_ container: ModelContainer) throws {
+        try checkReadable(container)
+        _ = try ModelContext(container).fetch(FetchDescriptor<ClipItem>())
     }
 
     /// 库所在的盘是不是写不下东西了。空间不足时好好的库也打不开，那时该做的是腾空间，不是换新库。

@@ -20,7 +20,10 @@ struct StoreBootstrap {
     /// 按启动参数与用户设置建库。
     /// 顺序：内存演示库 → App Group 共享库（可能带 CloudKit）→ 同一文件的本地库 → 内存库兜底。
     /// 最后一档只为了让应用能打开、把「历史打不开」说出来，见 `isLibraryUnavailable`。
-    static func make(launch: LaunchOptions = .current) -> StoreBootstrap {
+    /// - Parameter readingEveryClip: 从「历史打不开」恢复时传 true：平时的检查查不出长文本那部分的损坏，
+    ///   只用它的话会换回正常界面、历史页一取又失败，两个页面来回跳
+    static func make(launch: LaunchOptions = .current, readingEveryClip: Bool = false) -> StoreBootstrap {
+        let check = readingEveryClip ? CopyoStore.checkEveryClipReadable : CopyoStore.checkReadable
         if launch.useDemoData {
             return StoreBootstrap(container: makeInMemoryContainer(),
                                   cloudKitActive: false,
@@ -50,7 +53,7 @@ struct StoreBootstrap {
             recordMirroring(mountsCloudKit: useCloud, hasEntitlement: hasEntitlement, storeURL: url)
             do {
                 let container = try CopyoStore.makeContainer(url: url, cloudKit: useCloud)
-                try CopyoStore.checkReadable(container)
+                try check(container)
                 return StoreBootstrap(container: container,
                                       cloudKitActive: useCloud,
                                       offReason: useCloud ? nil : deniedReason)
@@ -58,19 +61,23 @@ struct StoreBootstrap {
                 // CloudKit 镜像建不起来：退回同一个文件的本地容器，历史一条不少，
                 // 只是这次启动不同步。绝不能因此崩溃，更不能落到内存库把用户数据藏起来。
                 let container = try CopyoStore.makeContainer(url: url, cloudKit: false)
-                try CopyoStore.checkReadable(container)
+                try check(container)
                 return StoreBootstrap(container: container,
                                       cloudKitActive: false,
                                       offReason: .failed(error.localizedDescription))
             }
         } catch {
-            return StoreBootstrap(container: makeInMemoryContainer(),
-                                  cloudKitActive: false,
-                                  offReason: .failed(error.localizedDescription),
-                                  isLibraryUnavailable: true,
-                                  brokenStoreURL: storeURL,
-                                  isStorageFull: storeURL.map(CopyoStore.isStorageFull(at:)) ?? false)
+            return unavailable(error, at: storeURL)
         }
+    }
+
+    static func unavailable(_ error: Error, at storeURL: URL?) -> StoreBootstrap {
+        StoreBootstrap(container: makeInMemoryContainer(),
+                       cloudKitActive: false,
+                       offReason: .failed(error.localizedDescription),
+                       isLibraryUnavailable: true,
+                       brokenStoreURL: storeURL,
+                       isStorageFull: storeURL.map(CopyoStore.isStorageFull(at:)) ?? false)
     }
 
     /// 把「这份库挂上过 iCloud 没有」写进 App Group。演示模式走不到这里

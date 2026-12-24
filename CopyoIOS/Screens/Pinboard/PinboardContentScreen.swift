@@ -157,6 +157,7 @@ struct PinboardContentScreen: View {
         } message: {
             Text(String(localized: "Its clips go back to History and are not deleted."))
         }
+        .checksLibrary(after: _storedItems.fetchError)
         .sheet(item: $sharePayload) { payload in
             ShareSheet(activityItems: payload.items)
         }
