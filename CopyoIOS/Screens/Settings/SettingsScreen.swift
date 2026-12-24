@@ -267,7 +267,7 @@ struct SettingsScreen: View {
             .alert(historyLimitQuestion, isPresented: $model.asksAboutHistoryLimit,
                    presenting: model.historyLimitRequest) { request in
                 Button(String(localized: "Cancel"), role: .cancel) {}
-                Button(String(localized: "Delete"), role: .destructive) { model.applyHistoryLimit(request.limit) }
+                Button(String(localized: "Delete"), role: .destructive) { model.confirmHistoryLimit(request) }
             } message: { _ in
                 Text(historyLimitWarning)
             }

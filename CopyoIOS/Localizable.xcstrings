@@ -8364,6 +8364,119 @@
         }
       }
     },
+    "Couldn't start over": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر البدء من جديد"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neubeginn nicht möglich"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't start over"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se ha podido empezar de cero"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de recommencer"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidak dapat memulai ulang"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile ricominciare"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最初からやり直せませんでした"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새로 시작할 수 없음"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opnieuw beginnen is niet gelukt"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się zacząć od nowa"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível recomeçar"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось начать заново"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เริ่มใหม่ไม่ได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baştan başlanamadı"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể bắt đầu lại"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没能重新开始"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法重新開始"
+          }
+        }
+      }
+    },
     "Create": {
       "extractionState": "manual",
       "localizations": {
@@ -27024,6 +27137,119 @@
         }
       }
     },
+    "This device is out of storage. Free up some space, then try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مساحة التخزين على هذا الجهاز ممتلئة. وفّر بعض المساحة، ثم أعد المحاولة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Gerät ist kein Speicherplatz mehr frei. Gib etwas Speicherplatz frei und versuche es erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device is out of storage. Free up some space, then try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No queda espacio en este dispositivo. Libera algo de espacio y vuelve a intentarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il n’y a plus d’espace de stockage sur cet appareil. Libérez de l’espace, puis réessayez."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Penyimpanan perangkat ini penuh. Kosongkan sebagian ruang, lalu coba lagi."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo spazio su questo dispositivo è esaurito. Libera un po’ di spazio, poi riprova."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このデバイスのストレージがいっぱいです。空き容量を増やしてから、もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 기기의 저장 공간이 가득 찼습니다. 공간을 확보한 다음 다시 시도하세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De opslagruimte op dit apparaat is vol. Maak wat ruimte vrij en probeer het opnieuw."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na tym urządzeniu zabrakło miejsca. Zwolnij trochę miejsca i spróbuj ponownie."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O armazenamento deste dispositivo está cheio. Libere espaço e tente novamente."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом устройстве закончилось место. Освободите немного места и повторите попытку."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "พื้นที่จัดเก็บข้อมูลบนอุปกรณ์เครื่องนี้เต็มแล้ว เพิ่มพื้นที่ว่าง แล้วลองอีกครั้ง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu aygıtta saklama alanı kalmadı. Biraz yer açıp yeniden deneyin."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thiết bị này đã hết dung lượng lưu trữ. Hãy giải phóng bớt dung lượng rồi thử lại."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台设备的存储空间不足。请腾出一些空间，然后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這部裝置的儲存空間不足。請騰出一些空間，然後重試。"
+          }
+        }
+      }
+    },
     "This iPhone": {
       "extractionState": "manual",
       "localizations": {
@@ -29506,6 +29732,119 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mac 剪貼板，隨身帶著走"
+          }
+        }
+      }
+    },
+    "Your old history was moved to a backup on this device and couldn't be moved back. It hasn't been deleted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نُقل سجلك القديم إلى نسخة احتياطية على هذا الجهاز وتعذّرت إعادته إلى مكانه. لم يُحذف."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein alter Verlauf wurde in eine Sicherung auf diesem Gerät verschoben und konnte nicht zurückbewegt werden. Er wurde nicht gelöscht."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your old history was moved to a backup on this device and couldn't be moved back. It hasn't been deleted."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu historial anterior se ha movido a una copia de seguridad en este dispositivo y no se ha podido devolver a su sitio. No se ha eliminado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre ancien historique a été déplacé vers une sauvegarde sur cet appareil et n’a pas pu être remis en place. Il n’a pas été supprimé."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riwayat lama Anda dipindahkan ke cadangan di perangkat ini dan tidak dapat dikembalikan. Riwayat tersebut tidak dihapus."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La vecchia cronologia è stata spostata in un backup su questo dispositivo e non è stato possibile ripristinarla. Non è stata eliminata."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以前の履歴はこのデバイス上のバックアップに移動され、元に戻せませんでした。削除はされていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전 기록이 이 기기의 백업으로 이동되었으며 되돌릴 수 없었습니다. 삭제되지는 않았습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je oude geschiedenis is naar een reservekopie op dit apparaat verplaatst en kon niet worden teruggezet. De geschiedenis is niet verwijderd."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poprzednia historia została przeniesiona do kopii zapasowej na tym urządzeniu i nie udało się jej przywrócić. Nie została usunięta."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O histórico antigo foi movido para um backup neste dispositivo e não foi possível trazê-lo de volta. Ele não foi apagado."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прежняя история перемещена в резервную копию на этом устройстве, и вернуть её на место не удалось. Она не удалена."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ประวัติเดิมถูกย้ายไปยังข้อมูลสำรองบนอุปกรณ์เครื่องนี้และย้ายกลับไม่ได้ แต่ยังไม่ได้ถูกลบ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eski geçmişiniz bu aygıttaki bir yedeğe taşındı ve geri taşınamadı. Silinmedi."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lịch sử cũ của bạn đã được chuyển vào bản sao lưu trên thiết bị này và không thể chuyển lại. Lịch sử đó chưa bị xóa."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旧历史移到了这台设备上的备份里，没能移回来。它没有被删除。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "舊的歷史記錄已移到這部裝置上的備份中，無法移回。它沒有被刪除。"
           }
         }
       }

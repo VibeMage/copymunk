@@ -56,6 +56,8 @@ final class AppModel {
     /// 本对象不会自己恢复：重新开库成功后由 `CopyoIOSApp` 换一个新的 `AppModel`
     let isLibraryUnavailable: Bool
     let brokenStoreURL: URL?
+    /// 打不开是因为空间不足。每次重试没成都会更新：原因可能已经变了
+    var isStorageFull: Bool
 
     // MARK: - 导航
 
@@ -167,6 +169,7 @@ final class AppModel {
         self.container = bootstrap.container
         self.isLibraryUnavailable = bootstrap.isLibraryUnavailable
         self.brokenStoreURL = bootstrap.brokenStoreURL
+        self.isStorageFull = bootstrap.isStorageFull
         self.launch = launch
         // 演示 / 截图模式不碰小组件：一轮截图会把应用拉起几十次，每次都发一遍刷新请求，
         // 当天真正需要刷新时配额就没了。合在这里就够——`DemoData.populate` 是直接往上下文里
@@ -330,12 +333,6 @@ final class AppModel {
     }
 
     // MARK: - 库打不开
-
-    /// 把打不开的库移到旁边留作备份。只移动不删除；移不动就什么都没变
-    func setAsideBrokenStore() -> Bool {
-        guard let brokenStoreURL else { return false }
-        return (try? CopyoStore.setAsideStore(at: brokenStoreURL)) != nil
-    }
 
     /// 重新开库成功、本对象刚接手时调一次：补上一直没做的那次激活
     /// （打不开期间没读过剪贴板，此刻手上那份正好补存），并让小组件重新取数
@@ -787,6 +784,20 @@ final class AppModel {
     /// 照样传出去；刚打开、还没重开时，这次的删除会在下次启动后补传
     var deletionsReachOtherDevices: Bool {
         syncStatus.cloudKitActive || (IOSSettings.cloudSyncEnabled && CloudKitEntitlement.isPresent)
+    }
+
+    /// 用户在确认框里点了删除。框开着的时候 iCloud 可能又同步进来一批，所以再数一次：
+    /// 比框里写的多就用新的条数重新问，用户同意的不是这个数
+    func confirmHistoryLimit(_ request: HistoryLimitRequest) {
+        if let count = try? ClipSaver.overflowCount(forLimit: request.limit, in: modelContext),
+           count <= request.clipsToDelete {
+            return applyHistoryLimit(request.limit)
+        }
+        // 等这个框收起来再弹，点按钮的当下它还没关
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            requestHistoryLimit(request.limit)
+        }
     }
 
     /// 立刻生效，不必等下一次采集。会删东西，界面走 `requestHistoryLimit(_:)`
