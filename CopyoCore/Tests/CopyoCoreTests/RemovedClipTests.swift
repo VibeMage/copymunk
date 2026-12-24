@@ -67,7 +67,10 @@ final class RemovedClipTests: XCTestCase {
         XCTAssertEqual(restored[0].createdAt, Date(timeIntervalSince1970: 1))
     }
 
-    func testImageThatNeverDownloadedCannotBeRestored() {
+    func testClipThatNeverFullyDownloadedCannotBeRestored() {
+        XCTAssertFalse(RemovedClip(ClipItem(kind: .richText, plainText: "a")).isRestorable)
+        XCTAssertFalse(RemovedClip(ClipItem(kind: .richText, plainText: "a", rtfData: Data())).isRestorable)
+        XCTAssertTrue(RemovedClip(ClipItem(kind: .richText, plainText: "a", rtfData: Data([1]))).isRestorable)
         XCTAssertFalse(RemovedClip(ClipItem(kind: .image)).isRestorable)
         XCTAssertFalse(RemovedClip(ClipItem(kind: .image, imageData: Data())).isRestorable)
         XCTAssertTrue(RemovedClip(ClipItem(kind: .image, imageData: Data([1]))).isRestorable)

@@ -44,9 +44,14 @@ public struct RemovedClip {
         data.withUnsafeBytes { Data($0) }
     }
 
-    /// 图片还没从 iCloud 下载下来就删了：手里没有原图，重建出来是一张空图，不能给撤销
+    /// 原图或富文本的格式还没从 iCloud 下载下来就删了：手里的数据不全，重建出来会缺一块，不能给撤销。
+    /// 只有带格式的才会存成富文本（见 `ClipClassifier`），所以格式是空的就是还没到
     public var isRestorable: Bool {
-        kindRaw != ClipKind.image.rawValue || imageData?.isEmpty == false
+        switch ClipKind(rawValue: kindRaw) {
+        case .image: imageData?.isEmpty == false
+        case .richText: rtfData?.isEmpty == false
+        default: true
+        }
     }
 
     /// 整张图和富文本占的字节。文字按条算可以忽略

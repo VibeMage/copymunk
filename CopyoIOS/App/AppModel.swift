@@ -740,10 +740,12 @@ final class AppModel {
         ClipImages.forget(imageKey)
         SpotlightIndexer.remove([id])
         refreshWidgets()
-        if removed.isRestorable {
-            offerUndo(RemovedClip.latest(removedClips + [removed]))
-        } else {
+        // 这一条数据不全、找不回来时，前面还能撤销的几条照样留着
+        let restorable = removed.isRestorable ? RemovedClip.latest(removedClips + [removed]) : removedClips
+        if restorable.isEmpty {
             toast.show(String(localized: "Deleted"), symbol: "trash.fill")
+        } else {
+            offerUndo(restorable)
         }
         feedback(.success)
         return true
@@ -756,7 +758,7 @@ final class AppModel {
     @ObservationIgnored private var removedClips: [RemovedClip] = []
 
     /// 提示还没消失又删了一条时，`clips` 是连同前面的一起，一次撤销全部找回。
-    /// 提示上写的是还能找回几条：大图删多了，最早的几条已经放掉，不能算进去
+    /// 提示上写的是还能找回几条：大图删多了最早的几条已经放掉，还有没下载完就删的，都不能算进去
     private func offerUndo(_ clips: [RemovedClip], failed: Bool = false) {
         // 用插值而不是 `String(format:)`：各语言的单复数在目录里，插值才会按条数挑
         let deleted = clips.count == 1 ? String(localized: "Deleted") : String(localized: "Deleted \(clips.count) clips")
