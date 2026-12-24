@@ -42,7 +42,7 @@ final class CopyToast {
         window.contentView = hosting
     }
 
-    enum Message {
+    enum Message: Equatable {
         /// 复制并收起面板（↩、双击、⌘1–9、右键「复制」）
         case copied
         /// 单击卡片复制，面板还开着
@@ -51,6 +51,8 @@ final class CopyToast {
         case deleted
         /// ⌘Z 撤回了一次删除
         case restored
+        /// 没做成，写明原因。字数多，停留得久一些
+        case failed(String)
 
         var text: String {
             switch self {
@@ -58,7 +60,13 @@ final class CopyToast {
             case .copiedInPlace: String(localized: "Copied")
             case .deleted: String(localized: "Deleted · ⌘Z to undo")
             case .restored: String(localized: "Restored")
+            case .failed(let reason): reason
             }
+        }
+
+        var duration: TimeInterval {
+            if case .failed = self { return 3 }
+            return 1.2
         }
 
         var announcement: String {
@@ -67,6 +75,7 @@ final class CopyToast {
             case .copiedInPlace: String(localized: "Copied")
             case .deleted: String(localized: "Deleted, press ⌘Z to undo")
             case .restored: String(localized: "Restored")
+            case .failed(let reason): reason
             }
         }
     }
@@ -106,7 +115,7 @@ final class CopyToast {
             })
         }
         hideWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + message.duration, execute: work)
         // 小窗不进可访问性焦点，读屏用户靠这句播报知道复制成功了（4.7.2「轻提示」行，见类注释）
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
             .announcement: message.announcement,
@@ -125,12 +134,20 @@ final class CopyToast {
 private struct ToastView: View {
     let message: CopyToast.Message
 
+    private var icon: (name: String, color: Color) {
+        switch message {
+        case .deleted: ("trash", CopyoTheme.labelSecondary)
+        case .failed: ("exclamationmark.triangle.fill", CopyoTheme.warning)
+        case .copied, .copiedInPlace, .restored: ("checkmark", CopyoTheme.success)
+        }
+    }
+
     var body: some View {
         HStack(spacing: 7) {
             // 画板 CHECK_I 14pt、线宽 2 → .semibold（第八节第 25 条；gen_v2.py:294）；删除沿用同一规格换垃圾桶
-            Image(systemName: message == .deleted ? "trash" : "checkmark")
+            Image(systemName: icon.name)
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(message == .deleted ? CopyoTheme.labelSecondary : CopyoTheme.success)
+                .foregroundStyle(icon.color)
             Text(message.text)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(CopyoTheme.label)

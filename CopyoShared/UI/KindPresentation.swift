@@ -45,9 +45,11 @@ enum KindPresentation {
     static let regularFilters: [ClipKind] = [.text, .link, .image, .color, .file]
 
     /// 「文本」筛选把富文本一并算进来，否则用户找不到从备忘录复制的内容
-    static func matches(_ item: ClipItem, filter: ClipKind?) -> Bool {
+    static func matches(_ item: ClipItem, filter: ClipKind?) -> Bool { matches(item.kind, filter: filter) }
+
+    static func matches(_ kind: ClipKind, filter: ClipKind?) -> Bool {
         guard let filter else { return true }
-        if filter == .text { return item.kind == .text || item.kind == .richText }
-        return item.kind == filter
+        if filter == .text { return kind == .text || kind == .richText }
+        return kind == filter
     }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import CopyoCore
 import SwiftData
 import SwiftUI
@@ -11,14 +12,34 @@ import SwiftUI
 /// 键盘是**单焦点模型**（第 18 条）：文字输入恒进搜索框，← → 恒移卡片，⇥ / ⇧⇥ 切筛选。
 /// 所以键盘处理挂在搜索框上；唯一的例外是新建 Pinboard 时胶囊原地变成的输入框（第 20 条）。
 struct PanelRootView: View {
-    @Environment(\.modelContext) private var modelContext
     @Environment(\.controlActiveState) private var controlActiveState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
-    @Query(sort: \ClipItem.createdAt, order: .reverse) private var allItems: [ClipItem]
+    @Environment(\.layoutDirection) private var layoutDirection
+    /// 按 `list` 的条件取出来的一段，见 HistoryList
+    @Query private var queried: [ClipItem]
+    /// 有没有历史，只看有没有一条
+    @Query(Self.anyItem) private var any: [ClipItem]
     @Query(sort: \Pinboard.sortIndex) private var pinboards: [Pinboard]
 
+    @Bindable private var list: HistoryList
+    /// `queried` 是按哪些条件取的
+    private let queriedKey: HistoryList.Key
     let actions: PanelActions
+    private var history: HistoryStore { list.history }
+
+    init(list: HistoryList, actions: PanelActions, key: HistoryList.Key, descriptor: FetchDescriptor<ClipItem>) {
+        self.list = list
+        self.actions = actions
+        queriedKey = key
+        _queried = Query(descriptor)
+    }
+
+    private static let anyItem: FetchDescriptor<ClipItem> = {
+        var descriptor = FetchDescriptor<ClipItem>()
+        descriptor.fetchLimit = 1
+        return descriptor
+    }()
 
     // 截图辅助：-demoSearch <词> 预置搜索词；-demoPreview 启动即打开预览
     static let initialSearch: String = {
@@ -30,12 +51,6 @@ struct PanelRootView: View {
     }()
     static let initialPreview = ProcessInfo.processInfo.arguments.contains("-demoPreview")
 
-    /// 筛选范围：六项类型筛选与 Pinboard 互斥（选了某个 Pinboard，类型胶囊一个都不亮）
-    enum Scope: Equatable {
-        case kind(ClipKind?)
-        case pinboard(PersistentIdentifier)
-    }
-
     private enum Field: Hashable {
         case search
         case newPinboard
@@ -44,8 +59,6 @@ struct PanelRootView: View {
     /// 筛选行的六项（design-spec 7.4.3：两端统一为 全部 / 文本 / 链接 / 图片 / 颜色 / 文件）
     private static let kindFilters: [ClipKind?] = [nil, .text, .link, .image, .color, .file]
 
-    @State private var search = Self.initialSearch
-    @State private var scope: Scope = .kind(nil)
     @State private var selectedIndex = 0
     /// 这次选中变化来自 ← → / Home / End（见 `selectFromKeyboard`）。只有键盘移动才把当前卡滚到可视中央（§01）；
     /// 单击、删除后的下标调整、换筛选等只做最小滚动，保证当前卡露出来即可
@@ -76,36 +89,40 @@ struct PanelRootView: View {
 
     // MARK: - 派生数据
 
-    private var visibleItems: [ClipItem] { allItems.filter(isVisible) }
+    /// 库里符合条件的一段。条件刚改、视图还没重算时 `queried` 还是旧的，直接去取一次：
+    /// 打完字马上按 ↩、换了筛选马上按 ⌘1，要落在新的列表上
+    private var saved: [ClipItem] { list.key == queriedKey ? queried : list.fetch() }
 
-    /// 分组 + 搜索过滤；localizedCaseInsensitiveContains 避免为每条记录分配小写副本
-    private func isVisible(_ item: ClipItem) -> Bool {
-        switch scope {
-        case .kind(let kind):
-            guard KindPresentation.matches(item, filter: kind) else { return false }
-        case .pinboard(let id):
-            guard item.pinboard?.persistentModelID == id else { return false }
-        }
-        guard !search.isEmpty else { return true }
-        if item.plainText?.localizedCaseInsensitiveContains(search) == true { return true }
-        if item.sourceAppName?.localizedCaseInsensitiveContains(search) == true { return true }
-        return item.filePaths.contains { $0.localizedCaseInsensitiveContains(search) }
+    private var visibleItems: [ClipItem] {
+        // 还没存下的不属于任何 Pinboard；在那里照旧显示库里固定着的那一条
+        guard history.hasUnsaved, case .kind = list.scope else { return saved }
+        let replaced = replacedIDs
+        let unsaved = history.held.map(\.item).filter(list.matches)
+        return (unsaved + saved.filter { !replaced.contains($0.persistentModelID) }).sorted { $0.createdAt > $1.createdAt }
+    }
+
+    private var replacedIDs: Set<PersistentIdentifier> { Set(history.held.compactMap(\.replaces)) }
+
+    /// 搜索结果的总数，与取出来多少无关
+    private var resultCount: Int {
+        guard history.hasUnsaved, case .kind = list.scope else { return list.matchCount }
+        return list.matchCount(excluding: replacedIDs) + history.held.count { list.matches($0.item) }
     }
 
     private var selectedPinboard: Pinboard? {
-        guard case .pinboard(let id) = scope else { return nil }
+        guard case .pinboard(let id) = list.scope else { return nil }
         return pinboards.first { $0.persistentModelID == id }
     }
 
     /// 整个历史一条都没有（与筛选、搜索无关）：走「历史为空」的整版空态，不画筛选行
-    private var historyIsEmpty: Bool { allItems.isEmpty }
+    private var historyIsEmpty: Bool { any.isEmpty && !history.hasUnsaved }
 
     // MARK: - 视图
 
     var body: some View {
         let items = visibleItems
         return VStack(spacing: 0) {
-            topRow(resultCount: items.count)
+            topRow(resultCount: list.search.isEmpty ? 0 : resultCount)
             if historyIsEmpty {
                 Spacer().frame(height: 12)
                 Group {
@@ -125,7 +142,10 @@ struct PanelRootView: View {
             }
             Spacer().frame(height: 12)
             // 建 Pinboard 时按键的意思变了，那两条提示不能没有；建完提示条又换回来
-            if recordingStopped && !editingPinboard {
+            // 两件事都有时先说没存下的：那几条一退出就没了，而且手里的能不能存下与读不读得到剪贴板无关
+            if history.hasUnsaved && !editingPinboard {
+                unsavedNotice
+            } else if recordingStopped && !editingPinboard {
                 accessNotice
             } else {
                 hintBar
@@ -140,20 +160,21 @@ struct PanelRootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .copyoDidRestoreClip)) { note in
             // 不记删除时的下标：删的可能不是当前卡，删完还可能换了筛选、又记进新内容。
             // 按时间数它前面有几张——@Query 此刻多半还没刷新，不能指望在列表里找到它
-            guard let restored = note.object as? ClipItem, isVisible(restored) else { return }
+            guard let restored = note.object as? ClipItem, list.matches(restored) else { return }
+            list.reach(past: restored.createdAt)
             selectedIndex = visibleItems.count { $0.createdAt > restored.createdAt }
         }
         .onReceive(NotificationCenter.default.publisher(for: .copyoDidEraseAll)) { _ in
             // 宿主视图与进程同寿命，擦除后要自己把指向已删对象的瞬时状态清掉
             warmUp?.cancel()
             warmUp = nil
-            scope = .kind(nil)
-            search = ""
+            list.scope = .kind(nil)
+            list.search = ""
             selectedIndex = 0
             previewOpen = false
             cancelNewPinboard()
         }
-        .onChange(of: search) { _, _ in
+        .onChange(of: list.search) { _, _ in
             selectedIndex = 0
             restartStrip()
         }
@@ -162,7 +183,7 @@ struct PanelRootView: View {
             // 当前卡落在末尾时索引会越界，↩ / 空格 / ⌘P 全部静默失效
             if selectedIndex >= count { selectedIndex = max(0, count - 1) }
         }
-        .onChange(of: scope) { _, _ in
+        .onChange(of: list.scope) { _, _ in
             selectedIndex = 0
             restartStrip()
         }
@@ -220,13 +241,13 @@ struct PanelRootView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(CopyoTheme.labelSecondary)
-            TextField(String(localized: "Search History"), text: $search)
+            TextField(String(localized: "Search History"), text: $list.search)
                 .textFieldStyle(.plain)
                 .font(CopyoTheme.Dense.Font.search)
                 .focused($focus, equals: .search)
                 .onKeyPress(phases: .down) { press in handleKeyPress(press) }
             // 「N 条结果」在搜索框右侧（第 5 条）：轨道高度因此恒为 184，打字时卡片不会跳
-            if !search.isEmpty && resultCount > 0 {
+            if !list.search.isEmpty && resultCount > 0 {
                 Text("\(resultCount) results")
                     .font(.system(size: 11))
                     .foregroundStyle(metaColor)
@@ -236,12 +257,12 @@ struct PanelRootView: View {
         .padding(.horizontal, 10)
         .frame(height: CopyoTheme.Dense.searchHeight)
         // 悬停 fill → fill2 只在没有搜索词时：有词时画焦点环、底色回 fill，悬停也不变（4.3；第八节第 7 条）
-        .background((searchHovering && search.isEmpty) ? CopyoTheme.fill2 : CopyoTheme.fill,
+        .background((searchHovering && list.search.isEmpty) ? CopyoTheme.fill2 : CopyoTheme.fill,
                     in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .onHover { searchHovering = $0 }
         .overlay {
             // 有搜索词时亮焦点环（01c）：告诉用户此刻的按键都在改这个词
-            if !search.isEmpty {
+            if !list.search.isEmpty {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(CopyoTheme.accent, lineWidth: 2)
                     .padding(-2)
@@ -259,8 +280,8 @@ struct PanelRootView: View {
         HStack(spacing: 8) {
             HStack(spacing: 6) {
                 ForEach(Self.kindFilters, id: \.self) { kind in
-                    FilterChip(title: filterTitle(kind), isOn: scope == .kind(kind)) {
-                        scope = .kind(kind)
+                    FilterChip(title: filterTitle(kind), isOn: list.scope == .kind(kind)) {
+                        list.scope = .kind(kind)
                     }
                 }
             }
@@ -338,9 +359,9 @@ struct PanelRootView: View {
     private func middle(_ items: [ClipItem]) -> some View {
         if !items.isEmpty {
             cardStrip(items)
-        } else if !search.isEmpty {
+        } else if !list.search.isEmpty {
             // 搜索无结果：一行字，不用插画——用户在连续打字，不该每打一个字就跳出一张插画（第 3 条）
-            centeredLine(String(localized: "Nothing matches “\(search)”"))
+            centeredLine(String(localized: "Nothing matches “\(list.search)”"))
         } else if selectedPinboard != nil {
             emptyIllustration(title: String(localized: "This Pinboard is empty"),
                               body: String(localized: "Right-click a card and choose Pin to Pinboard to keep the clips you use most here."),
@@ -486,7 +507,7 @@ struct PanelRootView: View {
                      onPinButton: { pinClicked(item) },
                      onDelete: { deleteClicked(item) },
                      now: now,
-                     highlight: search,
+                     highlight: list.search,
                      hoverEpoch: hoverEpoch,
                      // 与右键菜单 cardMenu 同序同名（4.7.2、4.4.1）：复制 / 纯文本复制 / 固定（已固定时为取消固定）/ 预览 / 删除。
                      // 「固定到 Pinboard」固定到哪个 Pinboard 与 ⌘P、动作簇图钉是同一处设计空白（4.1.6），沿用图钉按钮的行为
@@ -503,6 +524,7 @@ struct PanelRootView: View {
                         CardAccessibilityAction(name: String(localized: "Delete")) { delete(item) },
                      ])
             .id(item.persistentModelID)
+            .onAppear { list.reach(index, loaded: items.count) }
             .onTapGesture { cardClicked(item, at: index) }
             // 拖出按 kind 注册多种表示、多文件卡交出全部文件（§4.5.2、§4.5.3），见 ClipDragSource
             .modifier(ClipDragSource(item: item))
@@ -559,7 +581,7 @@ struct PanelRootView: View {
             } else {
                 KeyHint(keys: "↩", label: String(localized: "Copy"))
                 // 有搜索词时空格就是空格（第 18(d) 条），预览改由 ⌘Y 打开，提示条跟着印 ⌘Y
-                KeyHint(keys: search.isEmpty ? String(localized: "Space") : "⌘Y", label: String(localized: "Preview"))
+                KeyHint(keys: list.search.isEmpty ? String(localized: "Space") : "⌘Y", label: String(localized: "Preview"))
                 KeyHint(keys: "⌘P", label: String(localized: "Pin"))
                 KeyHint(keys: "⌘⌫", label: String(localized: "Delete"))
             }
@@ -576,6 +598,17 @@ struct PanelRootView: View {
 
     /// 系统不让读剪贴板：占用提示条的位置，有没有历史都看得见，面板高度不变，也不挡卡片。
     private var accessNotice: some View {
+        notice(ClipboardAccess.explanation, ClipboardAccess.instructions,
+               button: String(localized: "Open System Settings"), action: ClipboardAccess.openSystemSettings)
+    }
+
+    /// 最近复制的还没存进库，存下之后自己消失
+    private var unsavedNotice: some View {
+        notice(HistoryStore.unsavedExplanation, [history.unsavedReason],
+               button: String(localized: "Try Again"), action: history.retry)
+    }
+
+    private func notice(_ explanation: String, _ instructions: [String], button: String, action: @escaping () -> Void) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 16))
@@ -583,14 +616,14 @@ struct PanelRootView: View {
                 .accessibilityHidden(true)
             // 德语、俄语等在窄屏上两行放不下：先缩小一号，还不行就排三行，三句话哪句都不截断
             ViewThatFits(in: .horizontal) {
-                accessLines([ClipboardAccess.explanation, ClipboardAccess.instructions.joinedSentences()], size: 11)
-                accessLines([ClipboardAccess.explanation, ClipboardAccess.instructions.joinedSentences()], size: 10)
-                accessLines([ClipboardAccess.explanation] + ClipboardAccess.instructions, size: 10)
-                    .offset(y: 2)   // 离上面当前卡的光晕远一点
+                noticeLines([explanation, instructions.joinedSentences()], size: 11)
+                noticeLines([explanation, instructions.joinedSentences()], size: 10)
+                noticeLines([explanation] + instructions, size: 10)
+                    .offset(y: instructions.count > 1 ? 2 : 0)   // 三行时离上面当前卡的光晕远一点
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
-            Button("Open System Settings", action: ClipboardAccess.openSystemSettings)
+            Button(button, action: action)
                 .controlSize(.small)
                 .fixedSize()
         }
@@ -598,7 +631,7 @@ struct PanelRootView: View {
     }
 
     /// 第一句说出了什么事，用粗体；后面是怎么办
-    private func accessLines(_ lines: [String], size: CGFloat) -> some View {
+    private func noticeLines(_ lines: [String], size: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                 Text(verbatim: line)
@@ -615,7 +648,7 @@ struct PanelRootView: View {
         if editingPinboard {
             return pendingPinItem == nil ? "" : String(localized: "The current card is pinned to it once it’s created")
         }
-        if !search.isEmpty { return String(localized: "Esc clears the search · press again to close") }
+        if !list.search.isEmpty { return String(localized: "Esc clears the search · press again to close") }
         if historyIsEmpty || (selectedPinboard != nil && visibleItems.isEmpty) {
             return String(localized: "Esc to close")
         }
@@ -636,7 +669,7 @@ struct PanelRootView: View {
         let items = visibleItems
         let command = press.modifiers.contains(.command)
 
-        if command, let digit = Int(press.characters), (1...9).contains(digit) {
+        if command, let digit = Self.digit(of: press) {
             // ⌘1–9：直接复制第 N 张并收起（第 18(c) 条）
             if let item = items[safe: digit - 1] { actions.copy(item, false) }
             return .handled
@@ -661,17 +694,17 @@ struct PanelRootView: View {
         }
 
         switch press.key {
-        case .leftArrow:
-            moveSelection(-1, count: items.count)
-            return .handled
-        case .rightArrow:
-            moveSelection(1, count: items.count)
+        case .leftArrow, .rightArrow:
+            // 从右到左的语言里卡片是从右往左排的：方向键跟着画面走，不跟着序号走
+            let forward: KeyEquivalent = layoutDirection == .rightToLeft ? .leftArrow : .rightArrow
+            moveSelection(press.key == forward ? 1 : -1)
             return .handled
         case .home:
             selectFromKeyboard(0)
             return .handled
         case .end:
-            selectFromKeyboard(max(0, items.count - 1))
+            list.reachEnd()
+            selectFromKeyboard(max(0, visibleItems.count - 1))
             return .handled
         case .upArrow, .downArrow:
             // 有意吞掉（第 18(b) 条）：面板是单行横轨，↑↓ 没有含义；
@@ -686,7 +719,7 @@ struct PanelRootView: View {
         case .escape:
             handleEscape()
             return .handled
-        case .space where search.isEmpty:
+        case .space where list.search.isEmpty:
             // 搜索框有字时空格就是空格（第 18(d) 条）；那时要预览用 ⌘Y
             if items[safe: selectedIndex] != nil { previewOpen.toggle() }
             return .handled
@@ -705,10 +738,31 @@ struct PanelRootView: View {
         }
     }
 
+    /// ⌘1–9 里的那个数字，不是就返回 nil。先认字符；字符不是 1–9 时再认键位：
+    /// 法语等布局不按 Shift 时数字键给的是 `&é"'(…`，阿拉伯语小键盘给的是阿拉伯数字。
+    /// 键位只在没有同时按别的修饰键时算，⌘⇧3、⌥⌘3 之类各布局原来是什么还是什么
+    private static func digit(of press: KeyPress) -> Int? {
+        if let digit = Int(press.characters), (1...9).contains(digit) { return digit }
+        guard press.modifiers.isDisjoint(with: [.shift, .option, .control]),
+              let event = NSApp.currentEvent, event.type == .keyDown else { return nil }
+        return digitKeyCodes[event.keyCode]
+    }
+
+    private static let digitKeyCodes: [UInt16: Int] = {
+        let codes = [
+            [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9],
+            [kVK_ANSI_Keypad1, kVK_ANSI_Keypad2, kVK_ANSI_Keypad3, kVK_ANSI_Keypad4, kVK_ANSI_Keypad5,
+             kVK_ANSI_Keypad6, kVK_ANSI_Keypad7, kVK_ANSI_Keypad8, kVK_ANSI_Keypad9],
+        ]
+        return Dictionary(uniqueKeysWithValues: codes.flatMap { row in row.enumerated().map { (UInt16($1), $0 + 1) } })
+    }()
+
     private static let backTab = KeyEquivalent("\u{19}")
     private static let backspace = KeyEquivalent("\u{7F}")
 
-    private func moveSelection(_ delta: Int, count: Int) {
+    private func moveSelection(_ delta: Int) {
+        list.reach(selectedIndex + delta, loaded: visibleItems.count)
+        let count = visibleItems.count
         guard count > 0 else { return }
         selectFromKeyboard(min(max(0, selectedIndex + delta), count - 1))
     }
@@ -765,22 +819,22 @@ struct PanelRootView: View {
         let filters = Self.kindFilters
         let count = filters.count
         let current: Int
-        if case .kind(let kind) = scope, let index = filters.firstIndex(of: kind) {
+        if case .kind(let kind) = list.scope, let index = filters.firstIndex(of: kind) {
             current = index
         } else {
-            scope = .kind(nil)
+            list.scope = .kind(nil)
             return
         }
         let next = (current + (backward ? count - 1 : 1)) % count
-        scope = .kind(filters[next])
+        list.scope = .kind(filters[next])
     }
 
     /// esc 多级：关预览 → 清搜索 → 关面板
     private func handleEscape() {
         if previewOpen {
             previewOpen = false
-        } else if !search.isEmpty {
-            search = ""
+        } else if !list.search.isEmpty {
+            list.search = ""
         } else {
             actions.close()
         }
@@ -831,12 +885,12 @@ struct PanelRootView: View {
         var entries: [PopupMenu.Entry] = []
         if let current = selectedPinboard {
             entries.append(.item(title: String(localized: "Show All History"), symbol: "clock",
-                                 action: { scope = .kind(nil) }))
+                                 action: { list.scope = .kind(nil) }))
             entries.append(.separator)
             entries += pinboards.map { pinboard in
                 .item(title: pinboard.name, image: PinboardSwatch.image(colorHex: pinboard.colorHex),
                       checked: pinboard.persistentModelID == current.persistentModelID,
-                      action: { scope = .pinboard(pinboard.persistentModelID) })
+                      action: { list.scope = .pinboard(pinboard.persistentModelID) })
             }
             entries.append(.separator)
             entries.append(.item(title: String(localized: "New Pinboard…"), symbol: "plus",
@@ -846,7 +900,7 @@ struct PanelRootView: View {
         } else {
             entries += pinboards.map { pinboard in
                 .item(title: pinboard.name, image: PinboardSwatch.image(colorHex: pinboard.colorHex),
-                      action: { scope = .pinboard(pinboard.persistentModelID) })
+                      action: { list.scope = .pinboard(pinboard.persistentModelID) })
             }
             if !entries.isEmpty { entries.append(.separator) }
             entries.append(.item(title: String(localized: "New Pinboard…"), symbol: "plus",
@@ -878,45 +932,51 @@ struct PanelRootView: View {
             cancelNewPinboard()
             return
         }
-        let pinboard = Pinboard(name: name, sortIndex: (pinboards.last?.sortIndex ?? -1) + 1)
-        modelContext.insert(pinboard)
-        // 从卡片发起时，建好顺带把那张卡固定进去（第 20 条）
-        pendingPinItem?.pinboard = pinboard
-        saveContext()
+        // 从卡片发起时，建好顺带把那张卡固定进去（第 20 条）。没建成时输入框留着，名字不用重打
+        guard attempt({ try history.createPinboard(named: name, sortIndex: (pinboards.last?.sortIndex ?? -1) + 1,
+                                                   pinning: pendingPinItem) }) else { return }
         cancelNewPinboard()
     }
 
     private func pin(_ item: ClipItem, to pinboard: Pinboard) {
-        item.pinboard = pinboard
-        saveContext()
+        attempt { try history.pin(item, to: pinboard) }
     }
 
     private func unpin(_ item: ClipItem) {
-        PinReleases.record([item])
-        item.pinboard = nil
-        saveContext()
+        attempt { try history.unpin(item) }
+    }
+
+    /// 做一件要存进库的事。没存成时库和界面都已经恢复原样，这里负责说一声
+    @discardableResult
+    private func attempt(_ action: () throws -> Void) -> Bool {
+        do {
+            try action()
+            return true
+        } catch {
+            actions.didFail(error)
+            return false
+        }
     }
 
     private func deletePinboard(_ pinboard: Pinboard) {
+        // 下面就要读它的条目
+        guard attempt({ try history.checkReady() }) else { return }
         let items = pinboard.items ?? []
         // 预览窗会挡住确认框（控制器那边已经收起），这里的状态跟着对齐
         previewOpen = false
         guard items.isEmpty || actions.confirmDeletePinboard(pinboard.name, items.count) else { return }
         // 确认框开着时它可能已经被 iCloud 那边删掉了
         guard pinboard.modelContext != nil else { return }
-        PinReleases.record(pinboard.items ?? [])
-        if case .pinboard(let id) = scope, id == pinboard.persistentModelID {
-            scope = .kind(nil)
-        }
-        modelContext.delete(pinboard)
-        saveContext()
+        let id = pinboard.persistentModelID
+        guard attempt({ try history.deletePinboard(pinboard) }) else { return }
+        if list.scope == .pinboard(id) { list.scope = .kind(nil) }
     }
 
     // MARK: - 其他操作
 
     private func resetForShow() {
         // 面板每次呼出时重置瞬时状态（截图模式下重置到注入的演示状态）；筛选范围保留
-        search = Self.initialSearch
+        list.search = Self.initialSearch
         selectedIndex = 0
         restartStrip()
         previewOpen = Self.initialPreview
@@ -924,34 +984,32 @@ struct PanelRootView: View {
         pendingPinItem = nil
         newPinboardName = ""
         syncIndicator = SyncIndicator.current()
-        if case .pinboard(let id) = scope, !pinboards.contains(where: { $0.persistentModelID == id }) {
-            scope = .kind(nil)
+        if case .pinboard(let id) = list.scope, !pinboards.contains(where: { $0.persistentModelID == id }) {
+            list.scope = .kind(nil)
         }
         // 历史为空时筛选行是藏起来的，别让一个看不见的筛选挡住第一条真实剪贴
-        if historyIsEmpty { scope = .kind(nil) }
+        if historyIsEmpty { list.scope = .kind(nil) }
         focus = .search
         // 面板唤出：首屏与紧随其后的几张先排进后台加载（7.5.5）。面板还在淡入，卡片上屏时多半已经是真图；
         // 已经在缓存里的直接命中，不会重复读盘
         warmUp?.cancel()
-        let targets = ClipPrefetcher.firstScreen(of: visibleItems)
-        warmUp = Task { await ClipPrefetcher.warm(targets) }
+        warmUp = Task { await ClipPrefetcher.warm(ClipPrefetcher.firstScreen(of: visibleItems)) }
         // previewOpen 可能本来就是这个值（-demoPreview），onChange 不会触发；
         // 等这一轮跑完、面板已经上屏，再主动同步一次预览窗
         Task { @MainActor in syncPreview(visibleItems) }
     }
 
-    private func saveContext() {
-        // 面板挂在 LSUIElement 应用里，autosave 时机不可靠，操作后显式落盘
-        try? modelContext.save()
-    }
-
     private func delete(_ item: ClipItem) {
         // 先记下删之前的数量：@Query 要到下一次渲染才反映删除，删完立刻数会把被删的那条也算进去
         let countBefore = visibleItems.count
-        let deleted = DeletedClip(item)
-        modelContext.delete(item)
-        saveContext()
-        if selectedIndex >= countBefore - 1 {
+        let hadMore = list.hasMore(than: countBefore)
+        let deleted: DeletedClip
+        do {
+            deleted = try history.delete(item)
+        } catch {
+            return actions.didFail(error)
+        }
+        if selectedIndex >= countBefore - 1, !hadMore {
             selectedIndex = max(0, countBefore - 2)
         }
         // ⌘Z 撤销（4.1.6）由面板控制器记账、重建，撤回后经 .copyoDidRestoreClip 把当前卡拨回原位

@@ -77,7 +77,7 @@ struct HistorySettingsView: View {
         // 第八节第 21 条：设置页保留原生 .confirmationDialog；删什么由 HistoryClearing 统一决定
         .confirmationDialog("Clear History?", isPresented: $showClearConfirm) {
             Button("Clear", role: .destructive) {
-                HistoryClearing.clearUnpinned(in: modelContext)
+                HistoryClearing.clearUnpinned()
             }
             Button("Cancel", role: .cancel) {}
         } message: {

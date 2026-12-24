@@ -12,7 +12,7 @@ final class StoreTrouble {
         isStorageFull ? Self.storageFull : String(localized: "New clips won’t be saved until this is fixed.")
     }
 
-    fileprivate static var storageFull: String {
+    static var storageFull: String {
         String(localized: "This Mac is out of storage. Free up some space, then try again.")
     }
 }
@@ -61,7 +61,7 @@ extension AppDelegate {
     func retryStore() {
         rememberAppBehind()
         if reopenStore() {
-            panelController.show(returningTo: appBehindRecovery)
+            panelController.show(returningTo: appBehind)
         } else {
             explainStoreUnavailable(retried: true)
         }
@@ -79,7 +79,7 @@ extension AppDelegate {
         NSApp.activate(ignoringOtherApps: true)
         guard confirm.runModal() == .alertFirstButtonReturn else { return returnToAppBehind() }
         // 确认框开着的时候可能已经能打开了（比如磁盘刚腾出空间），那就不要把好好的历史移走
-        if reopenStore() { return panelController.show(returningTo: appBehindRecovery) }
+        if reopenStore() { return panelController.show(returningTo: appBehind) }
         // 也可能这时才写满：同样什么都不能换
         if storeTrouble.isStorageFull { return explainStoreUnavailable() }
 
@@ -111,7 +111,7 @@ extension AppDelegate {
         done.messageText = String(localized: "Your old history was backed up")
         done.informativeText = Self.displayPath(backup)
         if !offerToShow(backup, with: done) {
-            panelController.show(returningTo: appBehindRecovery)
+            panelController.show(returningTo: appBehind)
         }
     }
 
@@ -142,20 +142,20 @@ extension AppDelegate {
     }
 
     /// 记下弹框之前用户在用的 App。几个框会接连弹出，后面几个弹出时前台已经是 Copymunk，不能覆盖掉第一次记的
-    private func rememberAppBehind() {
+    func rememberAppBehind() {
         let front = NSWorkspace.shared.frontmostApplication
         if front?.processIdentifier != ProcessInfo.processInfo.processIdentifier {
-            appBehindRecovery = front
+            appBehind = front
         } else if panelController.isVisible {
             // 从面板里点的：前台是 Copymunk，面板自己记着之前那个
-            appBehindRecovery = panelController.previousApp
+            appBehind = panelController.previousApp
         }
     }
 
     /// 走完了又没有窗口留下时，把焦点还回去，否则用户要再点一下原来的 App 才能打字
-    private func returnToAppBehind() {
+    func returnToAppBehind() {
         // 设置窗口开着：焦点该留在它上面
         guard !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return }
-        appBehindRecovery?.activate(options: [])
+        appBehind?.activate(options: [])
     }
 }

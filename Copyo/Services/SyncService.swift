@@ -341,8 +341,10 @@ final class SyncService {
         // 快照里的时间只到秒，旧版本又用「createdAt > 游标」过滤：导出之后同一秒里再复制的内容
         // 会和 exportedAt 相等，永远被滤掉。所以只导出到上一整秒为止，这一秒里的留给下一轮。
         // 时间比现在还晚的不动：那是从时钟偏快的设备导入来的，不是正在发生的这一秒
+        // 还在等来源色的（SourceColorBackfill）同样留给下一轮
         let now = Date()
-        let currentSecond = Date(timeIntervalSince1970: now.timeIntervalSince1970.rounded(.down))
+        let limit = min(now, SourceColorBackfill.earliestPending ?? now)
+        let currentSecond = Date(timeIntervalSince1970: limit.timeIntervalSince1970.rounded(.down))
         let settled = items.filter { $0.createdAt < currentSecond || $0.createdAt > now }
 
         let syncItems: [SyncItem] = settled.map { item in
@@ -555,7 +557,13 @@ final class SyncService {
 
         // 先落盘再写游标：反过来的话保存一失败，这批条目就被当成导入过，再也进不来
         do {
-            try importContext.save()
+            if importContext.hasChanges {
+                // 放不下的图片和富文本，存的时候不报错而是直接崩溃，要先量空间。放不下就算这一轮没成，下一轮再来
+                let blobs = importContext.insertedModelsArray.compactMap { $0 as? ClipItem }.flatMap { [$0.rtfData, $0.imageData] }
+                try CopyoStore.ensureRoom(for: blobs, in: importContext)
+                try importContext.save()
+                AppDelegate.shared?.history.noteExternalChange()
+            }
             UserDefaults.standard.set(cursors, forKey: Self.cursorsKey)
             UserDefaults.standard.set(handled, forKey: Self.handledKey)
         } catch {

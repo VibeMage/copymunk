@@ -20,12 +20,16 @@ enum ThumbnailCache {
         let key: String
         let id: PersistentIdentifier
         let imageHash: String?
-        let container: ModelContainer
+        let container: ModelContainer?
+        /// 还没存进库的（HistoryStore.held）没有容器可读，图片直接带着
+        let unsaved: Data?
 
         /// 条目已经不在任何 context 里（刚删掉）时拿不到容器，也就没什么可加载的
         @MainActor
         init?(_ item: ClipItem) {
-            guard let container = item.modelContext?.container else { return nil }
+            let container = item.modelContext?.container
+            unsaved = container == nil ? AppDelegate.shared?.history.unsavedData(of: item)?.image : nil
+            guard container != nil || unsaved != nil else { return nil }
             key = ThumbnailCache.key(for: item)
             id = item.persistentModelID
             imageHash = item.imageHash
@@ -272,7 +276,8 @@ enum ThumbnailCache {
     /// 不跨线程（ModelContext 不是 Sendable）；它和 mainContext 共用同一个容器，读到的是已经落盘的数据——
     /// 采集、同步导入、演示数据都是插入后当场 save 的。
     nonisolated private static func imageData(for request: Request) -> Data? {
-        let context = ModelContext(request.container)
+        guard let container = request.container else { return request.unsaved }
+        let context = ModelContext(container)
         let id = request.id
         var byID = FetchDescriptor<ClipItem>(predicate: #Predicate { $0.persistentModelID == id })
         byID.fetchLimit = 1

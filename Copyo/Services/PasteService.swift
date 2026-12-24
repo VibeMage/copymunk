@@ -10,30 +10,39 @@ final class PasteService {
         self.monitor = monitor
     }
 
-    /// 写回剪贴板。`asPlainText`（⇧↩）或「始终以纯文本复制」开启时去掉格式。
-    func copyToPasteboard(_ item: ClipItem, asPlainText: Bool = false) {
-        let plain = asPlainText || UserDefaults.standard.bool(forKey: "plainTextPaste")
-        let pb = NSPasteboard.general
-        pb.clearContents()
+    enum CopyFailure: Error {
+        /// 图片还没从 iCloud 下载完
+        case notDownloaded
+        /// 图片数据丢了或坏了
+        case unreadable
+    }
 
+    /// 写回剪贴板。`asPlainText`（⇧↩）或「始终以纯文本复制」开启时去掉格式。
+    /// 内容先取到手再动剪贴板：取不到就抛错，剪贴板上原来的东西原样留着。
+    func copyToPasteboard(_ item: ClipItem, asPlainText: Bool = false) throws {
+        let plain = asPlainText || UserDefaults.standard.bool(forKey: "plainTextPaste")
+        let write: (NSPasteboard) -> Void
         switch item.kind {
         case .image:
-            if let data = item.imageData, let image = NSImage(data: data) {
-                pb.writeObjects([image])
+            guard let data = item.imageData else {
+                throw AppDelegate.shared?.cloudKitActive == true ? CopyFailure.notDownloaded : .unreadable
             }
+            guard let image = NSImage(data: data) else { throw CopyFailure.unreadable }
+            write = { $0.writeObjects([image]) }
         case .file:
             let urls = item.filePaths.map { URL(fileURLWithPath: $0) as NSURL }
-            if !urls.isEmpty {
-                pb.writeObjects(urls)
-            }
+            write = { if !urls.isEmpty { $0.writeObjects(urls) } }
         default:
-            if let rtf = item.rtfData, !plain {
-                pb.setData(rtf, forType: .rtf)
-                pb.setString(item.plainText ?? "", forType: .string)
-            } else {
-                pb.setString(item.plainText ?? "", forType: .string)
+            let text = item.plainText ?? ""
+            let rtf = plain ? nil : item.rtfData
+            write = { pb in
+                if let rtf { pb.setData(rtf, forType: .rtf) }
+                pb.setString(text, forType: .string)
             }
         }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        write(pb)
         monitor.ignoreNextChange()
     }
 

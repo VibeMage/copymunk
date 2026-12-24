@@ -32,7 +32,7 @@ enum HistoryLimit {
         guard limit > 0 else { return [] }
         PinReleases.reconcile(in: context)
         let unpinned = #Predicate<ClipItem> { $0.pinboard == nil }
-        guard try context.fetchCount(FetchDescriptor<ClipItem>(predicate: unpinned)) > limit else { return [] }
+        guard try context.count(FetchDescriptor<ClipItem>(predicate: unpinned)) > limit else { return [] }
         var descriptor = FetchDescriptor<ClipItem>(predicate: unpinned,
                                                    sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         guard PinReleases.isEmpty else {
@@ -50,24 +50,34 @@ enum HistoryLimit {
         // 演示模式和历史打不开时，这里数的是内存里那份：数出来不用删，写下的上限却会在下次清掉真正的历史
         guard !MacDemoData.isEnabled else { return NSSound.beep() }
         if let app = AppDelegate.shared, app.storeUnavailable { return app.explainStoreUnavailable() }
+        // 不管改大改小都先过这一关，再数。上次清空没成又没撤干净时，第一次数条数会把那些条目当成已删除，
+        // 数出来是空的，就会不问直接写下新上限
+        guard canSaveSetting() else { return }
         do {
             let items = try overflow(limit: limit, in: context)
             if !items.isEmpty {
                 guard confirm(deleting: items.count) else { return }
                 // 只删问过的那些。确认框开着时又复制进来的，等下一次复制再按新上限清；
                 // 这期间被别的设备删掉或固定住的跳过
-                for item in items where item.modelContext != nil && item.pinboard == nil { context.delete(item) }
-                try context.save()
+                // 框开着的时候磁盘可能又满了
+                try AppDelegate.shared?.history.checkReady()
+                try AppDelegate.shared?.history.remove(items.filter { $0.modelContext != nil && $0.pinboard == nil })
             }
             UserDefaults.standard.set(limit, forKey: key)
         } catch {
-            context.rollback()
-            let failed = NSAlert()
-            failed.alertStyle = .critical
-            failed.messageText = String(localized: "Copymunk could not delete your clipboard history.")
-            failed.informativeText = String(localized: "Nothing was deleted. Try again, and if it keeps failing, quit Copymunk from the menu bar icon and open it again.")
-            NSApp.activate(ignoringOtherApps: true)
-            failed.runModal()
+            HistoryClearing.explainFailure(AppDelegate.shared?.history.failure(error) ?? error)
+        }
+    }
+
+    /// 新上限存不存得下，存不下就说明。设置和历史在同一块盘上，盘满时设置也写不进文件，而且不报错：
+    /// 这次开着时读到的是新值，腾出空间也不会补写，下次打开又变回旧上限，第一次复制就把多出来的都删掉
+    private static func canSaveSetting() -> Bool {
+        do {
+            try AppDelegate.shared?.history.checkReady()
+            return true
+        } catch {
+            HistoryClearing.explainFailure(error, title: String(localized: "Couldn’t save"))
+            return false
         }
     }
 
@@ -80,7 +90,7 @@ enum HistoryLimit {
         (UserDefaults.standard.object(forKey: key) as? Int).flatMap { $0 > 0 ? $0 : nil }
     }
 
-    /// 返回 false 就是取消，同步方式和上限都不要动。选「保留全部内容」时这台 Mac 的上限改成「无限制」
+    /// 返回 false 就是取消或者没存下，同步方式和上限都不要动。选「保留全部内容」时这台 Mac 的上限改成「无限制」
     static func confirmTurningOnICloud() -> Bool {
         guard let cap = chosenCap else { return true }
         let alert = NSAlert()
@@ -97,6 +107,8 @@ enum HistoryLimit {
         NSApp.activate(ignoringOtherApps: true)
         switch alert.runModal() {
         case .alertFirstButtonReturn:
+            // 上限没存下就不能接着换：下次打开时 iCloud 开着、上限还是旧的，会把别的设备上的也删掉
+            guard canSaveSetting() else { return false }
             UserDefaults.standard.set(0, forKey: key)
             return true
         case .alertSecondButtonReturn:
