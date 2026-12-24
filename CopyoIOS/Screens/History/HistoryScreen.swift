@@ -72,6 +72,7 @@ private struct HistoryContent: View {
     /// 当前动态字体相对默认档的倍率，传给 `ClipCard.estimatedHeight` 用。
     /// 不传的话放大档位下每张卡都被低估同一个比例，瀑布流两列会明显错开。
     @ScaledMetric(relativeTo: .subheadline) private var typeScale: CGFloat = 1
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// 卡片 → 详情的 zoom 转场源
     @Namespace private var zoomNamespace
@@ -332,13 +333,17 @@ private struct HistoryContent: View {
         isRegularLayout ? CopyoTheme.Metrics.pageInsetPad : CopyoTheme.Metrics.pageInset
     }
 
-    /// iPhone 双列、iPad 三列；搜索态在窄屏退化为单列（设计 01f）
+    /// iPhone 双列、iPad 三列；搜索态在窄屏退化为单列（设计 01f）。最大的几档字号放不下时再减
     private var columns: Int {
-        if isRegularLayout { return 3 }
-        return isSearching ? 1 : 2
+        if !isRegularLayout, isSearching { return 1 }
+        return ClipCard.columnCount(atMost: isRegularLayout ? 3 : 2,
+                                    in: viewportSize.width - pageInset * 2,
+                                    spacing: CopyoTheme.Metrics.gridGap,
+                                    size: dynamicTypeSize)
     }
 
     private var columnWidth: CGFloat {
+        let columns = columns
         let available = viewportSize.width > 0 ? viewportSize.width : 390
         let inner = available - pageInset * 2 - CopyoTheme.Metrics.gridGap * CGFloat(columns - 1)
         return max(80, inner / CGFloat(columns))
@@ -406,6 +411,7 @@ private struct HistoryContent: View {
     /// 瀑布流贪心分列之后，焦点右边那张并不是时间上的下一条，↑↓ 跨一行也对不上视觉位置。
     @ViewBuilder
     private func grid(_ visible: [ClipItem]) -> some View {
+        let columnWidth = columnWidth
         if isRegularLayout {
             // 每格按自己的内容高度、贴在本行顶上；**不要**给卡片加 `maxHeight: .infinity`，
             // 那样同一行会被拉成等高，破坏「高度由内容决定」

@@ -343,6 +343,27 @@ struct ClipCard: View {
 }
 
 extension ClipCard {
+    /// `width` 这么宽的地方最多排几列。常规字号一律是 `most`，只有辅助功能字号才会减列。
+    ///
+    /// 角标不许压缩（`fixedSize`），列比它还窄时整张卡会被撑出去、压住隔壁那一列。所以下限就是
+    /// 「当前语言、当前字号下最宽的角标 + 图钉 + 内距」——各语言差得远，不写死点数。
+    /// 按全部类型取最宽而不看当前有哪些卡片，换筛选时列数才不会跳
+    static func columnCount(atMost most: Int, in width: CGFloat, spacing: CGFloat, size: DynamicTypeSize) -> Int {
+        guard size.isAccessibilitySize, width > 0 else { return most }
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
+        let fontSize = UIFontMetrics(forTextStyle: .caption2).scaledValue(for: 11, compatibleWith: traits)
+        let font = UIFont.systemFont(ofSize: fontSize, weight: .semibold)
+        let label = [ClipKind.text, .richText, .link, .color, .image, .file]
+            .map { (KindPresentation.label($0) as NSString).size(withAttributes: [.font: font]).width }
+            .max() ?? 0
+        let pin = UIFont.preferredFont(forTextStyle: .caption1, compatibleWith: traits).pointSize
+        // 图标最宽的约 1.4 倍字号；3 + 6 + 7 是角标里的间距，6 是角标与图钉之间的
+        let needed = label + fontSize * 1.4 + 16 + 6 + pin + CopyoTheme.Metrics.cardPad * 2
+        var count = most
+        while count > 1, (width - spacing * CGFloat(count - 1)) / CGFloat(count) < needed { count -= 1 }
+        return count
+    }
+
     /// 瀑布流分列用的估算高度。只要相对大小对，两列高度就不会差太多；
     /// 精确高度得等布局跑完，那时候再分列就晚了。
     ///

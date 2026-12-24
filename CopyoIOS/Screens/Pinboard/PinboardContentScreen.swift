@@ -19,7 +19,8 @@ struct PinboardContentScreen: View {
     @AppStorage(PinboardPreferences.contentSort, store: IOSSettings.defaults)
     private var contentSortRaw = PinboardContentSort.pinnedTime.rawValue
 
-    @State private var columnWidth: CGFloat = 170
+    /// 整个网格的宽度。只存它，列数与列宽都现算：字号一变列数就可能变，而那时宽度没变、不会再回调一次
+    @State private var gridWidth: CGFloat = 0
     @State private var showsRename = false
     @State private var showsNewPinboard = false
     @State private var showsDeleteConfirmation = false
@@ -46,6 +47,7 @@ struct PinboardContentScreen: View {
     /// 当前动态字体相对默认档的倍率，交给 `ClipCard.estimatedHeight` 修正估高。
     /// 卡片里的字会跟着辅助功能字号放大，估高还按默认档算的话两列会一高一矮
     @ScaledMetric(relativeTo: .subheadline) private var typeScale: CGFloat = 1
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(board: Pinboard) {
         self.board = board
@@ -57,7 +59,19 @@ struct PinboardContentScreen: View {
         horizontalSizeClass == .regular && isSplitDetail
     }
 
-    private var columns: Int { isRegularLayout ? 3 : 2 }
+    /// 常规字号下 iPhone 双列、iPad 三列；最大的几档字号放不下时再减
+    private var columns: Int {
+        ClipCard.columnCount(atMost: isRegularLayout ? 3 : 2,
+                             in: gridWidth,
+                             spacing: CopyoTheme.Metrics.gridGap,
+                             size: dynamicTypeSize)
+    }
+
+    private var columnWidth: CGFloat {
+        guard gridWidth > 0 else { return 170 }
+        let columns = columns
+        return max(80, (gridWidth - CopyoTheme.Metrics.gridGap * CGFloat(columns - 1)) / CGFloat(columns))
+    }
 
     private var pageInset: CGFloat {
         isRegularLayout ? CopyoTheme.Metrics.pageInsetPad : CopyoTheme.Metrics.pageInset
@@ -159,7 +173,8 @@ struct PinboardContentScreen: View {
     // MARK: - 网格
 
     private var grid: some View {
-        MasonryGrid(items: items,
+        let columnWidth = columnWidth
+        return MasonryGrid(items: items,
                     columns: columns,
                     estimatedHeight: { ClipCard.estimatedHeight(for: $0,
                                                                 width: columnWidth,
@@ -196,7 +211,7 @@ struct PinboardContentScreen: View {
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.width
         } action: { width in
-            columnWidth = max(80, (width - CopyoTheme.Metrics.gridGap * CGFloat(columns - 1)) / CGFloat(columns))
+            gridWidth = width
         }
     }
 
