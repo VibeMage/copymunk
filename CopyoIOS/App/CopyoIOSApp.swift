@@ -51,9 +51,9 @@ struct CopyoIOSApp: App {
         }
     }
 
-    /// 重新开库要花一会儿，这期间可能已经切走了。后台读不了剪贴板，用户按过的一键保存也不能在那时用掉，
-    /// 等下次激活再做
-    private var isInForeground: Bool { UIApplication.shared.applicationState != .background }
+    /// 重新开库要花一会儿，这期间可能已经切走了。只有真正在前台时系统才给读剪贴板，用户按过的一键保存
+    /// 不能提前用掉。正在切走、控制中心拉下来都不算：回来时 `scenePhase` 会再变成 `.active`，那时再做
+    private var isInForeground: Bool { UIApplication.shared.applicationState == .active }
 
     private func activate() {
         model.handleScenePhaseActive()
