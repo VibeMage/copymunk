@@ -11,6 +11,13 @@ struct ClipPreviewSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        StoredClip(item: item, onGone: { dismiss() }) {
+            page
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private var page: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -34,7 +41,6 @@ struct ClipPreviewSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
     }
 
     @ViewBuilder

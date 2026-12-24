@@ -8,6 +8,9 @@ import UIKit
 /// 副行「N 条 · 当前排序」；正文是与历史页同一套的双列瀑布流。
 struct PinboardContentScreen: View {
     let board: Pinboard
+    /// 这个板里的条目。不能读 `board.items`：别的设备同步来的增删不会反映到那个数组上，
+    /// 已经删掉的会一直留在屏幕上，点开就是一条不存在的内容
+    @Query private var storedItems: [ClipItem]
 
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -57,6 +60,8 @@ struct PinboardContentScreen: View {
 
     init(board: Pinboard) {
         self.board = board
+        let id = board.persistentModelID
+        _storedItems = Query(filter: #Predicate<ClipItem> { $0.pinboard?.persistentModelID == id })
     }
 
     /// iPad 分栏里的内容区（设计 09 / spec 3.14）：三列、页边 24、没有浮动标签栏。
@@ -89,7 +94,7 @@ struct PinboardContentScreen: View {
 
     private var items: [ClipItem] {
         guard !isDeleting else { return [] }
-        return contentSort.sort(board.items ?? [])
+        return contentSort.sort(storedItems)
     }
 
     /// 标题与确认框都走它：删除中读快照，不碰模型
