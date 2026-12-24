@@ -23,12 +23,20 @@ public extension CopyoStore {
             }
     }
 
-    /// 删掉一个备份。库文件最后删：`backups` 靠它认，中途有一样删不掉的话，剩下的下次还认得出来。
+    /// 删掉一个备份里的历史。只删库自己的那几样：备份是整个文件夹移过去的，用户手工放在里面的
+    /// `Copyo.store.backup` 之类也跟着过去了，不归我们删。还剩这样的文件就把文件夹留着；库文件没了，
+    /// `backups` 也不再认它。访达自己放的 `.DS_Store` 不算。
+    ///
+    /// 库文件最后删：`backups` 靠它认，中途有一样删不掉的话，剩下的下次还认得出来。
     static func removeBackup(at backup: URL, fileManager: FileManager = .default) throws {
-        for name in try fileManager.contentsOfDirectory(atPath: backup.path) where name != storeName {
+        let present = Set(try fileManager.contentsOfDirectory(atPath: backup.path))
+        let ours = fileNames(ofStoreNamed: storeName)
+        for name in ours.reversed() where present.contains(name) {
             try fileManager.removeItem(at: backup.appendingPathComponent(name))
         }
-        try fileManager.removeItem(at: backup)
+        if present.subtracting(ours).subtracting([".DS_Store"]).isEmpty {
+            try fileManager.removeItem(at: backup)
+        }
     }
 
     /// `2026-12-23 221010` 或 `2026-12-23 221010 2`

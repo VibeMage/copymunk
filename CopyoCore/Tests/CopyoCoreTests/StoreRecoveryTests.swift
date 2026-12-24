@@ -75,6 +75,27 @@ final class StoreRecoveryTests: XCTestCase {
         XCTAssertEqual(try CopyoStore.backups(ofStoreAt: store).map(\.lastPathComponent), [backup.lastPathComponent])
     }
 
+    /// 跟着一起移进备份的用户文件不归我们删；留下来的文件夹也不再算备份
+    func testKeepsTheUsersOwnFilesInABackup() throws {
+        let store = try CopyoStore.storeURL(in: root)
+        let folder = store.deletingLastPathComponent()
+        let ours = ["Copyo.store", "Copyo.store-wal", "Copyo.store-shm", "Copyo.store-journal", ".Copyo_SUPPORT", "Copyo_ckAssets"]
+        for name in ours + [".DS_Store", "Copyo.store.backup", "notes.txt"] {
+            try Data(name.utf8).write(to: folder.appendingPathComponent(name))
+        }
+        let backup = try CopyoStore.setAsideStore(at: store)
+        try CopyoStore.removeBackup(at: backup)
+        XCTAssertEqual(try fileManager.contentsOfDirectory(atPath: backup.path).sorted(),
+                       [".DS_Store", "Copyo.store.backup", "notes.txt"])
+        XCTAssertEqual(try CopyoStore.backups(ofStoreAt: store), [])
+
+        // 除了访达的 .DS_Store 没有别的，文件夹一起删
+        for name in ours + [".DS_Store"] { try Data().write(to: CopyoStore.storeURL(in: root).deletingLastPathComponent().appendingPathComponent(name)) }
+        let plain = try CopyoStore.setAsideStore(at: store)
+        try CopyoStore.removeBackup(at: plain)
+        XCTAssertFalse(fileManager.fileExists(atPath: plain.path))
+    }
+
     /// 有一样删不掉时要抛错，剩下的还认得出来，下次能接着删
     func testKeepsABackupRecognizableWhenRemovalFails() throws {
         let store = try CopyoStore.storeURL(in: root)
