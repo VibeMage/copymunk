@@ -93,6 +93,9 @@ final class PreviewWindowController {
         }
     }
 
+    /// 预览窗开着时它在屏幕上的位置；面板上方的轻提示要让开它
+    var shownFrame: NSRect? { isShown ? window.frame : nil }
+
     func hide() {
         relayout?.cancel()
         relayout = nil

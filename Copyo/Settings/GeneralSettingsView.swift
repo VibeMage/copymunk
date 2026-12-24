@@ -53,15 +53,18 @@ struct GeneralSettingsView: View {
             }
 
             SettingsGroup {
-                SettingsToggleRow(title: Text("Always copy as plain text"), isOn: $plainTextPaste) {
+                // 第八节第 17 条：纯文本复制以 ⇧↩ 为准，界面只印 ⇧↩。这句原是组下的脚注（「按 ↩ 时生效」），
+                // 单击复制之后不止 ↩ 一条路，挪进副标题省出一行，540 × 460 的窗口才放得下整页（2026-10-23）
+                SettingsToggleRow(title: Text("Always copy as plain text"),
+                                  subtitle: Text("Even when this is off, ⇧↩ copies as plain text"),
+                                  isOn: $plainTextPaste) {
                     SettingsTile(hex: "#8E8E93", symbol: "doc.plaintext")
                 }
             }
-            // 第八节第 17 条：纯文本复制以 ⇧↩ 为准，界面只印 ⇧↩
-            SettingsFooter("Applies when you press ↩. ⇧↩ always copies as plain text.")
 
-            // 「不代粘贴」这条硬约束的对外说明，不可删、不可改写成粘贴动作的说明（design-spec §04）
-            SettingsFooter("After you copy, Copymunk writes the item back to the system clipboard and hands focus back to the app you came from. You press ⌘V yourself — Copymunk never pastes for you.")
+            // 「不代粘贴」这条硬约束的对外说明，不可删、不可改写成粘贴动作的说明（design-spec §04）。
+            // 原句写「复制后把焦点交还原来的 App」，单击卡片复制时面板留着，那半句不再成立
+            SettingsFooter("Copymunk only writes items back to the system clipboard — you press ⌘V yourself. It never pastes for you.")
         }
         .onChange(of: launchAtLogin) { _, enabled in
             // 回弹到系统实际状态时这里会再进来一次；状态已经一致就什么都不做，免得反复注册
