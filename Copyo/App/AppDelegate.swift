@@ -292,7 +292,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 菜单、⌘Q、几条重启自己的路、注销和关机最后都走 NSApp.terminate，都经过这里
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // 确认框还开着时又来一次：等用户先答完。注销、关机除外，框里已经写明会丢几条，不能再拦着系统
+        // 确认框还开着时又来一次：等用户先答完。其实框开着时 AppKit 自己就会拒绝退出请求，到不了这里，
+        // 所以这时注销、关机会被这个框挡住（已知，还没修）。不能靠改窗口的 preventsApplicationTerminationWhenModal 来放行：
+        // ⌘Q 打开的框照样挡住，重启前打开的框再按一次 ⌘Q 会被当成同意退出，没存下的就丢了
         if isAskingToQuit { return Self.isSystemQuitting ? .terminateNow : .terminateCancel }
         return confirmLosingUnsaved() ? .terminateNow : .terminateCancel
     }

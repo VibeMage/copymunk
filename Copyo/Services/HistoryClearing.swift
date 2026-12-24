@@ -20,7 +20,8 @@ enum HistoryClearing {
         ThumbnailCache.removeAll()
     }
 
-    /// 一条都没删掉，说清楚为什么。清空、改小上限、删除所有数据三处是同一句
+    /// 没做成，说清楚为什么。默认的标题说的是没删掉（清空、改小上限时问过了却没删成），「删除所有数据」在 AppDelegate 里自己弹，标题是同一句；
+    /// 改上限时还没删就发现存不下的，由调用方给另一句
     static func explainFailure(_ error: Error?,
                                title: String = String(localized: "Copymunk could not delete your clipboard history.")) {
         let alert = NSAlert()
