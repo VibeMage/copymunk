@@ -221,7 +221,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // -demoData 是拍截图用的内存库：不采集真实剪贴板、不同步，否则真实内容会混进截图、
         // 样例数据也可能被快照同步写到别的 Mac 上。历史打不开时同样都不做
         if !demo && !storeUnavailable {
-            SourceColorMigration.runIfNeeded(context: container.mainContext)
+            SourceColorMigration.runIfNeeded(context: container.mainContext, history: history)
             PinReleases.reconcile(in: container.mainContext)
             SourceColorBackfill.resume(history: history)
             monitor.start()
@@ -267,8 +267,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.noteCloudChange()
                 self?.legacyColorRewrite?.cancel()
                 let work = DispatchWorkItem { [weak self] in
-                    guard let context = self?.container?.mainContext else { return }
-                    SourceColorMigration.rewriteLegacyRows(in: context)
+                    guard let self, let history else { return }
+                    SourceColorMigration.rewriteLegacyRows(in: container.mainContext, history: history)
                 }
                 self?.legacyColorRewrite = work
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)

@@ -44,6 +44,8 @@ final class HistoryStore {
     /// 历史变过几次，包括别处写进来的。搜索结果按它判断要不要重算
     var revision: Int { writes + index.revision }
     @ObservationIgnored private let context: ModelContext
+    /// 上次没存成的改动还没撤干净（见 `undoUnsavedChanges`）
+    @ObservationIgnored private var needsSettling = false
     @ObservationIgnored private var retryTimer: Timer?
     /// 刚从手里存进库的几条。界面换上库里那条之前，用户可能已经对着手里那份点了下去（见 `stored`）
     @ObservationIgnored private var justSaved: [(item: ClipItem, id: PersistentIdentifier)] = []
@@ -59,6 +61,8 @@ final class HistoryStore {
 
     init(context: ModelContext) {
         self.context = context
+        // 只在 `write` 里存。自动保存会绕过那里的检查，把没撤干净的改动写进库
+        context.autosaveEnabled = false
         index = HistoryIndex(container: context.container)
     }
 
@@ -369,16 +373,30 @@ final class HistoryStore {
         index.remove(ids)
     }
 
-    /// 改库并存盘。存不成就把这次的改动全部撤掉再抛 `SaveFailure`。
+    /// 现在能不能动库，不能就抛错，什么都还没碰
+    func checkReady() throws {
+        guard needsSettling else { return }
+        // 各读成一条，没撤干净的改动才真正作废。读不成就不能存
+        var item = FetchDescriptor<ClipItem>()
+        item.fetchLimit = 1
+        var board = FetchDescriptor<Pinboard>()
+        board.fetchLimit = 1
+        _ = try context.fetch(item)
+        _ = try context.fetch(board)
+        needsSettling = false
+    }
+
+    /// 改库并存盘。主 context 只在这里存。存不成就把这次的改动全部撤掉再抛 `SaveFailure`。
     /// - Parameter blobs: 这次要写进去的大块数据。写不下时 Core Data 不报错而是直接崩溃，所以要先量空间
     func write(adding blobs: [Data?] = [], _ change: () throws -> Void) throws {
         do {
             try CopyoStore.ensureRoom(for: blobs, in: context)
+            try checkReady()
             try change()
             try context.save()
             writes += 1
         } catch {
-            if context.hasChanges { context.undoUnsavedChanges() }
+            if context.hasChanges { needsSettling = !context.undoUnsavedChanges() }
             let failure = Self.failure(error, at: storeURL)
             throw failure
         }

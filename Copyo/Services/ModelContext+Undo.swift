@@ -12,8 +12,11 @@ extension ModelContext {
     /// 写回的旧值也算「待保存的改动」，不能就这么留着：别的设备随后改了同一条，下一次存盘会拿旧值把它盖掉。
     /// 所以当场再存一次。存成了，待保存的就没有了；又没存成也不要紧，对象的底稿这时已经是旧值，
     /// 再 `rollback()` 只会停在旧值上，同样什么都不剩。
+    ///
+    /// - Returns: 撤没撤干净。磁盘一点不剩时连读库也报错，下面说的那次取数就没做成：`hasChanges` 是 false，
+    ///   看着很干净，下一次存盘却会把刚说过「没存成」的改动一起写进去。返回 false 时，下次动库之前必须先读成一次
     @MainActor
-    func undoUnsavedChanges() {
+    func undoUnsavedChanges() -> Bool {
         let changed = changedModelsArray
         insertedModelsArray.forEach { delete($0) }
         processPendingChanges()
@@ -63,12 +66,17 @@ extension ModelContext {
         }
         // 写不下大块富文本时再存就是闪退（见 `CopyoStore.ensureRoom`），只能留着旧值待下次一起存。
         // 很难走到：`HistoryStore` 在改动之前已经确认过写得下，要在那之后、这里之前磁盘才被别的东西写满
-        guard (try? CopyoStore.ensureRoom(for: restoredRTF, in: self)) != nil else { return }
+        guard (try? CopyoStore.ensureRoom(for: restoredRTF, in: self)) != nil else { return settled }
         do {
-            guard settled else { return rollback() }
+            guard settled else {
+                rollback()
+                return false
+            }
             try save()
+            return true
         } catch {
             rollback()
+            return false
         }
     }
 }
