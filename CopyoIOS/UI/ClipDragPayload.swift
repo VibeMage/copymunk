@@ -82,17 +82,28 @@ struct ClipPreviewImage: Transferable, Sendable {
     }
 }
 
-/// 分享一条条目：给出去的是 `transferable`，图片另带一张小预览
+/// 分享一条条目：给出去的是 `transferable`，图片另带一张小预览。
+///
+/// 要读条目的都在 init 里读好，不能挪进 body：菜单里的 body 可能等菜单显示时才算，那时条目也许刚被
+/// 别的设备删掉，头一次去读富文本或图片这类单独存放的字段，进程会直接退出
 struct ClipShareLink<Label: View>: View {
-    let item: ClipItem
-    @ViewBuilder var label: Label
+    private let payload: ClipTransferable
+    private let title: String
+    private let preview: ClipPreviewImage?
+    private let label: Label
+
+    init(item: ClipItem, @ViewBuilder label: () -> Label) {
+        payload = item.transferable
+        title = item.displayTitleLocalized
+        preview = ClipImages.Request(item).map(ClipPreviewImage.init)
+        self.label = label()
+    }
 
     var body: some View {
-        if let request = ClipImages.Request(item) {
-            ShareLink(item: item.transferable,
-                      preview: SharePreview(item.displayTitleLocalized, image: ClipPreviewImage(request: request))) { label }
+        if let preview {
+            ShareLink(item: payload, preview: SharePreview(title, image: preview)) { label }
         } else {
-            ShareLink(item: item.transferable, preview: SharePreview(item.displayTitleLocalized)) { label }
+            ShareLink(item: payload, preview: SharePreview(title)) { label }
         }
     }
 }
