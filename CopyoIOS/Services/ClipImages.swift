@@ -125,7 +125,31 @@ enum ClipImages {
         return image
     }
 
-    /// 库里存的原始字节，一字节不差。复制、拖拽、分享给出去的都是它
+    /// 交给别人的 PNG：复制、拖拽、分享都用它。库里存的就是 PNG 时一字节不差；
+    /// 早期版本留下的 JPEG / TIFF 转一份——给出去的类型和扩展名都写着 PNG，内容得对得上
+    nonisolated static func exportPNG(_ id: PersistentIdentifier, in container: ModelContainer) -> Data? {
+        readData(id, in: container).flatMap(png(from:))
+    }
+
+    nonisolated static func png(from data: Data) -> Data? {
+        guard !data.starts(with: [0x89, 0x50, 0x4E, 0x47]) else { return data }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              // 按原尺寸重画一遍，顺带把拍照方向摆正：PNG 里的方向标记多数 App 不认
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+                  kCGImageSourceThumbnailMaxPixelSize: max(width, height)
+              ] as CFDictionary) else { return nil }
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output, "public.png" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination) ? output as Data : nil
+    }
+
+    /// 库里存的原始字节，一字节不差
     nonisolated static func readData(_ id: PersistentIdentifier, in container: ModelContainer) -> Data? {
         let context = ModelContext(container)
         var descriptor = FetchDescriptor<ClipItem>(predicate: #Predicate { $0.persistentModelID == id })
@@ -313,11 +337,12 @@ enum ClipImages {
 }
 
 extension ClipItem {
-    /// 库里存的原始图片字节，用完即放。还没落盘的条目别的 context 看不到，只能从自己身上取
+    /// 交给别人的 PNG（见 `ClipImages.exportPNG`），用完即放。还没落盘的条目别的 context 看不到，只能从自己身上取
     @MainActor
-    var originalImageData: Data? {
+    var exportedPNG: Data? {
         guard kind == .image else { return nil }
-        guard let request = ClipImages.Request(self) else { return imageData }
-        return ClipImages.readData(request.id, in: request.container) ?? imageData
+        if let request = ClipImages.Request(self),
+           let data = ClipImages.exportPNG(request.id, in: request.container) { return data }
+        return imageData.flatMap(ClipImages.png(from:))
     }
 }

@@ -30,7 +30,7 @@ struct ClipTransferable: Transferable, Sendable {
         // 抛错也能工作，但每次导出都会在日志里刷一条 CoreTransferable Fault。
         DataRepresentation(exportedContentType: .png) { payload in
             // 图片还没从 iCloud 下载下来时读不到，照实报错，不给出一个空文件
-            guard let image = payload.image, let data = ClipImages.readData(image.id, in: image.container) else {
+            guard let image = payload.image, let data = ClipImages.exportPNG(image.id, in: image.container) else {
                 throw CocoaError(.fileReadNoSuchFile)
             }
             return data

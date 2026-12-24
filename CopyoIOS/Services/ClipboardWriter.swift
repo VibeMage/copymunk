@@ -23,7 +23,7 @@ enum ClipboardWriter {
             return .unsupported
 
         case .image:
-            guard let data = item.originalImageData, let image = UIImage(data: data) else { return .empty }
+            guard let data = item.exportedPNG, let image = UIImage(data: data) else { return .empty }
             // 同时给 image 与 PNG data：只给 image 的话，接收方拿到的是重新编码的位图
             var representation: [String: Any] = ["public.png": data]
             representation[UTTypeIdentifier.image] = image
@@ -78,7 +78,7 @@ enum ClipboardWriter {
     static func shareItems(for item: ClipItem) -> [Any] {
         switch item.kind {
         case .image:
-            if let data = item.originalImageData, let image = UIImage(data: data) { return [image] }
+            if let data = item.exportedPNG, let image = UIImage(data: data) { return [image] }
             return []
         case .link:
             if let url = item.linkURL { return [url] }

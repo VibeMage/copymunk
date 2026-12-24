@@ -305,7 +305,7 @@ struct PinboardContentScreen: View {
     ///
     /// 写不成就退回原来的 `UIImage` / 纯文本——少一层格式，总好过分享面板弹不出来。
     private static func activityItems(for item: ClipItem) -> [Any] {
-        if item.kind == .image, let data = item.originalImageData {
+        if item.kind == .image, let data = item.exportedPNG {
             if let url = temporaryFile(data, named: shareFileName(for: item), pathExtension: "png") {
                 return [url]
             }
