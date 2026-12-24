@@ -655,7 +655,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.informativeText = String(localized: "Copymunk is sending the deletion to your iCloud private database. Keep Copymunk open and signed in to iCloud. Copymunk cannot tell you when this has finished.")
         case .icloudCopyRemains:
             alert.messageText = String(localized: "Everything on this Mac was deleted.")
-            alert.informativeText = String(localized: "The copy in your iCloud private database was not touched, because iCloud sync is off. Set Sync to iCloud, reopen Copymunk and delete again to remove it too.")
+            alert.informativeText = [String(localized: "The copy in your iCloud private database was not touched, because iCloud sync is off."), DataEraser.howToClearICloud].joinedSentences()
         case .relaunchFailed:
             alert.messageText = String(localized: "Everything on this Mac was deleted.")
             alert.informativeText = String(localized: "Quit Copymunk from the menu bar icon and open it again — it finishes clearing the database file on the next launch.")

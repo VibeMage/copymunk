@@ -24,10 +24,15 @@ public struct CloudSyncFaults {
     }
 
     private var faults: [String: Fault] = [:]
+    /// 导入或导出成功过。只连上、还没传过东西的不算
+    private var hasTransferred = false
 
     public init() {}
 
     public var isEmpty: Bool { faults.isEmpty }
+
+    /// 看得出能传到 iCloud：真的传成过，而且没有哪一种还停在失败上。没登录、没网时可能什么都不报，那时也算传不到
+    public var isReachingICloud: Bool { hasTransferred && faults.isEmpty }
 
     /// 该说哪一个。空间满时别的失败多半也是它引起的，先说它
     public var worst: Fault? {
@@ -40,6 +45,7 @@ public struct CloudSyncFaults {
     /// 一次准备、导入或导出结束了
     /// - Parameter type: `NSPersistentCloudKitContainer.EventType` 的原始值
     public mutating func finished(store: String, type: Int, succeeded: Bool, error: Error?) {
+        if succeeded, type != 0 { hasTransferred = true }       // 0 是准备
         faults["\(store)|\(type)"] = succeeded ? nil : Fault(kind: Self.kind(of: error), error: error)
     }
 

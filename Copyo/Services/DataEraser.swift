@@ -73,6 +73,12 @@ enum DataEraser {
         AppDelegate.shared?.cloudKitActive != true && !hasEverMirrored
     }
 
+    /// 怎么把 iCloud 上那份也清掉。设置页的提醒、删除前后的框说的是同一句：选了 iCloud 要重开才挂得上，
+    /// 还没同步回来的内容删不到
+    static var howToClearICloud: String {
+        String(localized: "To remove what is in iCloud too, turn iCloud sync on, reopen Copymunk, give it a few minutes to sync, then delete all data.")
+    }
+
     /// 确认框正文。iCloud 那两句、文件夹那句、重启那句都是承诺，只能在成立的情况下出现。
     @MainActor
     static var confirmationMessage: String {
@@ -88,7 +94,8 @@ enum DataEraser {
         } else if hasEverMirrored {
             // 这是默认设置下最容易踩的一格：用过 iCloud、后来关掉了，云端那份还在，
             // 而这次会话一个字节都推不动。不说的话用户会以为已经删干净了。
-            parts.append(String(localized: "This Mac has synced with iCloud before. Copymunk cannot touch the iCloud copy while sync is off — set Sync to iCloud, reopen Copymunk and delete again to remove that copy too."))
+            parts.append(String(localized: "This Mac has synced with iCloud before. Copymunk cannot touch the iCloud copy while sync is off."))
+            parts.append(howToClearICloud)
         }
         if SyncMode.current == .folder {
             parts.append(String(localized: "Copymunk deletes the snapshots and images it put in your sync folder, and turns Shared Folder sync off: folder sync has no way to tell your other Macs to delete anything, so leaving it on would copy their history straight back. What those Macs put in the folder stays until you delete it yourself."))
@@ -226,7 +233,8 @@ enum DataEraser {
     @MainActor
     static func finishScrub() -> Bool {
         UserDefaults.standard.set(false, forKey: cloudWipePendingKey)
-        scrubRequest.finishErasing(storeAt: AppDelegate.shared?.storeURL, sendingToICloud: AppDelegate.shared?.cloudKitActive == true)
+        let app = AppDelegate.shared
+        scrubRequest.finishErasing(storeAt: app?.storeURL, iCloud: app?.cloudKitActive == true ? app?.cloudSyncHealth.faults : nil)
         let relaunching = PasteService.relaunch(arguments: [restartedArgument, "-showSettings",
                                                             "-settingsTab", String(SettingsTab.sync.rawValue)])
         // 没重启成时当场就说了，理由同 eraseAll

@@ -122,27 +122,28 @@ struct SyncSettingsView: View {
         syncModeRaw = picked
     }
 
-    /// 擦除相关的两条告警与方式无关：不管当前选的是什么都得看得到
+    /// 擦除相关的告警与方式无关：不管当前选的是什么都得看得到。两句不同时说：
+    /// 正在传的时候还不知道传没传到，等用户点「完成擦除」再定（见 ScrubRequest）
     private var erasureGroup: some View {
         SettingsGroup {
-            if cloudWipePending {
+            if cloudWipePending && cloudKitActive {
                 // 唯一一种「删除真的会到 iCloud」的情况，也是唯一一种没法观测进度的情况。
                 // 不挂这一行的话，确认框里那句「保持打开」用户根本没法照着做。
                 SettingsRow(title: Text("Copymunk is sending the deletion to your iCloud private database. Keep Copymunk open and signed in to iCloud. Copymunk cannot tell you when this has finished."),
                             lead: { SettingsStatusIcon(symbol: "arrow.triangle.2.circlepath.icloud", color: CopyoTheme.warning) },
-                            trailing: { Button("Finish Erasing This Mac") { AppDelegate.shared?.finishErasing() } })
-            }
-            if cloudWipePending && icloudCopyMayRemain {
-                SettingsSeparator()
-            }
-            if icloudCopyMayRemain {
+                            trailing: { finishErasingButton })
+            } else {
                 // 删的时候 iCloud 同步关着，或者没传完就关了。用户一旦把 iCloud 打开，整份历史有可能
-                // 被导回来——这句话必须在选 iCloud 之前就看得到。先等它同步是因为没导回来的删不到。
-                SettingsRow(title: Text("iCloud may still have some of the clips you deleted, and turning iCloud sync on can bring them back. To remove them, turn iCloud sync on, give it a few minutes to sync, then delete all data again.")) {
-                    SettingsStatusIcon(symbol: "exclamationmark.triangle.fill", color: CopyoTheme.warning)
-                }
+                // 被导回来——这句话必须在选 iCloud 之前就看得到。
+                SettingsRow(title: Text(verbatim: [String(localized: "iCloud may still have some of the clips you deleted, and turning iCloud sync on can bring them back."), DataEraser.howToClearICloud].joinedSentences()),
+                            lead: { SettingsStatusIcon(symbol: "exclamationmark.triangle.fill", color: CopyoTheme.warning) },
+                            trailing: { if cloudWipePending { finishErasingButton } })
             }
         }
+    }
+
+    private var finishErasingButton: some View {
+        Button("Finish Erasing This Mac") { AppDelegate.shared?.finishErasing() }
     }
 
     /// 从 iCloud 切走时当场拦一下。用 NSAlert 而不是 SwiftUI 的 .alert：这里要在

@@ -38,18 +38,19 @@ public struct ScrubRequest {
 
     /// 刚删完，但库文件现在不能删：删除还没传到 iCloud，或者 iCloud 上那份够不着。
     /// 以前没清成的请求也要撤掉，不然下次启动看到库是空的就整个删了，还没传出去的删除也跟着没了
-    /// - Parameter sendingToICloud: iCloud 正挂着，这次删除会传过去。以前留在 iCloud 上的也一起删，不用再提醒了
+    /// - Parameter sendingToICloud: iCloud 正挂着，这次删除会传过去。传没传到这时还不知道，提醒等用户点「完成擦除」再说
     public func erasedKeepingStore(at url: URL?, sendingToICloud: Bool) {
         noteBackupsLeft(besideStoreAt: url)
-        defaults.set(!sendingToICloud, forKey: Self.icloudCopyMayRemainKey)
+        if !sendingToICloud { defaults.set(true, forKey: Self.icloudCopyMayRemainKey) }
         defaults.removeObject(forKey: Self.pendingKey)
         defaults.removeObject(forKey: Self.legacyPendingKey)
     }
 
     /// 用户点了「完成擦除」，马上要重启去清
-    /// - Parameter sendingToICloud: iCloud 还挂着。已经关掉的话，没传完的删除再也传不出去，iCloud 上还有，要接着提醒
-    public func finishErasing(storeAt url: URL?, sendingToICloud: Bool) {
-        if !sendingToICloud { defaults.set(true, forKey: Self.icloudCopyMayRemainKey) }
+    /// - Parameter iCloud: 这次启动 iCloud 传得怎么样，没挂上是 nil。清库之后没传完的删除再也传不出去，
+    ///   所以看得出能传到才把提醒清掉，关着、有报错、说不准的都要提醒
+    public func finishErasing(storeAt url: URL?, iCloud: CloudSyncFaults?) {
+        defaults.set(iCloud?.isReachingICloud != true, forKey: Self.icloudCopyMayRemainKey)
         requestScrub(ofStoreAt: url)
     }
 

@@ -9650,109 +9650,216 @@
         }
       }
     },
-    "iCloud may still have some of the clips you deleted, and turning iCloud sync on can bring them back. To remove them, turn iCloud sync on, give it a few minutes to sync, then delete all data again.": {
+    "iCloud may still have some of the clips you deleted, and turning iCloud sync on can bring them back.": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "قد يحتفظ iCloud ببعض العناصر التي حذفتها، وقد يؤدي تشغيل مزامنة iCloud إلى إعادتها. لإزالتها، شغّل مزامنة iCloud، وانتظر بضع دقائق حتى تتم المزامنة، ثم احذف كل البيانات مرة أخرى."
+            "value": "قد يحتفظ iCloud ببعض العناصر التي حذفتها، وقد يؤدي تشغيل مزامنة iCloud إلى إعادتها."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "In iCloud sind möglicherweise noch Einträge vorhanden, die du gelöscht hast. Wenn du iCloud-Sync einschaltest, können sie zurückkommen. Um sie zu entfernen, schalte iCloud-Sync ein, warte ein paar Minuten auf die Synchronisierung und lösche dann noch einmal alle Daten."
+            "value": "In iCloud sind möglicherweise noch Einträge vorhanden, die du gelöscht hast. Wenn du iCloud-Sync einschaltest, können sie zurückkommen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Es posible que iCloud aún conserve algunos elementos que eliminaste, y activar la sincronización con iCloud puede hacer que vuelvan. Para borrarlos, activa la sincronización con iCloud, espera unos minutos a que se sincronice y elimina de nuevo todos los datos."
+            "value": "Es posible que iCloud aún conserve algunos elementos que eliminaste, y activar la sincronización con iCloud puede hacer que vuelvan."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "iCloud contient peut-être encore des éléments que vous avez supprimés, et activer la synchronisation iCloud peut les faire revenir. Pour les effacer, activez la synchronisation iCloud, attendez quelques minutes qu’elle s’effectue, puis supprimez à nouveau toutes les données."
+            "value": "iCloud contient peut-être encore des éléments que vous avez supprimés, et activer la synchronisation iCloud peut les faire revenir."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "iCloud mungkin masih menyimpan beberapa item yang Anda hapus, dan menyalakan penyelarasan iCloud dapat mengembalikannya. Untuk menghapusnya, nyalakan penyelarasan iCloud, tunggu beberapa menit hingga selaras, lalu hapus semua data sekali lagi."
+            "value": "iCloud mungkin masih menyimpan beberapa item yang Anda hapus, dan menyalakan penyelarasan iCloud dapat mengembalikannya."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Su iCloud potrebbero esserci ancora alcuni elementi che hai eliminato e attivare la sincronizzazione iCloud può farli tornare. Per rimuoverli, attiva la sincronizzazione iCloud, attendi qualche minuto che si completi, poi elimina di nuovo tutti i dati."
+            "value": "Su iCloud potrebbero esserci ancora alcuni elementi che hai eliminato e attivare la sincronizzazione iCloud può farli tornare."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "削除した項目の一部がiCloudにまだ残っている可能性があり、iCloud同期をオンにすると戻ってくることがあります。それらを削除するには、iCloud同期をオンにし、同期されるまで数分待ってから、もう一度すべてのデータを削除してください。"
+            "value": "削除した項目の一部がiCloudにまだ残っている可能性があり、iCloud同期をオンにすると戻ってくることがあります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "삭제한 항목 중 일부가 iCloud에 아직 남아 있을 수 있으며, iCloud 동기화를 켜면 다시 돌아올 수 있습니다. 해당 항목을 제거하려면 iCloud 동기화를 켜고 동기화될 때까지 몇 분 기다린 다음 모든 데이터를 한 번 더 삭제하십시오."
+            "value": "삭제한 항목 중 일부가 iCloud에 아직 남아 있을 수 있으며, iCloud 동기화를 켜면 다시 돌아올 수 있습니다."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "In iCloud staan mogelijk nog items die je hebt verwijderd. Als je iCloud-synchronisatie aanzet, kunnen ze terugkomen. Om ze te verwijderen, zet je iCloud-synchronisatie aan, wacht je een paar minuten op de synchronisatie en verwijder je daarna nogmaals alle gegevens."
+            "value": "In iCloud staan mogelijk nog items die je hebt verwijderd. Als je iCloud-synchronisatie aanzet, kunnen ze terugkomen."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "W iCloud mogą nadal znajdować się niektóre usunięte przez Ciebie elementy, a włączenie synchronizacji iCloud może je przywrócić. Aby je usunąć, włącz synchronizację iCloud, odczekaj kilka minut na synchronizację, a potem jeszcze raz usuń wszystkie dane."
+            "value": "W iCloud mogą nadal znajdować się niektóre usunięte przez Ciebie elementy, a włączenie synchronizacji iCloud może je przywrócić."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O iCloud ainda pode ter alguns dos itens que você apagou, e ativar a sincronização com o iCloud pode trazê-los de volta. Para removê-los, ative a sincronização com o iCloud, aguarde alguns minutos até sincronizar e apague todos os dados novamente."
+            "value": "O iCloud ainda pode ter alguns dos itens que você apagou, e ativar a sincronização com o iCloud pode trazê-los de volta."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В iCloud могли остаться некоторые удаленные Вами элементы, и при включении синхронизации iCloud они могут вернуться. Чтобы удалить их, включите синхронизацию iCloud, подождите несколько минут, пока она выполнится, и снова удалите все данные."
+            "value": "В iCloud могли остаться некоторые удаленные Вами элементы, и при включении синхронизации iCloud они могут вернуться."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "iCloud อาจยังมีบางรายการที่คุณลบไปแล้ว และการเปิดการเชื่อมข้อมูล iCloud อาจทำให้รายการเหล่านั้นกลับมา หากต้องการลบออก ให้เปิดการเชื่อมข้อมูล iCloud รอสักครู่ให้เชื่อมข้อมูล แล้วลบข้อมูลทั้งหมดอีกครั้ง"
+            "value": "iCloud อาจยังมีบางรายการที่คุณลบไปแล้ว และการเปิดการเชื่อมข้อมูล iCloud อาจทำให้รายการเหล่านั้นกลับมา"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sildiğiniz öğelerin bazıları iCloud’da hâlâ duruyor olabilir ve iCloud eşzamanlamasını açmak bunları geri getirebilir. Bunları kaldırmak için iCloud eşzamanlamasını açın, eşzamanlanması için birkaç dakika bekleyin, ardından tüm verileri yeniden silin."
+            "value": "Sildiğiniz öğelerin bazıları iCloud’da hâlâ duruyor olabilir ve iCloud eşzamanlamasını açmak bunları geri getirebilir."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "iCloud có thể vẫn còn một số mục bạn đã xóa và việc bật đồng bộ hóa iCloud có thể khiến chúng quay lại. Để xóa các mục đó, hãy bật đồng bộ hóa iCloud, đợi vài phút để đồng bộ rồi xóa tất cả dữ liệu lần nữa."
+            "value": "iCloud có thể vẫn còn một số mục bạn đã xóa và việc bật đồng bộ hóa iCloud có thể khiến chúng quay lại."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "iCloud 里可能还留着一些你已经删除的内容，打开 iCloud 同步会让它们回来。要清掉它们，请打开 iCloud 同步，等几分钟让它同步，再删除一次所有数据。"
+            "value": "iCloud 里可能还留着一些你已经删除的内容，打开 iCloud 同步可能会让它们回来。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "iCloud 中可能還留有一些你已刪除的項目，打開 iCloud 同步會讓它們回來。若要清除它們，請打開 iCloud 同步，等幾分鐘讓它同步，再刪除一次所有資料。"
+            "value": "iCloud 中可能還留有一些你已刪除的項目，打開 iCloud 同步可能會讓它們回來。"
+          }
+        }
+      }
+    },
+    "To remove what is in iCloud too, turn iCloud sync on, reopen Copymunk, give it a few minutes to sync, then delete all data.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لإزالة ما هو موجود على iCloud أيضًا، شغّل مزامنة iCloud، وأعد فتح Copymunk، وانتظر بضع دقائق حتى تتم المزامنة، ثم احذف كل البيانات."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um auch die Daten in iCloud zu entfernen, schalte iCloud-Sync ein, öffne Copymunk erneut, warte ein paar Minuten auf die Synchronisierung und lösche dann alle Daten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para borrar también lo que hay en iCloud, activa la sincronización con iCloud, vuelve a abrir Copymunk, espera unos minutos a que se sincronice y elimina todos los datos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour effacer aussi ce qui se trouve dans iCloud, activez la synchronisation iCloud, relancez Copymunk, attendez quelques minutes que la synchronisation s’effectue, puis supprimez toutes les données."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untuk menghapus yang ada di iCloud juga, nyalakan penyelarasan iCloud, buka ulang Copymunk, tunggu beberapa menit hingga selaras, lalu hapus semua data."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per rimuovere anche ciò che si trova su iCloud, attiva la sincronizzazione iCloud, riapri Copymunk, attendi qualche minuto che si sincronizzi, poi elimina tutti i dati."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloudにある分も削除するには、iCloud同期をオンにし、Copymunkを開き直して、同期されるまで数分待ってから、すべてのデータを削除してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud에 있는 내용도 제거하려면 iCloud 동기화를 켜고 Copymunk를 다시 연 다음, 동기화될 때까지 몇 분 기다렸다가 모든 데이터를 삭제하십시오."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Om ook te verwijderen wat in iCloud staat, zet je iCloud-synchronisatie aan, open je Copymunk opnieuw, wacht je een paar minuten op de synchronisatie en verwijder je daarna alle gegevens."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aby usunąć także to, co jest w iCloud, włącz synchronizację iCloud, otwórz ponownie Copymunk, odczekaj kilka minut na synchronizację, a potem usuń wszystkie dane."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para remover também o que está no iCloud, ative a sincronização com o iCloud, reabra o Copymunk, aguarde alguns minutos até sincronizar e apague todos os dados."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы удалить и то, что хранится в iCloud, включите синхронизацию iCloud, снова откройте Copymunk, подождите несколько минут, пока она выполнится, и удалите все данные."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "หากต้องการลบสิ่งที่อยู่บน iCloud ด้วย ให้เปิดการเชื่อมข้อมูล iCloud เปิด Copymunk ใหม่ รอสักสองสามนาทีให้เชื่อมข้อมูล แล้วลบข้อมูลทั้งหมด"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud’dakileri de kaldırmak için iCloud eşzamanlamasını açın, Copymunk’u yeniden açın, eşzamanlanması için birkaç dakika bekleyin, ardından tüm verileri silin."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Để xóa cả những gì có trên iCloud, hãy bật đồng bộ hóa iCloud, mở lại Copymunk, đợi vài phút để đồng bộ rồi xóa tất cả dữ liệu."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要把 iCloud 里的也删掉，请打开 iCloud 同步，重新打开 Copymunk，等几分钟让它同步，再删除所有数据。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "若要將 iCloud 中的也刪除，請打開 iCloud 同步，重新打開 Copymunk，等幾分鐘讓它同步，再刪除所有資料。"
           }
         }
       }
@@ -24983,109 +25090,109 @@
         }
       }
     },
-    "The copy in your iCloud private database was not touched, because iCloud sync is off. Set Sync to iCloud, reopen Copymunk and delete again to remove it too.": {
+    "The copy in your iCloud private database was not touched, because iCloud sync is off.": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "لم تُمَسّ النسخة الموجودة في قاعدة بياناتك الخاصة على iCloud، لأن مزامنة iCloud متوقفة. اضبط «المزامنة» على iCloud، وأعد فتح Copymunk، ثم احذف مرة أخرى لإزالتها أيضًا."
+            "value": "لم تُمَسّ النسخة الموجودة في قاعدة بياناتك الخاصة على iCloud، لأن مزامنة iCloud متوقفة."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Kopie in deiner privaten iCloud-Datenbank wurde nicht angetastet, weil iCloud-Sync aus ist. Stelle „Sync“ auf iCloud, öffne Copymunk erneut und lösche noch einmal, um auch sie zu entfernen."
+            "value": "Die Kopie in deiner privaten iCloud-Datenbank wurde nicht angetastet, weil iCloud-Sync aus ist."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La copia de tu base de datos privada de iCloud no se ha tocado porque la sincronización con iCloud está desactivada. Cambia “Sincronización” a iCloud, vuelve a abrir Copymunk y elimina de nuevo para borrarla también."
+            "value": "La copia de tu base de datos privada de iCloud no se ha tocado porque la sincronización con iCloud está desactivada."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La copie présente dans votre base de données privée iCloud n’a pas été touchée, car la synchronisation iCloud est désactivée. Réglez « Synchronisation » sur iCloud, relancez Copymunk et supprimez à nouveau pour l’effacer aussi."
+            "value": "La copie présente dans votre base de données privée iCloud n’a pas été touchée, car la synchronisation iCloud est désactivée."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Salinan di database pribadi iCloud Anda tidak disentuh karena penyelarasan iCloud mati. Atur Penyelarasan ke iCloud, buka ulang Copymunk, lalu hapus lagi untuk menghapus salinan tersebut juga."
+            "value": "Salinan di database pribadi iCloud Anda tidak disentuh karena penyelarasan iCloud mati."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "La copia nel tuo database privato iCloud non è stata toccata, perché la sincronizzazione iCloud è disattivata. Imposta “Sincronizzazione” su iCloud, riapri Copymunk ed elimina di nuovo per rimuovere anche quella."
+            "value": "La copia nel tuo database privato iCloud non è stata toccata, perché la sincronizzazione iCloud è disattivata."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "iCloud同期がオフのため、iCloudのプライベートデータベース内のコピーには変更を加えていません。それも削除するには、「同期」をiCloudに設定し、Copymunkを開き直してから、もう一度削除してください。"
+            "value": "iCloud同期がオフのため、iCloudのプライベートデータベース内のコピーには変更を加えていません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "iCloud 동기화가 꺼져 있으므로 iCloud 개인 데이터베이스의 사본은 그대로 남아 있습니다. 해당 사본도 제거하려면 동기화를 iCloud로 설정하고 Copymunk를 다시 연 다음 한 번 더 삭제하십시오."
+            "value": "iCloud 동기화가 꺼져 있으므로 iCloud 개인 데이터베이스의 사본은 그대로 남아 있습니다."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "De kopie in je privédatabase in iCloud is niet aangeraakt, omdat iCloud-synchronisatie uit staat. Zet ‘Synchronisatie’ op iCloud, open Copymunk opnieuw en verwijder nogmaals om ook die kopie te verwijderen."
+            "value": "De kopie in je privédatabase in iCloud is niet aangeraakt, omdat iCloud-synchronisatie uit staat."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kopia w Twojej prywatnej bazie danych iCloud nie została naruszona, bo synchronizacja iCloud jest wyłączona. Ustaw „Synchronizacja” na iCloud, otwórz ponownie Copymunk i usuń dane jeszcze raz, aby usunąć także tę kopię."
+            "value": "Kopia w Twojej prywatnej bazie danych iCloud nie została naruszona, bo synchronizacja iCloud jest wyłączona."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "A cópia no seu banco de dados privado do iCloud não foi alterada, porque a sincronização com o iCloud está desativada. Defina “Sincronização” como iCloud, reabra o Copymunk e apague novamente para removê-la também."
+            "value": "A cópia no seu banco de dados privado do iCloud não foi alterada, porque a sincronização com o iCloud está desativada."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Копия в Вашей частной базе данных iCloud не затронута, так как синхронизация iCloud выключена. Выберите iCloud в разделе «Синхронизация», снова откройте Copymunk и повторите удаление, чтобы удалить и ее."
+            "value": "Копия в Вашей частной базе данных iCloud не затронута, так как синхронизация iCloud выключена."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "สำเนาในฐานข้อมูลส่วนตัวบน iCloud ของคุณยังไม่ถูกแตะต้อง เนื่องจากการเชื่อมข้อมูล iCloud ปิดอยู่ หากต้องการลบสำเนานั้นด้วย ให้ตั้งค่า “เชื่อมข้อมูล” เป็น iCloud เปิด Copymunk ใหม่ แล้วลบอีกครั้ง"
+            "value": "สำเนาในฐานข้อมูลส่วนตัวบน iCloud ของคุณยังไม่ถูกแตะต้อง เนื่องจากการเชื่อมข้อมูล iCloud ปิดอยู่"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "iCloud eşzamanlaması kapalı olduğu için iCloud özel veritabanınızdaki kopyaya dokunulmadı. Onu da kaldırmak için “Eşzamanlama” ayarını iCloud olarak belirleyin, Copymunk’u yeniden açın ve yeniden silin."
+            "value": "iCloud eşzamanlaması kapalı olduğu için iCloud özel veritabanınızdaki kopyaya dokunulmadı."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bản sao trong cơ sở dữ liệu riêng tư iCloud của bạn chưa bị động đến vì đồng bộ hóa iCloud đang tắt. Hãy đặt “Đồng bộ hóa” thành iCloud, mở lại Copymunk và xóa lần nữa để xóa cả bản sao đó."
+            "value": "Bản sao trong cơ sở dữ liệu riêng tư iCloud của bạn chưa bị động đến vì đồng bộ hóa iCloud đang tắt."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你 iCloud 私有数据库里的那份副本没有被动过，因为 iCloud 同步是关着的。把「同步」设为 iCloud、重新打开 Copymunk 再删一次，才能把它也删掉。"
+            "value": "你 iCloud 私有数据库里的那份副本没有被动过，因为 iCloud 同步是关着的。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "你 iCloud 私人資料庫中的副本沒有被動到，因為 iCloud 同步是關閉的。將「同步」設為 iCloud、重新打開 Copymunk 並再刪除一次，才能將它一併移除。"
+            "value": "你 iCloud 私人資料庫中的副本沒有被動到，因為 iCloud 同步是關閉的。"
           }
         }
       }
@@ -25839,109 +25946,109 @@
         }
       }
     },
-    "This Mac has synced with iCloud before. Copymunk cannot touch the iCloud copy while sync is off — set Sync to iCloud, reopen Copymunk and delete again to remove that copy too.": {
+    "This Mac has synced with iCloud before. Copymunk cannot touch the iCloud copy while sync is off.": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "سبقت مزامنة جهاز Mac هذا مع iCloud. لا يستطيع Copymunk المساس بالنسخة الموجودة على iCloud ما دامت المزامنة متوقفة — اضبط «المزامنة» على iCloud، وأعد فتح Copymunk، ثم احذف مرة أخرى لإزالة تلك النسخة أيضًا."
+            "value": "سبقت مزامنة جهاز Mac هذا مع iCloud. لا يستطيع Copymunk المساس بالنسخة الموجودة على iCloud ما دامت المزامنة متوقفة."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieser Mac wurde schon einmal mit iCloud synchronisiert. Solange die Synchronisierung aus ist, kann Copymunk die iCloud-Kopie nicht antasten – stelle „Sync“ auf iCloud, öffne Copymunk erneut und lösche noch einmal, um auch diese Kopie zu entfernen."
+            "value": "Dieser Mac wurde schon einmal mit iCloud synchronisiert. Solange die Synchronisierung aus ist, kann Copymunk die iCloud-Kopie nicht antasten."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este Mac ya se ha sincronizado con iCloud antes. Copymunk no puede tocar la copia de iCloud mientras la sincronización esté desactivada — cambia “Sincronización” a iCloud, vuelve a abrir Copymunk y elimina de nuevo para borrar también esa copia."
+            "value": "Este Mac ya se ha sincronizado con iCloud antes. Copymunk no puede tocar la copia de iCloud mientras la sincronización esté desactivada."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce Mac a déjà été synchronisé avec iCloud. Copymunk ne peut pas toucher à la copie iCloud tant que la synchronisation est désactivée — réglez « Synchronisation » sur iCloud, relancez Copymunk et supprimez à nouveau pour effacer cette copie aussi."
+            "value": "Ce Mac a déjà été synchronisé avec iCloud. Copymunk ne peut pas toucher à la copie iCloud tant que la synchronisation est désactivée."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac ini pernah diselaraskan dengan iCloud. Copymunk tidak dapat menyentuh salinan di iCloud selama penyelarasan mati — atur Penyelarasan ke iCloud, buka ulang Copymunk, lalu hapus lagi untuk menghapus salinan tersebut juga."
+            "value": "Mac ini pernah diselaraskan dengan iCloud. Copymunk tidak dapat menyentuh salinan di iCloud selama penyelarasan mati."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questo Mac è già stato sincronizzato con iCloud in passato. Copymunk non può toccare la copia su iCloud mentre la sincronizzazione è disattivata: imposta “Sincronizzazione” su iCloud, riapri Copymunk ed elimina di nuovo per rimuovere anche quella copia."
+            "value": "Questo Mac è già stato sincronizzato con iCloud in passato. Copymunk non può toccare la copia su iCloud mentre la sincronizzazione è disattivata."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このMacは以前iCloudと同期したことがあります。同期がオフの間、CopymunkはiCloud上のコピーを操作できません。そのコピーも削除するには、「同期」をiCloudに設定し、Copymunkを開き直してから、もう一度削除してください。"
+            "value": "このMacは以前iCloudと同期したことがあります。同期がオフの間、CopymunkはiCloud上のコピーを操作できません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Mac은 이전에 iCloud와 동기화한 적이 있습니다. 동기화가 꺼져 있는 동안에는 Copymunk가 iCloud의 사본에 접근할 수 없습니다. 해당 사본도 제거하려면 동기화를 iCloud로 설정하고 Copymunk를 다시 연 다음 한 번 더 삭제하십시오."
+            "value": "이 Mac은 이전에 iCloud와 동기화한 적이 있습니다. 동기화가 꺼져 있는 동안에는 Copymunk가 iCloud의 사본에 접근할 수 없습니다."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deze Mac heeft eerder met iCloud gesynchroniseerd. Copymunk kan niet bij de kopie in iCloud zolang synchronisatie uit staat – zet ‘Synchronisatie’ op iCloud, open Copymunk opnieuw en verwijder nogmaals om ook die kopie te verwijderen."
+            "value": "Deze Mac heeft eerder met iCloud gesynchroniseerd. Copymunk kan niet bij de kopie in iCloud zolang synchronisatie uit staat."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ten Mac był już wcześniej synchronizowany z iCloud. Gdy synchronizacja jest wyłączona, Copymunk nie ma dostępu do kopii w iCloud – ustaw „Synchronizacja” na iCloud, otwórz ponownie Copymunk i usuń dane jeszcze raz, aby usunąć także tę kopię."
+            "value": "Ten Mac był już wcześniej synchronizowany z iCloud. Gdy synchronizacja jest wyłączona, Copymunk nie ma dostępu do kopii w iCloud."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este Mac já foi sincronizado com o iCloud antes. O Copymunk não pode alterar a cópia no iCloud enquanto a sincronização estiver desativada — defina “Sincronização” como iCloud, reabra o Copymunk e apague novamente para remover essa cópia também."
+            "value": "Este Mac já foi sincronizado com o iCloud antes. O Copymunk não pode alterar a cópia no iCloud enquanto a sincronização estiver desativada."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Этот Mac раньше синхронизировался с iCloud. Пока синхронизация выключена, Copymunk не может изменить копию в iCloud — выберите iCloud в разделе «Синхронизация», снова откройте Copymunk и повторите удаление, чтобы удалить и эту копию."
+            "value": "Этот Mac раньше синхронизировался с iCloud. Пока синхронизация выключена, Copymunk не может изменить копию в iCloud."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac เครื่องนี้เคยเชื่อมข้อมูลกับ iCloud มาก่อน Copymunk แตะต้องสำเนาบน iCloud ไม่ได้ขณะที่การเชื่อมข้อมูลปิดอยู่ หากต้องการลบสำเนานั้นด้วย ให้ตั้งค่า “เชื่อมข้อมูล” เป็น iCloud เปิด Copymunk ใหม่ แล้วลบอีกครั้ง"
+            "value": "Mac เครื่องนี้เคยเชื่อมข้อมูลกับ iCloud มาก่อน Copymunk แตะต้องสำเนาบน iCloud ไม่ได้ขณะที่การเชื่อมข้อมูลปิดอยู่"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu Mac daha önce iCloud ile eşzamanlandı. Eşzamanlama kapalıyken Copymunk iCloud’daki kopyaya dokunamaz — o kopyayı da kaldırmak için “Eşzamanlama” ayarını iCloud olarak belirleyin, Copymunk’u yeniden açın ve yeniden silin."
+            "value": "Bu Mac daha önce iCloud ile eşzamanlandı. Eşzamanlama kapalıyken Copymunk iCloud’daki kopyaya dokunamaz."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Máy Mac này đã từng đồng bộ hóa với iCloud. Copymunk không thể động đến bản sao trên iCloud khi đồng bộ hóa đang tắt — hãy đặt “Đồng bộ hóa” thành iCloud, mở lại Copymunk và xóa lần nữa để xóa cả bản sao đó."
+            "value": "Máy Mac này đã từng đồng bộ hóa với iCloud. Copymunk không thể động đến bản sao trên iCloud khi đồng bộ hóa đang tắt."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这台 Mac 以前用过 iCloud 同步。同步关着的时候 Copymunk 碰不到 iCloud 上那份副本——把「同步」设为 iCloud、重新打开 Copymunk 再删一次，才能把那份也删掉。"
+            "value": "这台 Mac 以前用过 iCloud 同步。同步关着的时候 Copymunk 碰不到 iCloud 上那份副本。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "這台 Mac 先前曾與 iCloud 同步。同步關閉時，Copymunk 無法動到 iCloud 上的副本——將「同步」設為 iCloud、重新打開 Copymunk 並再刪除一次，才能將該副本一併移除。"
+            "value": "這台 Mac 先前曾與 iCloud 同步。同步關閉時，Copymunk 無法動到 iCloud 上的副本。"
           }
         }
       }

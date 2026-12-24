@@ -159,7 +159,7 @@ final class StoreScrubTests: XCTestCase {
         request.erasedKeepingStore(at: store, sendingToICloud: true)
         XCTAssertEqual(launch(restarted: true), .notNeeded, "还没点完成，重启也不能清")
         try save(["new-1", "new-2"])
-        request.finishErasing(storeAt: store, sendingToICloud: true)
+        request.finishErasing(storeAt: store, iCloud: nil)
         XCTAssertEqual(launch(restarted: true), .cleaned)
         XCTAssertEqual(try texts(), ["new-1", "new-2"])
         XCTAssertFalse(try leftovers(of: secret))
@@ -173,7 +173,7 @@ final class StoreScrubTests: XCTestCase {
         try deleteEverything()
         request.erasedKeepingStore(at: store, sendingToICloud: true)
         let before = StoreScrub.identity(ofStoreAt: store)
-        request.finishErasing(storeAt: store, sendingToICloud: true)
+        request.finishErasing(storeAt: store, iCloud: nil)
         XCTAssertEqual(launch(restarted: true), .done)
         XCTAssertNil(StoreScrub.identity(ofStoreAt: store), "\(before ?? "") 还在")
     }
@@ -182,12 +182,12 @@ final class StoreScrubTests: XCTestCase {
     func testFinishingAnEraseMadeByAnOlderVersion() throws {
         try save(["old"])
         try deleteEverything()
-        request.finishErasing(storeAt: store, sendingToICloud: true)
+        request.finishErasing(storeAt: store, iCloud: nil)
         XCTAssertEqual(launch(restarted: true), .done)
         XCTAssertEqual(request.takeNotice(after: .done, historyOpened: true), .everythingDeleted)
 
         try save(["a"])
-        request.finishErasing(storeAt: store, sendingToICloud: true)
+        request.finishErasing(storeAt: store, iCloud: nil)
         XCTAssertEqual(launch(restarted: true), .cleaned)
         XCTAssertEqual(try texts(), ["a"])
     }
@@ -239,17 +239,37 @@ final class StoreScrubTests: XCTestCase {
         XCTAssertEqual(request.backupsLeft(among: [left]), [left])
     }
 
-    /// iCloud 关着时删的、没传完就关掉的都要提醒；照提示打开 iCloud 再删一遍，提醒就该消失
-    func testICloudReminderGoesAwayAfterDeletingAgainWithICloudOn() {
+    /// iCloud 关着时删的要提醒。照提示打开 iCloud 再删一遍，要等点了「完成擦除」、而且看得出能传到，提醒才消失
+    func testICloudReminderGoesAwayOnlyWhenTheDeletionCouldBeSent() {
         var reminds: Bool { defaults.bool(forKey: ScrubRequest.icloudCopyMayRemainKey) }
         request.erasedKeepingStore(at: store, sendingToICloud: false)
         XCTAssertTrue(reminds)
         request.erasedKeepingStore(at: store, sendingToICloud: true)
+        XCTAssertTrue(reminds, "传没传到还不知道")
+        request.finishErasing(storeAt: store, iCloud: working)
         XCTAssertFalse(reminds)
-        request.finishErasing(storeAt: store, sendingToICloud: true)
+        request.erasedKeepingStore(at: store, sendingToICloud: true)
         XCTAssertFalse(reminds)
-        request.finishErasing(storeAt: store, sendingToICloud: false)
-        XCTAssertTrue(reminds)
+        request.finishErasing(storeAt: store, iCloud: nil)
+        XCTAssertTrue(reminds, "没传完就关了 iCloud")
+    }
+
+    func testICloudReminderStaysWhenTheDeletionMayNotHaveBeenSent() {
+        var full = working, setUpOnly = CloudSyncFaults()
+        full.finished(store: "S", type: 2, succeeded: false, error: NSError(domain: "CKErrorDomain", code: 25))
+        setUpOnly.finished(store: "S", type: 0, succeeded: true, error: nil)
+        for state in [full, setUpOnly, CloudSyncFaults()] {
+            request.finishErasing(storeAt: store, iCloud: working)
+            request.finishErasing(storeAt: store, iCloud: state)
+            XCTAssertTrue(defaults.bool(forKey: ScrubRequest.icloudCopyMayRemainKey))
+        }
+    }
+
+    /// 这次启动传成过，也没有报错
+    private var working: CloudSyncFaults {
+        var sync = CloudSyncFaults()
+        sync.finished(store: "S", type: 2, succeeded: true, error: nil)
+        return sync
     }
 
     // MARK: 什么时候可以整个删
@@ -275,7 +295,7 @@ final class StoreScrubTests: XCTestCase {
         try deleteEverything()
         request.erasedKeepingStore(at: store, sendingToICloud: true)
         try save(["new"])
-        request.finishErasing(storeAt: store, sendingToICloud: true)
+        request.finishErasing(storeAt: store, iCloud: nil)
         try lock(store)
         XCTAssertEqual(launch(restarted: true, usedICloud: true), .notCleaned)
         try unlock(store)
@@ -291,7 +311,7 @@ final class StoreScrubTests: XCTestCase {
         for (restarted, usedICloud) in [(false, false), (true, true)] {
             try save(["old"])
             try deleteEverything()
-            request.finishErasing(storeAt: store, sendingToICloud: true)
+            request.finishErasing(storeAt: store, iCloud: nil)
             XCTAssertEqual(launch(restarted: restarted, usedICloud: usedICloud), .done)
         }
     }
