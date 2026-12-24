@@ -1262,6 +1262,8 @@ final class AppModel {
     /// 见 `ModelContext.prepareToSave()`
     private func canSave() -> Bool {
         do {
+            // 历史打不开时用的是内存库，看不出空间满没满
+            if isLibraryUnavailable, isDiskFull { throw CocoaError(.fileWriteOutOfSpace) }
             try modelContext.prepareToSave()
             return true
         } catch {
@@ -1277,7 +1279,13 @@ final class AppModel {
     }
 
     /// 现在盘上还写不写得下。上面的 `isStorageFull` 是库打不开那一刻记下的
-    private var isDiskFull: Bool { (try? CopyoStore.ensureNotFull(for: modelContext)) == nil }
+    private var isDiskFull: Bool {
+        guard isLibraryUnavailable else { return (try? CopyoStore.ensureNotFull(for: modelContext)) == nil }
+        // 要去真正的库旁边试。空间满到连库的目录都建不出来时没有它的位置，就在共享容器里试
+        let shared = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: CopyoStore.appGroupIdentifier)
+        guard let url = brokenStoreURL ?? shared?.appendingPathComponent(CopyoStore.storeName) else { return false }
+        return CopyoStore.isStorageFull(at: url)
+    }
 
     /// 看不到轻提示的地方（引导页盖在上面）自己写出来的那句
     var notSavedReason: String { isDiskFull ? Self.outOfStorage : Self.notSaved }
