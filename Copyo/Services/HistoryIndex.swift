@@ -47,6 +47,8 @@ final class HistoryIndex {
     @ObservationIgnored private var rows: [Row] = []
     /// 内容变过几次。搜索结果按它判断要不要重算
     private(set) var revision = 0
+    /// 对过几次账，没有变化的也算。固定在哪个 Pinboard 不记在这里，别处改了它只能靠这个知道
+    private(set) var refreshes = 0
 
     @ObservationIgnored private let container: ModelContainer
     @ObservationIgnored private var reading: Reading?
@@ -139,6 +141,7 @@ final class HistoryIndex {
             revision += 1
         }
         journal.removeAll()
+        refreshes += 1
         if refreshAgain {
             refreshAgain = false
             refresh()

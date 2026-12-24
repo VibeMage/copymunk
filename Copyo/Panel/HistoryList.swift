@@ -47,7 +47,13 @@ final class HistoryList {
     }
 
     var key: Key {
-        Key(scope: scope, search: search, limit: limit, revision: search.isEmpty ? 0 : history.revision, isLive: isLive)
+        Key(scope: scope, search: search, limit: limit, revision: search.isEmpty ? 0 : revision, isLive: isLive)
+    }
+
+    /// 历史变过几次。在 Pinboard 里搜索时，别处写过库就要重算：只是固定状态变了的话，索引看不出来
+    private var revision: Int {
+        if case .pinboard = scope { return history.revision + history.index.refreshes }
+        return history.revision
     }
 
     // MARK: - 开合
@@ -149,7 +155,7 @@ final class HistoryList {
 
     /// 搜索结果，新→旧。条件和历史都没变就用上次算的
     private var matches: [(id: PersistentIdentifier, createdAt: Date)] {
-        let revision = history.revision
+        let revision = revision
         if let found, found.scope == scope, found.search == search, found.revision == revision { return found.rows }
         let rows: [(id: PersistentIdentifier, createdAt: Date)]
         switch scope {
@@ -161,7 +167,7 @@ final class HistoryList {
             rows = ((try? context.fetch(pinned)) ?? []).filter(matches).map { ($0.persistentModelID, $0.createdAt) }
         }
         // 第一次搜索可能刚把索引建好，版本跟着变了
-        found = (scope, search, history.revision, rows)
+        found = (scope, search, self.revision, rows)
         return rows
     }
 }
