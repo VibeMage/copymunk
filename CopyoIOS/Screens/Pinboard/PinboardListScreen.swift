@@ -165,6 +165,7 @@ struct PinboardListScreen: View {
     // MARK: - 动作
 
     private func setDefault(_ board: Pinboard) {
+        guard model.confirmExists(board) else { return }
         defaultPinboardName = board.name
         model.toast.show(String(format: String(localized: "“%@” is now the default"), board.name),
                          symbol: "pin.fill")

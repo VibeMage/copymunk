@@ -589,6 +589,19 @@ final class AppModel {
         return nil
     }
 
+    /// 改 Pinboard、往里固定之前也一样：菜单或确认框开着时，它可能被别的设备删掉
+    func confirmExists(_ board: Pinboard) -> Bool {
+        let id = board.persistentModelID
+        do {
+            if try modelContext.fetch(FetchDescriptor<Pinboard>()).contains(where: { $0.persistentModelID == id }) { return true }
+            leaveSidebarSelection(of: id)
+            toast.show(String(localized: "That pinboard is no longer in Copymunk."), symbol: "questionmark.circle", kind: .info)
+        } catch {
+            sayLibraryIsUnreadable(error)
+        }
+        return false
+    }
+
     func sayClipIsGone() {
         toast.show(String(localized: "That clip is no longer in Copymunk."), symbol: "questionmark.circle", kind: .info)
     }
@@ -706,7 +719,7 @@ final class AppModel {
     }
 
     func pin(_ item: ClipItem, to board: Pinboard) {
-        guard confirmExists(item) else { return }
+        guard confirmExists(item), confirmExists(board) else { return }
         item.pinboard = board
         guard save() else { return }
         didPin(item)
@@ -865,12 +878,14 @@ final class AppModel {
 
     /// 改图标与颜色。这两样没有成功提示，改完当场就看得到
     func setAppearance(of board: Pinboard, iconName: String? = nil, colorHex: String? = nil) {
+        guard confirmExists(board) else { return }
         if let iconName { board.iconName = iconName }
         if let colorHex { board.colorHex = colorHex }
         save()
     }
 
     func rename(_ board: Pinboard, to newName: String) {
+        guard confirmExists(board) else { return }
         let oldName = board.name
         board.name = newName
         guard save() else { return }
@@ -903,6 +918,7 @@ final class AppModel {
     /// 返回有没有删成。没删成时板和里面的条目都原样还在
     @discardableResult
     func delete(_ board: Pinboard) -> Bool {
+        guard confirmExists(board) else { return false }
         let id = board.persistentModelID
         let name = board.name
         // 关系是 nullify：删板不删条目，条目回到历史。
@@ -921,14 +937,17 @@ final class AppModel {
         // 而 nullify 既不删条目也不改 `createdAt`，所以**换不了人**。
         // 要刷是因为 `ClipSnapshot.isPinned` 变了——小尺寸上那枚图钉该没了。
         refreshWidgets()
-        // iPad 分栏：侧栏还选着这个板的话，detail 列会继续拿着一个已失效的模型对象重算 body，
-        // 读 name / items 时命中 SwiftData 的「model instance was invalidated」。复位到历史。
-        if sidebarSelection == .pinboard(id) {
-            sidebarSelection = .history(nil)
-            selectedTab = .history
-        }
+        leaveSidebarSelection(of: id)
         toast.show(String(localized: "Pinboard deleted"), symbol: "trash.fill")
         return true
+    }
+
+    /// iPad 分栏：侧栏还选着已经没了的板的话，detail 列会继续拿着一个已失效的模型对象重算 body，
+    /// 读 name / items 时命中 SwiftData 的「model instance was invalidated」。复位到历史。
+    private func leaveSidebarSelection(of id: PersistentIdentifier) {
+        guard sidebarSelection == .pinboard(id) else { return }
+        sidebarSelection = .history(nil)
+        selectedTab = .history
     }
 
     // MARK: - 设置

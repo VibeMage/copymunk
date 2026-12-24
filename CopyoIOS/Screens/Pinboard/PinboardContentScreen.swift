@@ -175,6 +175,8 @@ struct PinboardContentScreen: View {
     /// iPad 分栏里 `dismiss()` 更是空操作，只能靠 `isDeleting` 把读取全部挡掉
     /// （detail 列的复位由 `AppModel.delete(_ board:)` 负责）。
     private func deleteBoard() {
+        // 确认框开着的时候已经被别的设备删掉了：没什么可删的，离开这一页
+        guard model.confirmExists(board) else { return dismiss() }
         deletingName = board.name
         isDeleting = true
         let selection = model.sidebarSelection
