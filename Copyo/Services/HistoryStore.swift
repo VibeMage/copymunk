@@ -53,6 +53,8 @@ final class HistoryStore {
     private static let checkInterval: TimeInterval = 5
     /// 空间没变多也隔这么久试一次：存不下的原因不一定是空间
     private static let retryInterval: TimeInterval = 60
+    /// 剩余空间比这多就不用试写
+    private static let ampleSpace: UInt64 = 64 * 1_048_576
     /// 剩余空间平时就有零碎的起伏，多出这么多才算
     private static let spaceGained: UInt64 = 1_048_576
     /// 上次试的时候的剩余空间，和是什么时候试的
@@ -274,6 +276,7 @@ final class HistoryStore {
     }
 
     func unpin(_ item: ClipItem) throws {
+        try checkReady()
         try releasing([item]) { item.pinboard = nil }
     }
 
@@ -287,13 +290,17 @@ final class HistoryStore {
     }
 
     func deletePinboard(_ pinboard: Pinboard) throws {
+        try checkReady()
         try releasing(pinboard.items ?? []) { context.delete(pinboard) }
     }
 
     /// 删除一条，返回撤销时要用的内容
     func delete(_ item: ClipItem) throws -> DeletedClip {
+        let heldIndex = held.firstIndex { $0.item === item }
+        // 手里那条不在库里，磁盘满着也删得掉
+        if heldIndex.map({ held[$0].replaces != nil }) ?? true { try checkReady() }
         var deleted = DeletedClip(item)
-        if let index = held.firstIndex(where: { $0.item === item }) {
+        if let index = heldIndex {
             // 库里那条同样的内容一起删，不然它会从底下冒出来
             if let row = held[index].replaces.flatMap(row) {
                 deleted.pinboardID = row.pinboard?.persistentModelID
@@ -341,6 +348,7 @@ final class HistoryStore {
     /// 清空历史：删掉所有没固定到 Pinboard 的，手里的也算。已固定的条目与 Pinboard 本身都保留
     func clearUnpinned() throws {
         do {
+            try checkReady()
             let items = try context.fetch(FetchDescriptor<ClipItem>(predicate: #Predicate { $0.pinboard == nil }))
             try remove(items)
         } catch {
@@ -352,6 +360,7 @@ final class HistoryStore {
     /// 「删除所有数据」：条目和 Pinboard 在同一次保存里删，读不出来也算没删成。手里的一起丢掉
     func removeAll() throws {
         do {
+            try checkReady()
             let items = try context.fetch(FetchDescriptor<ClipItem>())
             let boards = try context.fetch(FetchDescriptor<Pinboard>())
             let ids = Set(items.map(\.persistentModelID))
@@ -374,7 +383,11 @@ final class HistoryStore {
     }
 
     /// 现在能不能动库，不能就抛错，什么都还没碰
+    ///
+    /// 磁盘一点不剩时，去读对象上还没取出来的字段会直接闪退，`do/catch` 接不住。所以凡是要先读条目或
+    /// Pinboard 的动作，读之前都要先过这一关
     func checkReady() throws {
+        if let storeURL, freeSpace < Self.ampleSpace, CopyoStore.isStorageFull(at: storeURL) { throw SaveFailure(isStorageFull: true) }
         guard needsSettling else { return }
         // 各读成一条，没撤干净的改动才真正作废。读不成就不能存
         var item = FetchDescriptor<ClipItem>()

@@ -959,6 +959,8 @@ struct PanelRootView: View {
     }
 
     private func deletePinboard(_ pinboard: Pinboard) {
+        // 下面就要读它的条目
+        guard attempt({ try history.checkReady() }) else { return }
         let items = pinboard.items ?? []
         // 预览窗会挡住确认框（控制器那边已经收起），这里的状态跟着对齐
         previewOpen = false
