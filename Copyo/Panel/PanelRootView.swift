@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import CopyoCore
 import SwiftData
 import SwiftUI
@@ -15,6 +16,7 @@ struct PanelRootView: View {
     @Environment(\.controlActiveState) private var controlActiveState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.layoutDirection) private var layoutDirection
     @Query(sort: \ClipItem.createdAt, order: .reverse) private var allItems: [ClipItem]
     @Query(sort: \Pinboard.sortIndex) private var pinboards: [Pinboard]
 
@@ -636,7 +638,7 @@ struct PanelRootView: View {
         let items = visibleItems
         let command = press.modifiers.contains(.command)
 
-        if command, let digit = Int(press.characters), (1...9).contains(digit) {
+        if command, let digit = Self.digit(of: press) {
             // ⌘1–9：直接复制第 N 张并收起（第 18(c) 条）
             if let item = items[safe: digit - 1] { actions.copy(item, false) }
             return .handled
@@ -661,11 +663,10 @@ struct PanelRootView: View {
         }
 
         switch press.key {
-        case .leftArrow:
-            moveSelection(-1, count: items.count)
-            return .handled
-        case .rightArrow:
-            moveSelection(1, count: items.count)
+        case .leftArrow, .rightArrow:
+            // 从右到左的语言里卡片是从右往左排的：方向键跟着画面走，不跟着序号走
+            let forward: KeyEquivalent = layoutDirection == .rightToLeft ? .leftArrow : .rightArrow
+            moveSelection(press.key == forward ? 1 : -1, count: items.count)
             return .handled
         case .home:
             selectFromKeyboard(0)
@@ -704,6 +705,25 @@ struct PanelRootView: View {
             return .ignored
         }
     }
+
+    /// ⌘1–9 里的那个数字，不是就返回 nil。先认字符；字符不是 1–9 时再认键位：
+    /// 法语等布局不按 Shift 时数字键给的是 `&é"'(…`，阿拉伯语小键盘给的是阿拉伯数字。
+    /// 键位只在没有同时按别的修饰键时算，⌘⇧3、⌥⌘3 之类各布局原来是什么还是什么
+    private static func digit(of press: KeyPress) -> Int? {
+        if let digit = Int(press.characters), (1...9).contains(digit) { return digit }
+        guard press.modifiers.isDisjoint(with: [.shift, .option, .control]),
+              let event = NSApp.currentEvent, event.type == .keyDown else { return nil }
+        return digitKeyCodes[event.keyCode]
+    }
+
+    private static let digitKeyCodes: [UInt16: Int] = {
+        let codes = [
+            [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9],
+            [kVK_ANSI_Keypad1, kVK_ANSI_Keypad2, kVK_ANSI_Keypad3, kVK_ANSI_Keypad4, kVK_ANSI_Keypad5,
+             kVK_ANSI_Keypad6, kVK_ANSI_Keypad7, kVK_ANSI_Keypad8, kVK_ANSI_Keypad9],
+        ]
+        return Dictionary(uniqueKeysWithValues: codes.flatMap { row in row.enumerated().map { (UInt16($1), $0 + 1) } })
+    }()
 
     private static let backTab = KeyEquivalent("\u{19}")
     private static let backspace = KeyEquivalent("\u{7F}")

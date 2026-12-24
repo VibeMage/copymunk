@@ -15,11 +15,12 @@ final class SlidePanel: NSPanel {
     /// 面板的 onKeyPress 根本收不到；先输入搜索词、再删卡，⌘Z 撤掉的是那串字而不是删除（2026-10-23 实测）。
     /// 窗口的 performKeyEquivalent 排在主菜单之前，在这里先接住。输入法组字时不拦，⌘Z 归输入法。
     /// 认按住 ⌘ 时的字母，不认 `charactersIgnoringModifiers`：后者也不看 ⌘，俄语、韩语、阿拉伯语等布局下
-    /// 得到的是那个键自己的字母，永远不是 z。大写锁定也要去掉：「俄语 – PC」等几种布局在 ⌘ 加大写锁定时又变回本地字母
+    /// 得到的是那个键自己的字母，永远不是 z。大写锁定也要去掉：「俄语 – PC」等几种布局在 ⌘ 加大写锁定时又变回本地字母。
+    /// 改键、远程控制工具合成的按键会写明字母是 z、键位却填了别的，上面那种按键位查出来的不对，所以事件自己写的字母也认
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.type == .keyDown,
            event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock) == .command,
-           event.characters(byApplyingModifiers: .command)?.lowercased() == "z",
+           [event.characters(byApplyingModifiers: .command), event.characters].contains(where: { $0?.lowercased() == "z" }),
            !((firstResponder as? NSTextView)?.hasMarkedText() ?? false),
            undoDelete?() == true {
             return true
