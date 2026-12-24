@@ -154,7 +154,9 @@ struct SettingsToggleRow<Lead: View>: View {
     @ViewBuilder var lead: Lead
 
     var body: some View {
-        SettingsRow(title: title, subtitle: subtitle, labelTapAction: { isOn.toggle() }, subtitleButton: subtitleButton, lead: { lead }, trailing: {
+        // 副文下面有按钮时只有开关本身能拨：副文是照着做的说明，点它、或者没点准按钮，都不该把开关拨掉
+        SettingsRow(title: title, subtitle: subtitle, labelTapAction: subtitleButton == nil ? { isOn.toggle() } : nil,
+                    subtitleButton: subtitleButton, lead: { lead }, trailing: {
             Toggle(isOn: $isOn) { title }
                 .toggleStyle(.switch)
                 .labelsHidden()

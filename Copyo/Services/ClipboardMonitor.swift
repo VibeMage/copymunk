@@ -232,11 +232,17 @@ final class ClipboardMonitor {
     /// 读出要记的内容；什么都没有，或者没有我们认得的种类，返回 nil。
     /// 每读一样都可能弹框（`mayAskOnce`），所以先读 `types` 里写明有的那一种，读完一看已经不让读了就停
     private static func readClip(from pb: NSPasteboard, types: [NSPasteboard.PasteboardType], mayAskOnce: Bool) -> Clip? {
-        // 来源 App 刚清空、还没写内容：别为空的剪贴板用掉这一次
-        if mayAskOnce, types.isEmpty { return nil }
-        if mayAskOnce, let kind = Kind.allCases.first(where: { types.contains($0.type) }) {
-            let clip = read(kind, from: pb)
-            if clip != nil || ClipboardAccess.isBlocked { return clip }
+        if mayAskOnce {
+            if let kind = Kind.allCases.first(where: { types.contains($0.type) }) {
+                let clip = read(kind, from: pb)
+                if clip != nil || ClipboardAccess.isBlocked { return clip }
+            } else {
+                // 四种都没有，下面逐样去读只会白白用掉这一次。能转成图片的（其余格式系统会自己补上 TIFF，
+                // 实际只剩 PDF）直接读；不认得的、来源 App 刚清空还没写内容的，都不读
+                guard let type = types.first(where: { NSImage.imageTypes.contains($0.rawValue) }) else { return nil }
+                let image = type == .pdf ? pb.data(forType: .pdf).flatMap { NSImage(data: $0) } : NSImage(pasteboard: pb)
+                return image?.tiffRepresentation.map(Clip.tiff)
+            }
         }
         for kind in Kind.allCases {
             if let clip = read(kind, from: pb) { return clip }
