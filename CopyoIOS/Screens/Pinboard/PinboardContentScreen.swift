@@ -143,7 +143,7 @@ struct PinboardContentScreen: View {
         .toolbarTitleMenu { boardMenu }
         .overlay(alignment: .topTrailing) { demoMenuPreview }
         .renamePinboardAlert(isPresented: $showsRename, currentName: displayName) { newName in
-            model.rename(board, to: newName)
+            ifStillExists { model.rename(board, to: newName) }
         }
         .newPinboardAlert(isPresented: $showsNewPinboard) { name in
             _ = model.createPinboard(named: name,
@@ -168,6 +168,11 @@ struct PinboardContentScreen: View {
             ClipDetailScreen(item: item)
                 .navigationTransition(.zoom(sourceID: item.persistentModelID, in: zoomNamespace))
         }
+    }
+
+    /// 这个板被别的设备删掉之后，留在这一页只会继续读一个失效的对象，提示过就退出去
+    private func ifStillExists(_ change: () -> Void) {
+        if model.confirmExists(board) { change() } else { dismiss() }
     }
 
     /// 与 `ClipDetailScreen` 的删除对齐：先退出、等返回动画走完再删。
@@ -424,12 +429,12 @@ struct PinboardContentScreen: View {
     // 两个 Binding 的 getter 会随菜单一起重算，删除流程里同样不能碰模型
     private var iconBinding: Binding<String> {
         Binding(get: { isDeleting ? PinboardAppearance.defaultSymbol : PinboardAppearance.symbol(for: board) },
-                set: { model.setAppearance(of: board, iconName: $0) })
+                set: { symbol in ifStillExists { model.setAppearance(of: board, iconName: symbol) } })
     }
 
     private var colorBinding: Binding<String> {
         Binding(get: { isDeleting ? PinboardAppearance.palette[0] : PinboardAppearance.colorHex(for: board) },
-                set: { model.setAppearance(of: board, colorHex: $0) })
+                set: { hex in ifStillExists { model.setAppearance(of: board, colorHex: hex) } })
     }
 
     // MARK: - 截图辅助

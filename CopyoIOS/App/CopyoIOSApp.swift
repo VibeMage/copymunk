@@ -44,12 +44,16 @@ struct CopyoIOSApp: App {
             guard phase == .active else { return }
             // 打不开的原因可能已经过去（设备刚解锁、腾出了空间），先静默再试一次
             guard !model.isLibraryUnavailable else {
-                Task { if await !reopenLibrary() { activate() } }
+                Task { if await !reopenLibrary(), isInForeground { activate() } }
                 return
             }
             activate()
         }
     }
+
+    /// 重新开库要花一会儿，这期间可能已经切走了。后台读不了剪贴板，用户按过的一键保存也不能在那时用掉，
+    /// 等下次激活再做
+    private var isInForeground: Bool { UIApplication.shared.applicationState != .background }
 
     private func activate() {
         model.handleScenePhaseActive()
@@ -61,7 +65,11 @@ struct CopyoIOSApp: App {
     /// 历史页一取又失败，两个页面来回跳。回到前台和用户点「重试」可能撞在一起，只做一次
     private func reopenLibrary() async -> Bool {
         if let reopening { return await reopening.value }
+        // 刚刚自动恢复，用户又点到了正在收起的「重试」：已经好了，不再开第二份
+        guard model.isLibraryUnavailable else { return true }
         let task = Task {
+            let background = BackgroundTime()
+            defer { background.end() }
             let bootstrap = StoreBootstrap.make(launch: launch)
             guard !bootstrap.isLibraryUnavailable else {
                 model.isStorageFull = bootstrap.isStorageFull
@@ -96,14 +104,19 @@ struct CopyoIOSApp: App {
     /// 逐个替换容易漏；打不开时旧的那个手上本来就没有值得留的东西
     private func adopt(_ bootstrap: StoreBootstrap) {
         let reopened = AppModel(bootstrap: bootstrap, launch: launch)
+        // 打不开时从系统搜索点进来的那一条，换好之后接着打开
+        reopened.pendingDetailItemID = model.pendingDetailItemID
         model = reopened
-        reopened.resumeAfterReopening()
-        reopened.retryPendingQuickSaveShortly()
+        WidgetRefresher.reloadRecentClips()
+        // 补上一直没做的那次激活：打不开期间没读过剪贴板，此刻手上那份正好补存
+        if isInForeground { activate() }
     }
 
     /// 用着用着才发现库读不出来：换成「打不开」那一页，不然历史看上去是空的
     private func closeLibrary() {
         guard !model.isLibraryUnavailable, let error = model.libraryFailure else { return }
-        model = AppModel(bootstrap: .unavailable(error, at: try? CopyoStore.appGroupStoreURL()), launch: launch)
+        let closed = AppModel(bootstrap: .unavailable(error, at: try? CopyoStore.appGroupStoreURL()), launch: launch)
+        closed.pendingDetailItemID = model.pendingDetailItemID
+        model = closed
     }
 }

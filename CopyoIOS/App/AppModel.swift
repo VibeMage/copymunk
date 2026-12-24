@@ -357,6 +357,8 @@ final class AppModel {
         while true {
             // 在后台时读不出来不能说明什么，等回到前台
             while UIApplication.shared.applicationState == .background { try? await Task.sleep(for: .seconds(1)) }
+            let background = BackgroundTime()
+            defer { background.end() }
             do {
                 try await CopyoStore.checkEveryClipReadable(container)
                 break
@@ -375,15 +377,6 @@ final class AppModel {
     private func sayLibraryIsUnreadable(_ error: Error) {
         toast.show(String(localized: "Can't open your history"), symbol: "exclamationmark.triangle.fill", kind: .warning)
         Task { await libraryReadFailed(error) }
-    }
-
-    /// 重新开库成功、本对象刚接手时调一次：补上一直没做的那次激活
-    /// （打不开期间没读过剪贴板，此刻手上那份正好补存），并让小组件重新取数
-    func resumeAfterReopening() {
-        WidgetRefresher.reloadRecentClips()
-        // 逐条检查要花一会儿，这期间可能已经切走了。后台读不了剪贴板，等下次激活再做
-        guard UIApplication.shared.applicationState != .background else { return }
-        handleScenePhaseActive()
     }
 
     // MARK: - 搜索防抖
@@ -702,7 +695,12 @@ final class AppModel {
     /// 少了这一步，下次回前台会把自己刚写进去的内容再存一遍。
     func copyAllAsPlainText(_ items: [ClipItem]) {
         // 菜单开着时别的设备删掉的不能再读，见 `confirmExists`
-        let stored = Set((try? modelContext.fetchIdentifiers(FetchDescriptor<ClipItem>())) ?? [])
+        let stored: Set<PersistentIdentifier>
+        do {
+            stored = Set(try modelContext.fetchIdentifiers(FetchDescriptor<ClipItem>()))
+        } catch {
+            return sayLibraryIsUnreadable(error)
+        }
         let text = items
             .filter { stored.contains($0.persistentModelID) }
             .compactMap { item -> String? in
