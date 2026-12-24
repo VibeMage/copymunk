@@ -58,6 +58,8 @@ struct PanelRootView: View {
     @State private var syncIndicator: SyncIndicator = .hidden
     @State private var pinboardChipFrame: CGRect = .zero
     @State private var currentCardFrame: CGRect = .zero
+    /// 正在进行的这一串连点里，已经有一下点垃圾桶删了卡（见 deleteClicked）
+    @State private var clickRunDeleted = false
     @State private var searchHovering = false
     /// 换了一批卡（换筛选、改搜索词、再次呼出）就加一：卡片据此清掉悬停态。卡片在静止的指针底下换走时
     /// SwiftUI 不补发离开事件，悬停的动作簇会留在一张根本不在指针下的卡上（2026-10-23 实测）
@@ -473,7 +475,7 @@ struct PanelRootView: View {
         return ClipCardView(item: item,
                      state: state,
                      onPinButton: { togglePin(item, at: nil) },
-                     onDelete: { delete(item) },
+                     onDelete: { deleteClicked(item) },
                      now: now,
                      highlight: search,
                      hoverEpoch: hoverEpoch,
@@ -668,12 +670,30 @@ struct PanelRootView: View {
     /// 两下之间的微动容忍也比系统严，常要点好几下才复制上。
     /// 第二下只在落到当前卡上时收起：第一下若把半露的卡滚开，第二下落到邻卡，就按单击处理这张邻卡
     private func cardClicked(_ item: ClipItem, at index: Int) {
-        if (NSApp.currentEvent?.clickCount ?? 1) >= 2, index == selectedIndex {
+        let clicks = Self.clickCount
+        if clicks >= 2, clickRunDeleted { return }
+        clickRunDeleted = false
+        if clicks >= 2, index == selectedIndex {
             actions.copy(item, false)
         } else {
             selectedIndex = index
             actions.copyKeepingOpen(item)
         }
+    }
+
+    /// 垃圾桶按钮。连点两下只删一张：第一下删完，后一张补到静止的指针底下，第二下会落在它身上——
+    /// 点在卡上就被当成双击，复制它并收起面板；动作簇已经跟着出来的话，又会把它也删掉。
+    /// 所以这一串连点里已经删过一张，后面的几下都不算
+    private func deleteClicked(_ item: ClipItem) {
+        if Self.clickCount >= 2, clickRunDeleted { return }
+        clickRunDeleted = true
+        delete(item)
+    }
+
+    /// 当前这一下是连点里的第几下。不是鼠标触发的（旁白、键盘）算 1：别的事件读 `clickCount` 会抛异常
+    private static var clickCount: Int {
+        guard let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(event.type) else { return 1 }
+        return event.clickCount
     }
 
     /// 键盘移动当前卡：记下来源，`onChange(of: selectedIndex)` 据此滚到可视中央。
