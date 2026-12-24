@@ -34,6 +34,8 @@ final class ClipboardMonitor {
         var waitingSince: TimeInterval
         /// 看见这次变化之前的前台 App（见 `front`）。内容可能晚几秒才来，那时用户也许已经切走了
         let source: Source
+        /// 看见它之前卡住过，说不准是换前台之前还是之后复制的，见 `stallLimit`
+        let isUncertain: Bool
         /// 已经读到、还没入库的内容
         var clip: Clip?
         var types: [NSPasteboard.PasteboardType] = []
@@ -57,6 +59,8 @@ final class ClipboardMonitor {
     /// 该记的又会漏掉。所以每次换前台都先看一眼剪贴板（`appActivated`），看完才换成新的
     private var front = Source(nil)
     private var activation: NSObjectProtocol?
+    /// 上一次看剪贴板的时间
+    private var lastLook: TimeInterval = 0
 
     private enum Clip {
         case files([String])
@@ -83,6 +87,10 @@ final class ClipboardMonitor {
 
     /// 要兜住 2 秒的间隔，留一点轮询和系统繁忙的余量
     private static let emptyPatience: TimeInterval = 3
+    /// 隔了这么久才看下一次，说明主线程卡住过（或者系统放慢了计时器）。换前台的通知也跟着晚到，`front` 就靠不住了：
+    /// 可能已经切进忽略名单里的 App 又复制了密码，却还当成上一个 App 的。这样的变化先等积压的通知到齐，
+    /// 这期间前台出现过名单里的 App 就不记：宁可漏记一条，也不能把密码记进来
+    private static let stallLimit: TimeInterval = 0.45
     /// 比轮询间隔略短：正好是「下一次看」
     private static let quietPeriod: TimeInterval = 0.25
 
@@ -100,6 +108,7 @@ final class ClipboardMonitor {
         guard timer == nil else { return }
         access.update()
         front = Source(NSWorkspace.shared.frontmostApplication)
+        lastLook = ProcessInfo.processInfo.systemUptime
         activation = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] note in
@@ -124,7 +133,7 @@ final class ClipboardMonitor {
 
     /// 通知到的时候前台已经换了，这之前的变化还是上一个 App 的
     private func appActivated(_ app: NSRunningApplication?) {
-        checkPasteboard()
+        checkPasteboard(activated: app)
         front = Source(app)
     }
 
@@ -159,7 +168,7 @@ final class ClipboardMonitor {
     }
 
     /// 打开面板之前调用：刚复制的那条不等下一次轮询、也不等 quietPeriod，马上入库，打开就能看到。
-    /// 内容还没写进来的照旧接着等。要在 Copymunk 激活之前调用，否则来源会记成 Copymunk 自己，忽略名单也认不出来
+    /// 内容还没写进来的、说不准来源的（见 `stallLimit`）照旧接着等。要在 Copymunk 激活之前调用，否则来源会记成 Copymunk 自己，忽略名单也认不出来
     func captureNow() {
         // 没在记录（演示模式、历史打不开）时不读剪贴板
         guard timer != nil else { return }
@@ -179,13 +188,17 @@ final class ClipboardMonitor {
         for image in images { insertImage(image, png: Self.png(fromTIFF: image.tiff)) }
     }
 
-    private func checkPasteboard(waitsForQuiet: Bool = true) {
+    private func checkPasteboard(waitsForQuiet: Bool = true, activated: NSRunningApplication? = nil) {
         // 剪贴板没变也要看：提示要在改了系统设置之后自己出现、自己消失
         access.update()
         let pb = NSPasteboard.general
         // 先问谁在前台再看计数：计数没变，说明到问的那一刻为止都没有新的变化
+        let asked = ProcessInfo.processInfo.systemUptime
         let nowInFront = NSWorkspace.shared.frontmostApplication
         let changeCount = pb.changeCount
+        let now = ProcessInfo.processInfo.systemUptime
+        let wasStalled = now - lastLook > Self.stallLimit
+        lastLook = asked
         guard changeCount != settledChangeCount else {
             // 换前台的通知偶尔会漏（切换中的 App 退出了之类），平时靠这里对齐
             front = Source(nowInFront)
@@ -196,14 +209,19 @@ final class ClipboardMonitor {
         // 再打开时不会把关掉期间的最后一次复制补录进来（设置 · 通用，Preferences.captureEnabledKey）
         guard UserDefaults.standard.bool(forKey: Preferences.captureEnabledKey) else { return settle(changeCount) }
 
-        let now = ProcessInfo.processInfo.systemUptime
+        let ignored = ignoredBundleIDs
+        /// 说不准来源的，这期间前台出现过的 App 都算上
+        func isFromIgnored(_ held: Pending) -> Bool {
+            let suspects = [held.source.bundleID] + (held.isUncertain ? [nowInFront?.bundleIdentifier, activated?.bundleIdentifier] : [])
+            return !ignored.isDisjoint(with: suspects.compactMap { $0 })
+        }
         if pending?.changeCount != changeCount {
             // 上一次的内容还拿在手里，剪贴板就又变了：先存下来，连着复制两次不能少一次
-            savePendingClip()
-            pending = Pending(changeCount: changeCount, waitingSince: now, source: front)
+            if let held = pending, !isFromIgnored(held) { savePendingClip() }
+            pending = Pending(changeCount: changeCount, waitingSince: now, source: front, isUncertain: wasStalled && !ignored.isEmpty)
         }
         guard var current = pending else { return }
-        if let bundleID = current.source.bundleID, ignoredBundleIDs.contains(bundleID) { return settle(changeCount) }
+        if isFromIgnored(current) { return settle(changeCount) }
 
         // 不让读：连种类都不看（`.ask` 时每读一次就弹一次框），也不算处理过，允许之后再从头读
         guard !ClipboardAccess.isBlocked else { return holdWhileBlocked(current, now: now) }
@@ -238,7 +256,7 @@ final class ClipboardMonitor {
         if current.clip == nil {
             // 先读再看时限：主线程卡住过的话，这一次可能已经隔了很久
             if now - current.waitingSince >= Self.emptyPatience { settle(changeCount) }
-        } else if !waitsForQuiet || now - current.typesSince >= Self.quietPeriod {
+        } else if (!waitsForQuiet && !current.isUncertain) || now - current.typesSince >= Self.quietPeriod {
             savePendingClip()
             settle(changeCount)
         }
