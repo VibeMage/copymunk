@@ -17,6 +17,10 @@ struct SyncSettingsView: View {
     @AppStorage(DataEraser.cloudWipePendingKey) private var cloudWipePending = false
     @AppStorage(DataEraser.icloudCopyMayRemainKey) private var icloudCopyMayRemain = false
 
+    /// 刚在菜单里选了 iCloud、还在等用户确认。确认之前不写下新的方式；
+    /// 取消时清回 nil，菜单才会退回原来那一项（同 HistorySettingsView.chosenLimit）
+    @State private var pendingMode: String?
+
     private var mode: SyncMode { SyncMode(rawValue: syncModeRaw) ?? .off }
     private var cloudKitActive: Bool { AppDelegate.shared?.cloudKitActive ?? false }
 
@@ -29,13 +33,23 @@ struct SyncSettingsView: View {
             }
             SettingsFooter(modeDescription)
 
-            switch mode {
-            case .off:
-                EmptyView()
-            case .folder:
-                FolderSyncSections()
-            case .icloud:
-                CloudKitSyncSections(needsRestartToStart: needsRestartToStart)
+            if AppDelegate.shared?.storeUnavailable == true {
+                // 历史打不开时两种同步都停着，下面那些「已同步」「历史一条不少」此刻都不成立
+                SettingsGroup {
+                    SettingsRow(title: Text("Can’t open your history"),
+                                subtitle: Text(verbatim: AppDelegate.shared?.storeTrouble.explanation ?? ""),
+                                lead: { SettingsStatusIcon(symbol: "exclamationmark.triangle.fill", color: CopyoTheme.warning) },
+                                trailing: { Button("Try Again") { AppDelegate.shared?.retryStore() } })
+                }
+            } else {
+                switch mode {
+                case .off:
+                    EmptyView()
+                case .folder:
+                    FolderSyncSections()
+                case .icloud:
+                    CloudKitSyncSections(needsRestartToStart: needsRestartToStart)
+                }
             }
 
             if cloudWipePending || icloudCopyMayRemain {
@@ -56,7 +70,7 @@ struct SyncSettingsView: View {
     }
 
     private var modePicker: some View {
-        Picker(selection: $syncModeRaw) {
+        Picker(selection: Binding { pendingMode ?? syncModeRaw } set: { choose($0) }) {
             Text("Off").tag(SyncMode.off.rawValue)
             Text("Shared Folder").tag(SyncMode.folder.rawValue)
             Text(verbatim: "iCloud").tag(SyncMode.icloud.rawValue)
@@ -66,6 +80,16 @@ struct SyncSettingsView: View {
         .labelsHidden()
         .pickerStyle(.menu)
         .frame(width: 132)
+        .onChange(of: pendingMode) { _, picked in
+            guard let picked else { return }
+            // 等菜单收完再问，也不占住主队列，理由同 HistorySettingsView
+            RunLoop.main.perform(inModes: [.default]) {
+                MainActor.assumeIsolated {
+                    if HistoryLimit.confirmTurningOnICloud() { syncModeRaw = picked }
+                    pendingMode = nil
+                }
+            }
+        }
         .onChange(of: syncModeRaw) { oldValue, newValue in
             // 文件夹同步的计时器立刻跟着起停；iCloud 那一路要等重启才换容器
             AppDelegate.shared?.syncService.updateActivation()
@@ -81,6 +105,14 @@ struct SyncSettingsView: View {
                   cloudKitActive else { return }
             // 让 SwiftUI 把这次更新走完再开模态循环
             DispatchQueue.main.async { confirmStopCloudKit() }
+        }
+    }
+
+    private func choose(_ picked: String) {
+        if picked == SyncMode.icloud.rawValue, syncModeRaw != picked, HistoryLimit.needsConfirmationForICloud {
+            pendingMode = picked
+        } else {
+            syncModeRaw = picked
         }
     }
 
@@ -120,9 +152,7 @@ struct SyncSettingsView: View {
             : String(localized: "Until Copymunk restarts, this Mac keeps sending your clipboard history to your iCloud private database. If you don’t restart now, Copymunk keeps using iCloud sync for the rest of this session.")
         alert.addButton(withTitle: String(localized: "Restart Copymunk"))
         alert.addButton(withTitle: String(localized: "Not Now"))
-        // 关掉对话框不该顺手把应用退掉：Return 给「稍后」
-        alert.buttons[0].keyEquivalent = ""
-        alert.buttons[1].keyEquivalent = "\r"
+        alert.requireClick()
         NSApp.activate(ignoringOtherApps: true)
         let wantsRestart = alert.runModal() == .alertFirstButtonReturn
         if wantsRestart, AppDelegate.shared?.restartForSyncChange() == true { return }
@@ -272,7 +302,7 @@ private struct FolderSyncedRow: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            SettingsRow(title: isSynced ? Text("Synced") : Text("Not synced yet"),
+            SettingsRow(title: isSynced ? Text("Synced") : incomplete ? Text("Last sync didn’t finish") : Text("Not synced yet"),
                         // 图标形状跟同步方式走（第八节第 13/14 条，与面板顶栏同步格同一个 folder）；
                         // 成功绿只属于「已同步 · 时间」，一次都没同步过时用中性灰，别提前报喜
                         lead: { SettingsStatusIcon(symbol: "folder",
@@ -372,7 +402,10 @@ private struct FolderSyncSections: View {
             }
             if lostAccess {
                 SettingsSeparator()
-                FolderUnreachableRow(reason: Text("The folder was moved or renamed, or Copymunk lost permission to it.")) {
+                // 书签解析得通、进得去，却记着「没权限」：文件夹还在，只是写不进去
+                FolderUnreachableRow(reason: folderPath != nil
+                    ? Text("Copymunk can’t write to this folder.")
+                    : Text("The folder was moved or renamed, or Copymunk lost permission to it.")) {
                     chooseFolder()
                 }
             } else if folderPath != nil {
@@ -497,8 +530,9 @@ private struct FolderSyncSections: View {
     }
 
     private var unreachableReason: Text {
-        // 默认位置够得着、却写不进去时，不能说成「iCloud Drive 没开」
-        syncFolderOverride.isEmpty && !available
+        // 够得着却记着「没权限」：文件夹还在，只是写不进去，不能说成「被移走」或「iCloud Drive 没开」
+        if available { return Text("Copymunk can’t write to this folder.") }
+        return syncFolderOverride.isEmpty
             ? Text("iCloud Drive is turned off on this Mac. Turn it on in System Settings, or choose another folder.")
             : Text("The folder was moved or renamed, or Copymunk lost permission to it.")
     }

@@ -19,6 +19,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 这次启动解析出来的数据库位置。defaultStoreURL() 会建目录、还会跑一次旧库搬迁，
     /// 不适合在「删除所有数据」的对话框里反复调用，所以启动时存下来。
     private(set) var storeURL: URL?
+    /// 磁盘上的历史打不开，container 只是撑住界面的空内存库。这期间不记录、不同步，
+    /// 面板、菜单栏和设置里凡是会动到历史的地方都改为说明这件事。演示模式不算
+    private(set) var storeUnavailable = false
+    /// 打不开是不是因为空间不足。每次重试没成都重新判断：原因可能已经变了
+    let storeTrouble = StoreTrouble()
+    /// 「历史打不开」那几个框是从哪个 App 上弹出来的，走完之后焦点还给它（StoreRecovery）
+    var appBehindRecovery: NSRunningApplication?
     private let hotkey = HotkeyManager()
     /// 当前保存的全局快捷键的注册结果（含冲突探测，见 HotkeyManager.register）。
     /// 启动时就冲突的话，设置 · 快捷键页据此亮警示
@@ -32,8 +39,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.shared = self
 
+        // 历史上限不注册默认值：注册了就分不出「选了 500」和「没选过」（HistoryLimit.current）
         UserDefaults.standard.register(defaults: [
-            "historyLimit": 500,
             "plainTextPaste": false,
         ])
         Preferences.registerDefaults()
@@ -53,55 +60,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         do {
             // -demoData：内存容器 + 设计稿样例，绝不碰真实数据库（design-spec 7.5.13）
-            guard !demo else { throw DemoModeMarker() }
-            let storeURL = try CopyoStore.defaultStoreURL()
-            self.storeURL = storeURL
-            // 「删除所有数据」的收尾：SQLite 不会把释放的页清零，行删掉了正文还能从文件里
-            // 捞出来（实测 400 条擦除后还剩 83 条可读，-wal 里另有 240 条）。容器一建起来
-            // 就没有关闭的 API，所以只能趁现在、在 makeContainer 之前把库文件整个删掉重建。
-            // 先清标记再动文件：万一删到一半出事，下次启动不会卡在同一步上反复重来。
-            if UserDefaults.standard.bool(forKey: DataEraser.pendingScrubKey) {
-                UserDefaults.standard.set(false, forKey: DataEraser.pendingScrubKey)
-                CopyoStore.destroyStore(at: storeURL)
-            }
-            // 没有 iCloud entitlement 时 SwiftData 照样能建出 CloudKit 容器，只是一个字节都传不出去，
-            // 下面的 catch 永远抓不到，所以必须自己先判一次并把原因写给设置页。
-            let wantsCloudKit = syncMode == .icloud && CloudSyncStatus.hasCloudKitEntitlement
-            if syncMode == .icloud && !wantsCloudKit {
-                CloudSyncStatus.record(containerError: String(localized: "This copy of Copymunk is not signed for iCloud sync."))
-            }
-            do {
-                container = try CopyoStore.makeContainer(url: storeURL, cloudKit: wantsCloudKit)
-                cloudKitActive = wantsCloudKit
-                if wantsCloudKit {
-                    // 这份库被 CloudKit 镜像打开过。「删除所有数据」要靠它判断云端是不是
-                    // 有一份这次会话够不着的副本——够不着的时候既不能吹「一起删了」，
-                    // 也不能删库文件。
-                    UserDefaults.standard.set(true, forKey: DataEraser.everMirroredKey)
-                }
-            } catch where wantsCloudKit {
-                // CloudKit 镜像建不起来（数据库结构不满足 CloudKit 要求、容器不可用等）：
-                // 退回同一个文件的本地容器，历史一条不少，只是这次启动不同步；
-                // 原因记下来给设置页显示，绝不能因此崩溃或落到内存库。
-                CloudSyncStatus.record(containerError: error.localizedDescription)
-                container = try CopyoStore.makeContainer(url: storeURL, cloudKit: false)
-            }
+            container = demo ? Self.makeInMemoryContainer() : try openStore(syncMode: syncMode)
         } catch {
-            // 数据库损坏等极端情况：退化为内存存储，保证应用可用（-demoData 也走这里）
-            let schema = Schema(CopyoSchema.models)
-            let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-            container = try! ModelContainer(for: schema, configurations: config)
+            // 数据库打不开：用一个空的内存库撑住界面，但不记录、不同步，并且明说（见 storeUnavailable）。
+            // 照常运行的话，新复制的内容退出就丢，空库还会盖掉同步文件夹里能用来恢复的那份快照
+            container = Self.makeInMemoryContainer()
+            storeUnavailable = true
+            checkStorage()
         }
         if demo {
             MacDemoData.populate(into: container.mainContext)
-        } else {
-            SourceColorMigration.runIfNeeded(context: container.mainContext)
         }
-
-        monitor = ClipboardMonitor(context: container.mainContext)
-        pasteService = PasteService(monitor: monitor)
-        panelController = PanelController(container: container, pasteService: pasteService)
-        syncService = SyncService(context: container.mainContext)
+        startServices()
 
         setupStatusItem()
         MainMenu.install()
@@ -116,29 +86,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         hotkeyStatus = hotkey.register(HotkeyConfig.load())
-        // -demoData 是拍截图用的内存库：不采集真实剪贴板、不同步，否则真实内容会混进截图、
-        // 样例数据也可能被快照同步写到别的 Mac 上
-        if !demo {
-            monitor.start()
-            syncService.updateActivation()
-        }
-
-        if demo {
-            // 演示模式不改动本机的 APNs 注册状态
-        } else if cloudKitActive {
-            // CloudKit 的远程变更靠静默推送下发。Copyo 是常驻菜单栏的应用，
-            // 一开就是好几天，不注册推送的话别的设备改了什么只有下次启动才看得到。
-            // 按 Apple 文档（Syncing a Core Data store with CloudKit），下行数据由系统
-            // 在后台完成，应用不需要把 didReceiveRemoteNotification 转发给容器。
-            NSApplication.shared.registerForRemoteNotifications()
-            observeRemoteChangesForLegacyColors()
-        } else {
-            // 这次会话不镜像到 CloudKit，就不该继续挂着推送注册。隐私政策里把 iCloud
-            // 那一段的推送写成「iCloud 方式专有」，不撤销的话那句话是假的。
-            // 注意它只撤销本机的 APNs 注册：CloudKit 自己在私有数据库里建的
-            // CKDatabaseSubscription 不受影响，Copyo 没有删除它的途径。
-            NSApplication.shared.unregisterForRemoteNotifications()
-        }
 
         // 自动化/截图辅助：-forceDark / -forceLight 强制深色 / 浅色外观；-showSettings 直接打开设置窗口；
         // -showPanel 启动即拉起面板（拍商店截图时用，省得去模拟 ⇧⌘V——
@@ -158,6 +105,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DebugSnapshot.runIfRequested()
 #endif
 
+        if storeUnavailable {
+            explainStoreUnavailable()
+        }
+
         // 首次启动：LSUIElement 应用没有窗口也没有 Dock 图标，
         // 不主动引导的话用户根本不知道快捷键的存在（演示模式不弹，也不置真实的完成标记）
         if !demo && !UserDefaults.standard.bool(forKey: "hasCompletedOnboarding") {
@@ -171,12 +122,120 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UserDefaults.standard.set(false, forKey: DataEraser.justErasedKey)
             let done = NSAlert()
             done.messageText = String(localized: "Everything on this Mac was deleted.")
-            if UserDefaults.standard.bool(forKey: DataEraser.syncFolderUnreachableKey) {
-                UserDefaults.standard.set(false, forKey: DataEraser.syncFolderUnreachableKey)
-                done.informativeText = String(localized: "Copymunk could not reach your sync folder, so the copy there was not deleted. Choose the folder again in Settings, or delete it yourself.")
+            // 重启之前同步文件夹删得怎么样，和不重启时当场说的是同一句
+            done.informativeText = Self.eraseNote(DataEraser.takeSyncFolderResult()) ?? ""
+            runEraseResult(done)
+        }
+    }
+
+    // MARK: - 数据库与依赖它的服务
+
+    /// 打开磁盘上的历史，打不开就抛错。启动时用一次；打不开时，「重试」和「备份并重新开始」再用
+    private func openStore(syncMode: SyncMode) throws -> ModelContainer {
+        let storeURL = try CopyoStore.defaultStoreURL()
+        self.storeURL = storeURL
+        // 「删除所有数据」的收尾：SQLite 不会把释放的页清零，行删掉了正文还能从文件里
+        // 捞出来（实测 400 条擦除后还剩 83 条可读，-wal 里另有 240 条）。容器一建起来
+        // 就没有关闭的 API，所以只能趁现在、在 makeContainer 之前把库文件整个删掉重建。
+        // 先清标记再动文件：万一删到一半出事，下次启动不会卡在同一步上反复重来。
+        if UserDefaults.standard.bool(forKey: DataEraser.pendingScrubKey) {
+            UserDefaults.standard.set(false, forKey: DataEraser.pendingScrubKey)
+            CopyoStore.destroyStore(at: storeURL)
+        }
+        // 没有 iCloud entitlement 时 SwiftData 照样能建出 CloudKit 容器，只是一个字节都传不出去，
+        // 下面的 catch 永远抓不到，所以必须自己先判一次并把原因写给设置页。
+        let wantsCloudKit = syncMode == .icloud && CloudSyncStatus.hasCloudKitEntitlement
+        if syncMode == .icloud && !wantsCloudKit {
+            CloudSyncStatus.record(containerError: String(localized: "This copy of Copymunk is not signed for iCloud sync."))
+        }
+        let opened: ModelContainer
+        do {
+            opened = try Self.makeReadableContainer(url: storeURL, cloudKit: wantsCloudKit)
+            cloudKitActive = wantsCloudKit
+            if wantsCloudKit {
+                // 这份库被 CloudKit 镜像打开过。「删除所有数据」要靠它判断云端是不是
+                // 有一份这次会话够不着的副本——够不着的时候既不能吹「一起删了」，
+                // 也不能删库文件。
+                UserDefaults.standard.set(true, forKey: DataEraser.everMirroredKey)
             }
-            NSApp.activate(ignoringOtherApps: true)
-            done.runModal()
+        } catch where wantsCloudKit {
+            // CloudKit 镜像建不起来（数据库结构不满足 CloudKit 要求、容器不可用等）：
+            // 退回同一个文件的本地容器，历史一条不少，只是这次启动不同步；
+            // 原因记下来给设置页显示，绝不能因此崩溃或落到内存库。
+            CloudSyncStatus.record(containerError: error.localizedDescription)
+            opened = try Self.makeReadableContainer(url: storeURL, cloudKit: false)
+        }
+        return opened
+    }
+
+    /// 建好容器，再真的读一次：文件头完好、里面的页坏了时容器照样建得出来，历史却一条都读不到。
+    /// 读不出来就抛错。autoreleasepool 保证抛出去之前这个半开着的容器已经释放、文件已经关上，
+    /// 接着才能把坏库移走
+    private static func makeReadableContainer(url: URL, cloudKit: Bool) throws -> ModelContainer {
+        try autoreleasepool {
+            let container = try CopyoStore.makeContainer(url: url, cloudKit: cloudKit)
+            try CopyoStore.checkReadable(container)
+            return container
+        }
+    }
+
+    /// 历史打不开之后再试一次。成功就把界面和服务整套换到真正的历史上，不用重启 App
+    func reopenStore() -> Bool {
+        CloudSyncStatus.clearErrors()
+        guard let opened = try? openStore(syncMode: SyncMode.current) else {
+            checkStorage()
+            return false
+        }
+        panelController.hideImmediately()
+        // 设置窗口拿着旧的内存库，下次打开时重建
+        settingsController?.close()
+        settingsController = nil
+        container = opened
+        storeUnavailable = false
+        startServices()
+        return true
+    }
+
+    private static func makeInMemoryContainer() -> ModelContainer {
+        let schema = Schema(CopyoSchema.models)
+        // cloudKitDatabase 必须显式 .none，理由同 CopyoStore.makeContainer：默认 .automatic 签了 entitlement 就镜像，
+        // 内存库照样会从 iCloud 拉回真实历史（-demoData 搜得到上周的条目），演示数据和删改也会被推上去
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        return try! ModelContainer(for: schema, configurations: config)
+    }
+
+    /// 按当前的 container 建好依赖它的服务并开始工作。启动时一次，历史重新打开之后再一次
+    private func startServices() {
+        let demo = MacDemoData.isEnabled
+        monitor = ClipboardMonitor(context: container.mainContext)
+        pasteService = PasteService(monitor: monitor)
+        panelController = PanelController(container: container, pasteService: pasteService)
+        syncService = SyncService(context: container.mainContext)
+
+        // -demoData 是拍截图用的内存库：不采集真实剪贴板、不同步，否则真实内容会混进截图、
+        // 样例数据也可能被快照同步写到别的 Mac 上。历史打不开时同样都不做
+        if !demo && !storeUnavailable {
+            SourceColorMigration.runIfNeeded(context: container.mainContext)
+            PinReleases.reconcile(in: container.mainContext)
+            monitor.start()
+            syncService.updateActivation()
+        }
+
+        if demo {
+            // 演示模式不改动本机的 APNs 注册状态
+        } else if cloudKitActive {
+            // CloudKit 的远程变更靠静默推送下发。Copyo 是常驻菜单栏的应用，
+            // 一开就是好几天，不注册推送的话别的设备改了什么只有下次启动才看得到。
+            // 按 Apple 文档（Syncing a Core Data store with CloudKit），下行数据由系统
+            // 在后台完成，应用不需要把 didReceiveRemoteNotification 转发给容器。
+            NSApplication.shared.registerForRemoteNotifications()
+            observeRemoteChangesForLegacyColors()
+        } else {
+            // 这次会话不镜像到 CloudKit，就不该继续挂着推送注册。隐私政策里把 iCloud
+            // 那一段的推送写成「iCloud 方式专有」，不撤销的话那句话是假的。
+            // 注意它只撤销本机的 APNs 注册：CloudKit 自己在私有数据库里建的
+            // CKDatabaseSubscription 不受影响，Copyo 没有删除它的途径。
+            NSApplication.shared.unregisterForRemoteNotifications()
         }
     }
 
@@ -207,6 +266,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication,
                      didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         CloudSyncStatus.record(pushError: "")
+    }
+
+    /// 入库要先等内容稳定下来（ClipboardMonitor.quietPeriod），图片还可能正在转码，刚复制完就退出的话那一条还没写。
+    /// 菜单、⌘Q、几条重启自己的路最后都走 NSApp.terminate，都经过这里。
+    /// 没在记录时它什么都不做；「删除所有数据」已经对齐过基线，删除前复制的不会又记回来
+    func applicationWillTerminate(_ notification: Notification) {
+        monitor?.saveBeforeQuitting()
     }
 
     /// 用户在 Applications 里再次双击 Copyo 时呼出面板（否则毫无反应，会以为应用坏了）
@@ -381,11 +447,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func clearHistory() {
+        guard !storeUnavailable else { return explainStoreUnavailable() }
         let alert = NSAlert()
         alert.messageText = String(localized: "Clear History?")
         alert.informativeText = String(localized: "This deletes every clipboard entry that isn’t pinned to a Pinboard. Pinned entries and Pinboards are kept — use Delete All Data to remove those too. This action cannot be undone.")
         alert.addButton(withTitle: String(localized: "Clear"))
         alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.requireClick()
         alert.alertStyle = .warning
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
@@ -401,16 +469,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSSound.beep()
             return
         }
+        // 打不开的库里还装着历史，这时「删除」会在下次启动时把它整个删掉，没有备份的机会
+        guard !storeUnavailable else { return explainStoreUnavailable() }
         let alert = NSAlert()
         alert.messageText = String(localized: "Delete All Data?")
         alert.informativeText = DataEraser.confirmationMessage
         alert.alertStyle = .critical
         alert.addButton(withTitle: String(localized: "Delete All"))
         alert.addButton(withTitle: String(localized: "Cancel"))
-        // NSAlert 默认把先加进去的那个按钮绑到 Return 上。销毁性操作不能是默认按钮：
-        // 随手敲一下回车就把全部数据删了。位置不变（销毁项在右），只改键。
-        alert.buttons[0].keyEquivalent = ""
-        alert.buttons[1].keyEquivalent = "\r"
+        alert.requireClick()
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         report(DataEraser.eraseAll())
@@ -418,7 +485,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 擦除结果一律要有回声：菜单栏这条路没有窗口，什么都不说的话用户会再按一次
     private func report(_ result: DataEraser.Result) {
-        guard result.outcome != .relaunching else { return }   // 进程马上就没了，弹窗没意义
+        guard result.outcome != .relaunching else { return }   // 进程马上就没了，弹窗没意义；重启之后再说
         let alert = NSAlert()
         switch result.outcome {
         case .relaunching:
@@ -437,23 +504,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.messageText = String(localized: "Everything on this Mac was deleted.")
             alert.informativeText = String(localized: "Quit Copymunk from the menu bar icon and open it again — it finishes clearing the database file on the next launch.")
         }
-        if result.syncFolderUnreachable {
-            alert.informativeText += " " + String(localized: "Copymunk could not reach your sync folder, so the copy there was not deleted. Choose the folder again in Settings, or delete it yourself.")
+        if let note = Self.eraseNote(result.syncFolder) {
+            alert.informativeText = [alert.informativeText, note].joinedSentences()
+        }
+        if result.outcome == .failed {
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+        } else {
+            runEraseResult(alert)
+        }
+    }
+
+    /// 同步文件夹里还留着东西时要补的那一句，没有就是 nil
+    private static func eraseNote(_ result: SyncService.EraseResult) -> String? {
+        switch result {
+        case .notApplicable, .erased:
+            nil
+        case .imagesRemain:
+            String(localized: "Some images were left in your sync folder. Copymunk could not delete them, or could not tell whether your other Macs still use them.")
+        case .noAccess:
+            String(localized: "Copymunk could not reach your sync folder, so the copy there was not deleted. Choose the folder again in Settings, or delete it yourself.")
+        }
+    }
+
+    /// 说删除的结果。旧历史的备份有没删掉的，就不能说「都删了」：换掉标题，列出还剩哪些
+    private func runEraseResult(_ alert: NSAlert) {
+        let left = DataEraser.backups
+        if !left.isEmpty {
+            alert.alertStyle = .critical
+            alert.messageText = String(localized: "Some history backups were not deleted")
+            let paths = left.map { ($0.path as NSString).abbreviatingWithTildeInPath }.joined(separator: "\n")
+            let note = String(localized: "Everything else on this Mac was deleted. These backups still contain your old history, so delete them yourself in Finder:\n\(paths)")
+            alert.informativeText = [note, alert.informativeText].filter { !$0.isEmpty }.joined(separator: "\n\n")
+            alert.addButton(withTitle: String(localized: "Got It"))
+            alert.addButton(withTitle: String(localized: "Show in Finder"))
         }
         NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
+        if alert.runModal() == .alertSecondButtonReturn {
+            NSWorkspace.shared.activateFileViewerSelecting(left)
+        }
     }
 
     /// CloudKit 那一路的后半程，由设置页那一行的按钮调用
     @objc func finishErasing() {
+        guard !storeUnavailable else { return explainStoreUnavailable() }
         let alert = NSAlert()
         alert.messageText = String(localized: "Finish erasing this Mac?")
         alert.informativeText = String(localized: "Copymunk restarts and clears the database file, so the entries you deleted cannot be recovered from this Mac. Anything the deletion has not reached in your iCloud private database stays there and will come back to this Mac.")
         alert.alertStyle = .critical
         alert.addButton(withTitle: String(localized: "Restart Copymunk"))
         alert.addButton(withTitle: String(localized: "Cancel"))
-        alert.buttons[0].keyEquivalent = ""
-        alert.buttons[1].keyEquivalent = "\r"
+        alert.requireClick()
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         guard DataEraser.finishScrub() == false else { return }
@@ -464,6 +565,3 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         failed.runModal()
     }
 }
-
-/// `-demoData` 时跳过真实库的哨兵错误：落进下面那个内存容器分支
-private struct DemoModeMarker: Error {}

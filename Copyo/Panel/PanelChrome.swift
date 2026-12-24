@@ -176,7 +176,9 @@ struct EmptyPlate: View {
 @MainActor
 final class PopupMenu: NSObject {
     enum Entry {
-        case item(title: String, symbol: String? = nil, checked: Bool = false, destructive: Bool = false, action: () -> Void)
+        /// `image` 优先于 `symbol`：Pinboard 行前的色点是预先画好的 NSImage（PinboardSwatch）
+        case item(title: String, symbol: String? = nil, image: NSImage? = nil, checked: Bool = false,
+                  destructive: Bool = false, action: () -> Void)
         case separator
     }
 
@@ -191,15 +193,30 @@ final class PopupMenu: NSObject {
             switch entry {
             case .separator:
                 menu.addItem(.separator())
-            case let .item(title, symbol, checked, destructive, action):
+            case let .item(title, symbol, image, checked, destructive, action):
                 let item = NSMenuItem(title: title, action: #selector(run(_:)), keyEquivalent: "")
                 item.target = owner
                 item.tag = owner.actions.count
                 owner.actions.append(action)
                 item.state = checked ? .on : .off
-                if let symbol {
+                if let image {
+                    item.image = image
+                } else if let symbol {
                     item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
                 }
+                // 链接 macOS 27 SDK 后 NSMenu 默认把菜单项图片全部藏起来（AppKit 头文件 preferredImageVisibility 一节），
+                // Pinboard 色点和「新建 Pinboard…」的加号都不见了。第 22 条要菜单项带图标，右键菜单也一直带着，这里显式要回来。
+                // Xcode 26 的 SDK 里没有这个属性，但用它编出来的 App 在 macOS 27 上照样会藏 SF Symbol 图标，只能按名字去设
+                #if compiler(>=6.4)
+                if #available(macOS 27, *), item.image != nil {
+                    item.preferredImageVisibility = .visible
+                }
+                #else
+                if item.image != nil, item.responds(to: NSSelectorFromString("setPreferredImageVisibility:")) {
+                    // 1 = NSMenuItemImageVisibilityVisible（macOS 27 SDK 的 NSMenuItem.h）
+                    item.setValue(1, forKey: "preferredImageVisibility")
+                }
+                #endif
                 if destructive {
                     item.attributedTitle = NSAttributedString(string: title,
                                                               attributes: [.foregroundColor: NSColor.systemRed])
@@ -226,7 +243,7 @@ final class PopupMenu: NSObject {
 /// 色取 `Pinboard.colorHex`；为空或解析不了时回退 accent `#0A84FF`，与 iOS `PinboardAppearance.defaultColorHex`
 /// 同一个值，两端给同一个板画同一种色。**待设计**：回退色取什么、新建时默认分配什么色（03c 没有选色步骤），
 /// design-spec 5.2.2 / 2.1 仍是设计未定，定了之后改这里（Mac 端新建时目前不写 colorHex）。
-/// ⌘P / 动作簇图钉弹出的 Pinboard 列表要不要色点 v2 没画（4.1.6 末段），那边暂不加。
+/// ⌘P / 动作簇图钉弹出的列表、Pinboard 胶囊下拉也用这一枚（维护者 2026-10-23 定：三处 Pinboard 列表长得一样，4.1.6）。
 @MainActor
 enum PinboardSwatch {
     /// 按 colorHex 缓存：菜单每次弹出都会重建，板数很少，画一次就够

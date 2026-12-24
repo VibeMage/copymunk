@@ -34,6 +34,8 @@ struct ClipCardView: View {
     var now: Date = Date()
     /// 当前搜索词，正文命中处高亮（01c）
     var highlight: String = ""
+    /// 面板换了一批卡就变（见 PanelRootView.hoverEpoch）：变了就清掉悬停态
+    var hoverEpoch: Int = 0
     /// 卡片的全部读屏动作，与右键菜单同序同名（4.7.2、4.4.1）：复制 / 纯文本复制 / 固定到 Pinboard（已固定时为取消固定）/ 预览 / 删除。
     /// 整串由面板按这个顺序传入，卡片自己不再追加固定、删除——追加的只能排在末尾，预览就会跑到固定前面
     var accessibilityActions: [CardAccessibilityAction] = []
@@ -74,7 +76,15 @@ struct ClipCardView: View {
         }
         .background { currentRing }
         .contentShape(shape)
-        .onHover { hovering in
+        // 用 onContinuousHover 而不是 onHover：换筛选时卡片在静止的指针底下换走，SwiftUI 不补发离开事件，
+        // 下面按 hoverEpoch 清掉之后，指针真在卡上的那张也要在下一次移动时自己亮回来——onHover 只在进入时报一次
+        .onContinuousHover { phase in
+            let hovering: Bool
+            switch phase {
+            case .active: hovering = true
+            case .ended: hovering = false
+            }
+            guard hovering != isHovering else { return }
             // 进 0.12s easeOut、出 0.10s easeIn（第 7 条）；淡染加深与描边随同一个事务过渡
             let animation: Animation? = reduceMotion
                 ? nil
@@ -82,8 +92,9 @@ struct ClipCardView: View {
             withAnimation(animation) { isHovering = hovering }
         }
         .clipCardPointer()
-        // 视图被移除时 SwiftUI 不补发 onHover(false)；复用同一视图身份时别把上一次的悬停态带回来
+        // 视图被移除时 SwiftUI 不补发离开事件；复用同一视图身份时别把上一次的悬停态带回来
         .onDisappear { isHovering = false }
+        .onChange(of: hoverEpoch) { _, _ in isHovering = false }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .accessibilityValue(isPinned ? String(localized: "Pinned") : "")

@@ -1394,7 +1394,8 @@ App 信息的名称是整条记录共享的：1.2.2 过审后 iOS 商店页也�
   （`~/Library/Application Support/Copyo`、`Copyo.store`、同步文件夹）、模块 / target / scheme 名、`Copyo.xcodeproj`、GitHub 仓库名。
   用户数据不搬家。
 - 脚本与 CI：产物路径、DMG / ZIP 文件名、DMG 卷名、GitHub Release 标题跟着改；归档文件名（`build/Copyo*.xcarchive`）不改。
-  `install-local.sh` 遇到旧的 `/Applications/Copyo.app` 会停下提示先删——同一个 bundle ID 两份同时在会抢 ⇧⌘V。
+  `install-local.sh` 只管 `/Applications/Copymunk.app`，不检查旧的 `Copyo.app`：机器上还有的话先自己删掉，
+  同一个 bundle ID 两份同时在会抢 ⇧⌘V，还会读写同一份历史。
 
 **待验证**：Mac App Store 把已装的 `Copyo.app` 更新成 `Copymunk.app` 时是否原地替换、旧的是否留下，
 要用 TestFlight 在装着 1.2.1 的机器上试一次再提审。
