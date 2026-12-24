@@ -17,6 +17,10 @@ struct SyncSettingsView: View {
     @AppStorage(DataEraser.cloudWipePendingKey) private var cloudWipePending = false
     @AppStorage(DataEraser.icloudCopyMayRemainKey) private var icloudCopyMayRemain = false
 
+    /// 刚在菜单里选了 iCloud、还在等用户确认。确认之前不写下新的方式；
+    /// 取消时清回 nil，菜单才会退回原来那一项（同 HistorySettingsView.chosenLimit）
+    @State private var pendingMode: String?
+
     private var mode: SyncMode { SyncMode(rawValue: syncModeRaw) ?? .off }
     private var cloudKitActive: Bool { AppDelegate.shared?.cloudKitActive ?? false }
 
@@ -66,7 +70,7 @@ struct SyncSettingsView: View {
     }
 
     private var modePicker: some View {
-        Picker(selection: $syncModeRaw) {
+        Picker(selection: Binding { pendingMode ?? syncModeRaw } set: { choose($0) }) {
             Text("Off").tag(SyncMode.off.rawValue)
             Text("Shared Folder").tag(SyncMode.folder.rawValue)
             Text(verbatim: "iCloud").tag(SyncMode.icloud.rawValue)
@@ -76,6 +80,16 @@ struct SyncSettingsView: View {
         .labelsHidden()
         .pickerStyle(.menu)
         .frame(width: 132)
+        .onChange(of: pendingMode) { _, picked in
+            guard let picked else { return }
+            // 等菜单收完再问，也不占住主队列，理由同 HistorySettingsView
+            RunLoop.main.perform(inModes: [.default]) {
+                MainActor.assumeIsolated {
+                    if HistoryLimit.confirmTurningOnICloud() { syncModeRaw = picked }
+                    pendingMode = nil
+                }
+            }
+        }
         .onChange(of: syncModeRaw) { oldValue, newValue in
             // 文件夹同步的计时器立刻跟着起停；iCloud 那一路要等重启才换容器
             AppDelegate.shared?.syncService.updateActivation()
@@ -91,6 +105,14 @@ struct SyncSettingsView: View {
                   cloudKitActive else { return }
             // 让 SwiftUI 把这次更新走完再开模态循环
             DispatchQueue.main.async { confirmStopCloudKit() }
+        }
+    }
+
+    private func choose(_ picked: String) {
+        if picked == SyncMode.icloud.rawValue, syncModeRaw != picked, HistoryLimit.needsConfirmationForICloud {
+            pendingMode = picked
+        } else {
+            syncModeRaw = picked
         }
     }
 

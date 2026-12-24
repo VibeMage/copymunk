@@ -71,6 +71,41 @@ enum HistoryLimit {
         }
     }
 
+    /// 选过上限（不是「无限制」）的 Mac 打开 iCloud 同步之后，下一次复制就会按这个上限清，
+    /// 其他设备上更早的内容也跟着没了。所以在设置里切到 iCloud 之前先问一次。
+    /// 这份构建没有 iCloud 权限时反正传不出去，不问
+    static var needsConfirmationForICloud: Bool { chosenCap != nil && CloudSyncStatus.hasCloudKitEntitlement }
+
+    private static var chosenCap: Int? {
+        (UserDefaults.standard.object(forKey: key) as? Int).flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    /// 返回 false 就是取消，同步方式和上限都不要动。选「保留全部内容」时这台 Mac 的上限改成「无限制」
+    static func confirmTurningOnICloud() -> Bool {
+        guard let cap = chosenCap else { return true }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Delete older clips from your other devices too?")
+        alert.informativeText = [
+            String(localized: "This Mac keeps only the newest \(cap) clips. Once iCloud Sync is on, older ones will also be deleted from your other devices. Pinned clips are kept. This can’t be undone."),
+            String(localized: "If you choose Keep Everything, this Mac’s limit changes to Unlimited."),
+        ].joinedSentences()
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: String(localized: "Keep Everything"))
+        alert.addButton(withTitle: String(localized: "Use This Limit"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.requireClick(cancelAt: 2)
+        NSApp.activate(ignoringOtherApps: true)
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            UserDefaults.standard.set(0, forKey: key)
+            return true
+        case .alertSecondButtonReturn:
+            return true
+        default:
+            return false
+        }
+    }
+
     private static func confirm(deleting count: Int) -> Bool {
         var parts = [String(localized: "Your history is over the new limit. Pinned clips are kept. This can’t be undone.")]
         if deletionsReachOtherDevices {
