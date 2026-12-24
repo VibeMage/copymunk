@@ -1,4 +1,5 @@
 import CopyoCore
+import SwiftData
 import SwiftUI
 
 /// 卡片里的图片：缩略图加一行尺寸。命中缓存时第一帧就是图；没命中先画底图或占位块，后台解完再换上。
@@ -116,11 +117,18 @@ struct ClipImageInfoReader<Content: View>: View {
 
     @State private var label: String?
 
+    private struct TaskID: Equatable {
+        let id: PersistentIdentifier
+        /// 已经有尺寸时恒为 -1，不去听重试的信号
+        let retry: Int
+    }
+
     var body: some View {
         let known = ClipImages.info(ClipImages.key(for: item))?.label
         // 套一层 VStack：内容为空时直接挂在它上面的 `.task` 不会触发，尺寸就永远不来了
         VStack(spacing: 0) { content(known ?? label) }
-            .task(id: item.persistentModelID) {
+            .task(id: TaskID(id: item.persistentModelID,
+                             retry: known == nil && label == nil ? ClipImages.retryToken : -1)) {
                 guard known == nil, let request = ClipImages.Request(item) else { return }
                 label = await ClipImages.thumbnail(for: request, box: CGSize(width: 480, height: 480))?.info.label
             }
