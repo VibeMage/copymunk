@@ -144,14 +144,18 @@ public enum ClipSaver {
                                in context: ModelContext,
                                onEvicted: (([PersistentIdentifier]) -> Void)?) throws -> SaveResult {
         if let duplicate = try findDuplicate(of: newItem, in: context) {
+            let isText = newItem.kind != .image && newItem.kind != .file
+            let replacesRTF = isText && duplicate.rtfData != newItem.rtfData
+            // 排在所有改动之前：写不下就报错，已有的那一条一个字段都不动
+            if replacesRTF { try CopyoStore.ensureRoom(for: [newItem.rtfData], in: context) }
             duplicate.createdAt = Date()
             duplicate.sourceAppBundleID = newItem.sourceAppBundleID
             duplicate.sourceAppName = newItem.sourceAppName
             duplicate.sourceColorHex = newItem.sourceColorHex
             // 同一段文本这次可能带来不同的富文本表示（或不再有），同步最新的；
             // pinboard 不动，用户固定过的条目不会因为再复制一次而掉出 Pinboard
-            if newItem.kind != .image && newItem.kind != .file {
-                duplicate.rtfData = newItem.rtfData
+            if isText {
+                if replacesRTF { duplicate.rtfData = newItem.rtfData }
                 duplicate.kindRaw = newItem.kindRaw
             }
             // 扩展进程与 LSUIElement 应用的 autosave 都不可靠，一律显式保存
@@ -159,6 +163,7 @@ public enum ClipSaver {
             return .refreshed(duplicate)
         }
 
+        try CopyoStore.ensureRoom(for: [newItem.rtfData, newItem.imageData], in: context)
         context.insert(newItem)
         try context.save()
         if let historyLimit, historyLimit > 0 {

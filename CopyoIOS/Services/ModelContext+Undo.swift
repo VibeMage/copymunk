@@ -27,7 +27,7 @@ extension ModelContext {
         board.fetchLimit = 1
         var settled = (try? fetch(item)) != nil && (try? fetch(board)) != nil
         let stored = ModelContext(container)
-        var rewritesFile = false
+        var restoredRTF: [Data?] = []
         for model in changed {
             let id = model.persistentModelID
             if let item = model as? ClipItem {
@@ -43,7 +43,7 @@ extension ModelContext {
                 item.kindRaw = saved.kindRaw
                 if item.rtfData != saved.rtfData {
                     item.rtfData = saved.rtfData
-                    rewritesFile = true
+                    restoredRTF.append(saved.rtfData)
                 }
                 item.sourceAppBundleID = saved.sourceAppBundleID
                 item.sourceAppName = saved.sourceAppName
@@ -61,9 +61,9 @@ extension ModelContext {
                 board.colorHex = saved.colorHex
             }
         }
-        // 大块富文本存在单独的文件里，磁盘写满时 Core Data 写不了那个文件会直接抛异常闪退（不是报错），
-        // 所以改动里带着富文本的（只有重复保存同一段文字这一条路）不再存，留着旧值待下次一起存
-        guard !rewritesFile else { return }
+        // 写不下大块富文本时再存就是闪退（见 `CopyoStore.ensureRoom`），只能留着旧值待下次一起存。
+        // 很难走到：`ClipSaver` 在改动之前已经确认过写得下，要在那之后、这里之前磁盘才被别的东西写满
+        guard (try? CopyoStore.ensureRoom(for: restoredRTF, in: self)) != nil else { return }
         do {
             guard settled else { return rollback() }
             try save()
