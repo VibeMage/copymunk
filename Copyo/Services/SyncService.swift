@@ -53,10 +53,18 @@ final class SyncService {
     }
 
     /// 历史重建之后换一个设备标识，快照从此写进新文件。沿用旧标识的话，下一轮就会用空历史
-    /// 盖掉同步文件夹里那份好快照。旧标识仍算自己的（knownDeviceIDs）：不会被导回来，「删除所有数据」也会删它
-    static func startNewSnapshotFile() {
+    /// 盖掉同步文件夹里那份好快照。旧标识仍算自己的（knownDeviceIDs）：不会被导回来，「删除所有数据」也会删它。
+    /// - Returns: 旧标识。历史最后没有重建的话交给 `resumeSnapshotFile`
+    static func startNewSnapshotFile() -> String {
         registerCurrentDeviceID()
+        let previous = deviceID
         UserDefaults.standard.removeObject(forKey: deviceIDKey)
+        return previous
+    }
+
+    /// 历史还是原来那份：接着用原来的标识
+    static func resumeSnapshotFile(_ previous: String) {
+        UserDefaults.standard.set(previous, forKey: deviceIDKey)
     }
 
     // MARK: - 目录与设备标识

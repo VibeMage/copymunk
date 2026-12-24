@@ -57,10 +57,18 @@ extension AppDelegate {
         // 确认框开着的时候可能已经能打开了（比如磁盘刚腾出空间），那就不要把好好的历史移走
         if reopenStore() { return panelController.show(returningTo: appBehindRecovery) }
 
+        // 换标识要赶在换库之前：新库一打开就会跑一轮同步。中途进程没了也不会用空历史盖掉旧快照
+        let snapshotID = SyncService.startNewSnapshotFile()
         let backup: URL
         do {
-            backup = try CopyoStore.setAsideStore(at: storeURL)
+            backup = try CopyoStore.startOver(at: storeURL) {
+                if !reopenStore() { throw CocoaError(.fileReadUnknown) }
+            }
+        } catch CopyoStore.StartOverError.leftInBackup(let backup, _) {
+            // 旧历史不在原处了，原处是一份还没打开的新库：标识不能换回去
+            return explainLeftInBackup(backup)
         } catch {
+            SyncService.resumeSnapshotFile(snapshotID)
             let failed = NSAlert()
             failed.alertStyle = .critical
             failed.messageText = String(localized: "Copymunk could not back up your history.")
@@ -69,24 +77,39 @@ extension AppDelegate {
             failed.runModal()
             return returnToAppBehind()
         }
-        SyncService.startNewSnapshotFile()
-        let reopened = reopenStore()
 
         let done = NSAlert()
         done.messageText = String(localized: "Your old history was backed up")
-        done.informativeText = (backup.path as NSString).abbreviatingWithTildeInPath
-        done.addButton(withTitle: String(localized: "Got It"))
-        done.addButton(withTitle: String(localized: "Show in Finder"))
-        NSApp.activate(ignoringOtherApps: true)
-        let showsInFinder = done.runModal() == .alertSecondButtonReturn
-        if showsInFinder {
-            NSWorkspace.shared.activateFileViewerSelecting([backup])
-        }
-        if !reopened {
-            explainStoreUnavailable(retried: true)
-        } else if !showsInFinder {
+        done.informativeText = Self.displayPath(backup)
+        if !offerToShow(backup, with: done) {
             panelController.show(returningTo: appBehindRecovery)
         }
+    }
+
+    /// 新历史打不开，旧的也没能换回来。必须说清楚它在哪，不然用户会以为历史没了
+    private func explainLeftInBackup(_ backup: URL) {
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = String(localized: "Couldn’t start over")
+        alert.informativeText = String(localized: "Your old history was moved to a backup on this Mac and couldn’t be moved back. It hasn’t been deleted.")
+            + "\n\n" + Self.displayPath(backup)
+        if !offerToShow(backup, with: alert) {
+            returnToAppBehind()
+        }
+    }
+
+    /// 弹出带「在访达中显示」的框，返回用户是不是选了它
+    private func offerToShow(_ backup: URL, with alert: NSAlert) -> Bool {
+        alert.addButton(withTitle: String(localized: "Got It"))
+        alert.addButton(withTitle: String(localized: "Show in Finder"))
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertSecondButtonReturn else { return false }
+        NSWorkspace.shared.activateFileViewerSelecting([backup])
+        return true
+    }
+
+    private static func displayPath(_ url: URL) -> String {
+        (url.path as NSString).abbreviatingWithTildeInPath
     }
 
     /// 记下弹框之前用户在用的 App。几个框会接连弹出，后面几个弹出时前台已经是 Copymunk，不能覆盖掉第一次记的

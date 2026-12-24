@@ -1,11 +1,11 @@
 import Foundation
 
-/// `setAsideStore` 留下的备份：找出来、删掉。备份里是整份旧历史，「删除所有数据」不能漏掉它们。
+/// `startOver` 留下的备份：找出来、删掉。备份里是整份旧历史，「删除所有数据」不能漏掉它们。
 public extension CopyoStore {
 
     /// 某份库留下的全部备份文件夹，按名字排序。
     ///
-    /// 宁可漏认也不能错认，这些接下来是要删的：名字必须一字不差是 `setAsideStore` 起的那种
+    /// 宁可漏认也不能错认，这些接下来是要删的：名字必须一字不差是 `startOver` 起的那种
     /// （`Copyo Backup 2026-12-23 221010`，撞名时后面再跟序号），日期得是真的，
     /// 里面还得有库文件。用户自己放在旁边的 `Copyo Backup of my notes` 之类一律不算，指向别处的替身也不算。
     static func backups(ofStoreAt url: URL, fileManager: FileManager = .default) throws -> [URL] {
@@ -23,7 +23,7 @@ public extension CopyoStore {
             }
     }
 
-    /// 删掉一个备份里的历史。只删库自己的那几样：备份是整个文件夹移过去的，用户手工放在里面的
+    /// 删掉一个备份里的历史。只删库自己的那几样：备份是整个文件夹换过去的，用户手工放在里面的
     /// `Copyo.store.backup` 之类也跟着过去了，不归我们删。还剩这样的文件就把文件夹留着；库文件没了，
     /// `backups` 也不再认它。访达自己放的 `.DS_Store` 不算。
     ///

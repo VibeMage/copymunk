@@ -2,7 +2,7 @@ import CopyoCore
 import SwiftData
 import XCTest
 
-/// 整组移走、撞名、移走后能重建这几样在 `CopyoCoreTests.testSetAsideStoreMovesEverything`（iPhone 那边写的），这里不重复
+/// 「备份并重新开始」留下的备份：认得出、删得掉。换库本身在 `StoreStartOverTests`（iPhone 那边写的），这里不重复
 final class StoreRecoveryTests: XCTestCase {
     private let fileManager = FileManager.default
     private var root: URL!
@@ -13,18 +13,6 @@ final class StoreRecoveryTests: XCTestCase {
 
     override func tearDownWithError() throws {
         try fileManager.removeItem(at: root)
-    }
-
-    /// 移不动时要抛错，原来的一样都不少
-    func testLeavesEverythingInPlaceWhenTheMoveFails() throws {
-        let store = try CopyoStore.storeURL(in: root)
-        for name in ["Copyo.store", "Copyo.store-wal"] {
-            try Data(name.utf8).write(to: store.deletingLastPathComponent().appendingPathComponent(name))
-        }
-        XCTAssertThrowsError(try CopyoStore.setAsideStore(at: store, fileManager: FailingFileManager()))
-        XCTAssertEqual(try fileManager.contentsOfDirectory(atPath: root.path), ["Copyo"])
-        XCTAssertEqual(try fileManager.contentsOfDirectory(atPath: store.deletingLastPathComponent().path).sorted(),
-                       ["Copyo.store", "Copyo.store-wal"])
     }
 
     /// 只认自己留下的备份；删也只删它们
@@ -38,7 +26,7 @@ final class StoreRecoveryTests: XCTestCase {
             return store
         }
         let now = Date()
-        let made = try (0..<2).map { _ in try CopyoStore.setAsideStore(at: makeStore(), date: now) }
+        let made = try (0..<2).map { _ in try CopyoStore.startOver(at: makeStore(), date: now) {} }
         let store = try makeStore()
 
         // 名字不对的里面放着库文件也不认；名字对、里面没有库文件的也不认
@@ -83,15 +71,17 @@ final class StoreRecoveryTests: XCTestCase {
         for name in ours + [".DS_Store", "Copyo.store.backup", "notes.txt"] {
             try Data(name.utf8).write(to: folder.appendingPathComponent(name))
         }
-        let backup = try CopyoStore.setAsideStore(at: store)
+        let backup = try CopyoStore.startOver(at: store) {}
         try CopyoStore.removeBackup(at: backup)
         XCTAssertEqual(try fileManager.contentsOfDirectory(atPath: backup.path).sorted(),
                        [".DS_Store", "Copyo.store.backup", "notes.txt"])
         XCTAssertEqual(try CopyoStore.backups(ofStoreAt: store), [])
 
         // 除了访达的 .DS_Store 没有别的，文件夹一起删
-        for name in ours + [".DS_Store"] { try Data().write(to: CopyoStore.storeURL(in: root).deletingLastPathComponent().appendingPathComponent(name)) }
-        let plain = try CopyoStore.setAsideStore(at: store)
+        try fileManager.removeItem(at: folder)
+        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+        for name in ours + [".DS_Store"] { try Data().write(to: folder.appendingPathComponent(name)) }
+        let plain = try CopyoStore.startOver(at: store) {}
         try CopyoStore.removeBackup(at: plain)
         XCTAssertFalse(fileManager.fileExists(atPath: plain.path))
     }
@@ -101,7 +91,7 @@ final class StoreRecoveryTests: XCTestCase {
         let store = try CopyoStore.storeURL(in: root)
         try Data().write(to: store)
         try Data().write(to: store.deletingLastPathComponent().appendingPathComponent("Copyo.store-wal"))
-        let backup = try CopyoStore.setAsideStore(at: store)
+        let backup = try CopyoStore.startOver(at: store) {}
         XCTAssertThrowsError(try CopyoStore.removeBackup(at: backup, fileManager: StubbornFileManager()))
         XCTAssertEqual(try CopyoStore.backups(ofStoreAt: store).map(\.lastPathComponent), [backup.lastPathComponent])
     }
@@ -110,12 +100,6 @@ final class StoreRecoveryTests: XCTestCase {
         override func removeItem(at url: URL) throws {
             if url.lastPathComponent == "Copyo.store-wal" { throw CocoaError(.fileWriteNoPermission) }
             try super.removeItem(at: url)
-        }
-    }
-
-    private final class FailingFileManager: FileManager {
-        override func moveItem(at srcURL: URL, to dstURL: URL) throws {
-            throw CocoaError(.fileWriteNoPermission)
         }
     }
 }

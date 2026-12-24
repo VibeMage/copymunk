@@ -9945,6 +9945,113 @@
         }
       }
     },
+    "Couldn’t start over": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر البدء من جديد"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neubeginn nicht möglich"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se ha podido empezar de cero"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de recommencer"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidak dapat memulai ulang"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile ricominciare"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最初からやり直せませんでした"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새로 시작할 수 없음"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opnieuw beginnen is niet gelukt"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się zacząć od nowa"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível recomeçar"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось начать заново"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เริ่มใหม่ไม่ได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baştan başlanamadı"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể bắt đầu lại"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没能重新开始"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法重新開始"
+          }
+        }
+      }
+    },
     "Create": {
       "extractionState": "manual",
       "localizations": {
@@ -26558,6 +26665,113 @@
           "stringUnit": {
             "state": "translated",
             "value": "舊的歷史記錄已備份"
+          }
+        }
+      }
+    },
+    "Your old history was moved to a backup on this Mac and couldn’t be moved back. It hasn’t been deleted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نُقل سجلك القديم إلى نسخة احتياطية على هذا الـ Mac وتعذّرت إعادته إلى مكانه. لم يُحذف."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein alter Verlauf wurde in ein Backup auf diesem Mac verschoben und konnte nicht zurückbewegt werden. Er wurde nicht gelöscht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu historial anterior se ha movido a una copia de seguridad en este Mac y no se ha podido devolver a su sitio. No se ha eliminado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre ancien historique a été déplacé vers une sauvegarde sur ce Mac et n’a pas pu être remis en place. Il n’a pas été supprimé."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riwayat lama Anda dipindahkan ke cadangan di Mac ini dan tidak dapat dikembalikan. Riwayat tersebut tidak dihapus."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La vecchia cronologia è stata spostata in un backup su questo Mac e non è stato possibile ripristinarla. Non è stata eliminata."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以前の履歴はこのMac上のバックアップに移動され、元に戻せませんでした。削除はされていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전 기록이 이 Mac의 백업으로 이동되었으며 되돌릴 수 없었습니다. 삭제되지는 않았습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je oude geschiedenis is naar een reservekopie op deze Mac verplaatst en kon niet worden teruggezet. De geschiedenis is niet verwijderd."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poprzednia historia została przeniesiona do kopii zapasowej na tym Macu i nie udało się jej przywrócić. Nie została usunięta."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O histórico antigo foi movido para um backup neste Mac e não foi possível trazê-lo de volta. Ele não foi apagado."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прежняя история перемещена в резервную копию на этом Mac, и вернуть её на место не удалось. Она не удалена."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ประวัติเดิมถูกย้ายไปยังข้อมูลสำรองบน Mac เครื่องนี้และย้ายกลับไม่ได้ แต่ยังไม่ได้ถูกลบ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eski geçmişiniz bu Mac’teki bir yedeğe taşındı ve geri taşınamadı. Silinmedi."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lịch sử cũ của bạn đã được chuyển vào bản sao lưu trên máy Mac này và không thể chuyển lại. Lịch sử đó chưa bị xóa."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旧历史移到了这台 Mac 上的备份里，没能移回来。它没有被删除。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "舊的歷史記錄已移到這台 Mac 上的備份中，無法移回。它沒有被刪除。"
           }
         }
       }
