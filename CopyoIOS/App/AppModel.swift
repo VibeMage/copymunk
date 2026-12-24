@@ -861,6 +861,16 @@ final class AppModel {
         syncStatus.cloudKitActive || (IOSSettings.cloudSyncEnabled && CloudKitEntitlement.isPresent)
     }
 
+    /// 打开 iCloud 同步前要不要先问，要问的话返回用户选过的上限。
+    ///
+    /// 选过上限的设备一打开同步，下一次保存就会按这个上限清，其他设备上更早的内容也跟着没了。
+    /// 规则与 Mac 版 `HistoryLimit.confirmTurningOnICloud` 相同：没选过、选的是「不限」不问；
+    /// 这份构建没有 iCloud 权限时反正传不出去，也不问
+    static func limitToConfirmForSync(chosen: Int?) -> Int? {
+        guard let chosen, chosen > 0, CloudKitEntitlement.isPresent else { return nil }
+        return chosen
+    }
+
     /// 会删东西的地方都要带上的那句：其他设备上也会一起删。传不出去时是 nil
     var otherDevicesNote: String? {
         guard deletionsReachOtherDevices else { return nil }

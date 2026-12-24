@@ -22,6 +22,7 @@ struct SettingsScreen: View {
 
     @State private var route: SettingsRoute?
     @State private var showsClearConfirm = false
+    @State private var asksAboutSync = false
     /// 截图参数只在第一次出现时生效，从二级页返回后不能再自动推一次
     @State private var didApplyDemoRoute = false
 
@@ -73,7 +74,7 @@ struct SettingsScreen: View {
 
     private var syncSection: some View {
         Section {
-            Toggle(isOn: $cloudSyncEnabled) {
+            Toggle(isOn: cloudSync) {
                 HStack(spacing: 12) {
                     SettingsIconTile(symbol: "icloud.fill", color: SettingsTint.cloud)
                     Text(String(localized: "iCloud Sync"))
@@ -89,6 +90,16 @@ struct SettingsScreen: View {
             .onChange(of: cloudSyncEnabled) { _, _ in
                 model.toast.show(String(localized: "Takes effect after you reopen Copymunk"),
                                  symbol: "arrow.clockwise", kind: .info)
+            }
+            .alert(String(localized: "Delete older clips from your other devices too?"), isPresented: $asksAboutSync) {
+                Button(String(localized: "Keep Everything")) {
+                    model.applyHistoryLimit(HistoryRetention.unlimited)
+                    cloudSyncEnabled = true
+                }
+                Button(String(localized: "Use This Limit")) { cloudSyncEnabled = true }
+                Button(String(localized: "Cancel"), role: .cancel) {}
+            } message: {
+                Text(syncLimitWarning)
             }
 
             HStack(spacing: 8) {
@@ -127,6 +138,24 @@ struct SettingsScreen: View {
                  ? String(localized: "Sign in to the same Apple Account on your Mac and iPad. Your clips travel through iCloud only, never through a third-party server.")
                  : String(localized: "Sign in to the same Apple Account on your Mac and iPhone. Your clips travel through iCloud only, never through a third-party server."))
         }
+    }
+
+    /// 问的时候开关先停在「开」，取消后自己退回去：真正的设置要等用户选了才写下
+    private var cloudSync: Binding<Bool> {
+        Binding {
+            cloudSyncEnabled || asksAboutSync
+        } set: { enabled in
+            if enabled, AppModel.limitToConfirmForSync(chosen: chosenHistoryLimit) != nil {
+                asksAboutSync = true
+            } else {
+                cloudSyncEnabled = enabled
+            }
+        }
+    }
+
+    private var syncLimitWarning: String {
+        [String(localized: "This device keeps only the newest \(chosenHistoryLimit ?? 0) clips. Once iCloud Sync is on, older ones will also be deleted from your other devices. Pinned clips are kept. This can't be undone."),
+         String(localized: "If you choose Keep Everything, this device's limit changes to Unlimited.")].joinedSentences()
     }
 
     private var syncSymbol: String {
