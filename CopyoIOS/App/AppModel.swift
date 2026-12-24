@@ -548,6 +548,10 @@ final class AppModel {
             feedback(.success)
         case .unsupported:
             toast.show(String(localized: "Mac only"), symbol: "desktopcomputer", kind: .info)
+        case .notDownloaded:
+            toast.show(String(localized: "This image hasn't finished downloading from iCloud."), symbol: "icloud.and.arrow.down", kind: .info)
+        case .unreadable:
+            toast.show(String(localized: "Copymunk couldn't read that image."), symbol: "exclamationmark.triangle.fill", kind: .warning)
         case .empty:
             break
         }
@@ -555,6 +559,8 @@ final class AppModel {
 
     func copyPlainText(_ item: ClipItem) {
         guard confirmExists(item) else { return }
+        // 图片没有纯文本，照普通复制走，说的也是「已复制」
+        guard item.kind != .image else { return copy(item) }
         switch ClipboardWriter.writePlainText(item) {
         case .written:
             capture.markSeen()
@@ -562,7 +568,7 @@ final class AppModel {
             feedback(.success)
         case .unsupported:
             toast.show(String(localized: "Mac only"), symbol: "desktopcomputer", kind: .info)
-        case .empty:
+        case .empty, .notDownloaded, .unreadable:
             break
         }
     }
@@ -853,6 +859,16 @@ final class AppModel {
     /// 照样传出去；刚打开、还没重开时，这次的删除会在下次启动后补传
     var deletionsReachOtherDevices: Bool {
         syncStatus.cloudKitActive || (IOSSettings.cloudSyncEnabled && CloudKitEntitlement.isPresent)
+    }
+
+    /// 会删东西的地方都要带上的那句：其他设备上也会一起删。传不出去时是 nil
+    var otherDevicesNote: String? {
+        guard deletionsReachOtherDevices else { return nil }
+        // 开关已经关了，但镜像要到重开才真的停。这时说「同步已开启」与眼前的开关对不上
+        guard IOSSettings.cloudSyncEnabled else {
+            return String(localized: "iCloud keeps syncing until you reopen Copymunk, so they will be deleted from your other devices too.")
+        }
+        return String(localized: "iCloud Sync is on, so they will be deleted from your other devices too.")
     }
 
     /// 用户在确认框里点了删除。框开着的时候 iCloud 可能又同步进来一批，所以再数一次：

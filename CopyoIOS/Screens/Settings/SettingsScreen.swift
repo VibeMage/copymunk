@@ -300,11 +300,8 @@ struct SettingsScreen: View {
     /// 「不限」时什么都不会删，就不提其他设备
     private var historyLimitFootnote: String {
         let base = String(localized: "Once history goes over the limit, the oldest clips are deleted automatically. Pinned clips don't count.")
-        guard IOSSettings.historyLimit != HistoryRetention.unlimited, model.deletionsReachOtherDevices else { return base }
-        // 中文和日文的句号自带空隙，句间再加空格就多了（与 Mac 版同一条规则）
-        let language = Bundle.main.preferredLocalizations.first ?? ""
-        let separator = ["zh", "ja"].contains { language.hasPrefix($0) } ? "" : " "
-        return base + separator + String(localized: "iCloud Sync is on, so they will be deleted from your other devices too.")
+        guard IOSSettings.historyLimit != HistoryRetention.unlimited, let note = model.otherDevicesNote else { return base }
+        return [base, note].joinedSentences()
     }
 
     /// 用插值而不是 `String(format:)`：各语言的单复数在目录里，插值才会按条数挑
@@ -318,8 +315,8 @@ struct SettingsScreen: View {
 
     /// 会删东西的确认框共用：只要这台设备的删除会传出去，就另起一段说明其他设备也会删
     private func withOtherDevicesNote(_ base: String) -> String {
-        guard model.deletionsReachOtherDevices else { return base }
-        return base + "\n\n" + String(localized: "iCloud Sync is on, so they will be deleted from your other devices too.")
+        guard let note = model.otherDevicesNote else { return base }
+        return base + "\n\n" + note
     }
 
     // MARK: - 系统搜索

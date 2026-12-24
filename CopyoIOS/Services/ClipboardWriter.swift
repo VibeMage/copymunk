@@ -13,6 +13,10 @@ enum ClipboardWriter {
         case written
         case unsupported
         case empty
+        /// 图片还没从 iCloud 下载下来，手里只有一条空记录
+        case notDownloaded
+        /// 图片数据在，但解不出来
+        case unreadable
     }
 
     @discardableResult
@@ -23,7 +27,9 @@ enum ClipboardWriter {
             return .unsupported
 
         case .image:
-            guard let data = item.exportedPNG, let image = UIImage(data: data) else { return .empty }
+            guard let data = item.exportedPNG, let image = UIImage(data: data) else {
+                return item.imageData?.isEmpty == false ? .unreadable : .notDownloaded
+            }
             // 同时给 image 与 PNG data：只给 image 的话，接收方拿到的是重新编码的位图
             var representation: [String: Any] = ["public.png": data]
             representation[UTTypeIdentifier.image] = image

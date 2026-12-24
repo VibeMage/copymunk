@@ -11895,6 +11895,119 @@
         }
       }
     },
+    "iCloud keeps syncing until you reopen Copymunk, so they will be deleted from your other devices too.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تستمر مزامنة iCloud إلى أن تعيد فتح Copymunk، لذا ستُحذف من أجهزتك الأخرى أيضًا."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud synchronisiert weiter, bis du Copymunk neu öffnest, daher werden sie auch auf deinen anderen Geräten gelöscht."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud keeps syncing until you reopen Copymunk, so they will be deleted from your other devices too."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud sigue sincronizando hasta que vuelvas a abrir Copymunk, así que también se eliminarán de tus otros dispositivos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud continue la synchronisation jusqu’à la réouverture de Copymunk : la suppression s’appliquera aussi à vos autres appareils."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud tetap menyelaraskan sampai Anda membuka ulang Copymunk, jadi item juga akan dihapus dari perangkat Anda yang lain."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud continua a sincronizzare finché non riapri Copymunk, quindi verranno eliminati anche dagli altri tuoi dispositivi."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunkを開き直すまでiCloud同期は続くため、ほかのデバイスからも削除されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk를 다시 열 때까지 iCloud 동기화가 계속되므로 다른 기기에서도 삭제됩니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud blijft synchroniseren totdat je Copymunk opnieuw opent, dus ze worden ook van je andere apparaten verwijderd."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud synchronizuje dane do czasu ponownego otwarcia Copymunk, więc zostaną usunięte także z innych Twoich urządzeń."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O iCloud continua sincronizando até você reabrir o Copymunk, então eles também serão apagados dos seus outros dispositivos."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизация iCloud продолжается, пока Вы не откроете Copymunk заново, поэтому они будут удалены и с других Ваших устройств."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud จะยังเชื่อมข้อมูลต่อจนกว่าคุณจะเปิด Copymunk ใหม่ รายการจึงจะถูกลบออกจากอุปกรณ์เครื่องอื่นของคุณด้วย"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk’u yeniden açana kadar iCloud eşzamanlamayı sürdürür; bu nedenle diğer aygıtlarınızdan da silinecekler."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud vẫn tiếp tục đồng bộ hóa cho đến khi bạn mở lại Copymunk nên các mục này cũng sẽ bị xóa khỏi những thiết bị khác của bạn."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新打开 Copymunk 之前，iCloud 仍在同步，其他设备上也会一起删除。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新開啟 Copymunk 之前，iCloud 仍在同步，其他裝置上也會一併刪除。"
+          }
+        }
+      }
+    },
     "iCloud Sync is on, so they will be deleted from your other devices too.": {
       "extractionState": "manual",
       "localizations": {
@@ -27712,6 +27825,119 @@
           "stringUnit": {
             "state": "translated",
             "value": "這部裝置的儲存空間不足。請騰出一些空間，然後重試。"
+          }
+        }
+      }
+    },
+    "This image hasn't finished downloading from iCloud.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يكتمل تنزيل هذه الصورة من iCloud بعد."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Bild ist noch nicht vollständig aus iCloud geladen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This image hasn't finished downloading from iCloud."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta imagen aún no se ha terminado de descargar de iCloud."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette image n’a pas fini d’être téléchargée depuis iCloud."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gambar ini belum selesai diunduh dari iCloud."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il download di questa immagine da iCloud non è ancora terminato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この画像はiCloudからのダウンロードがまだ終わっていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 이미지는 아직 iCloud에서 다운로드가 완료되지 않았습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze afbeelding is nog niet volledig gedownload van iCloud."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten obraz nie został jeszcze w całości pobrany z iCloud."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta imagem ainda não terminou de ser baixada do iCloud."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это изображение еще не загрузилось из iCloud."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รูปภาพนี้ยังดาวน์โหลดจาก iCloud ไม่เสร็จ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu görüntünün iCloud’dan indirilmesi henüz bitmedi."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hình ảnh này chưa tải về xong từ iCloud."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这张图片还没从 iCloud 下载完。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這張圖片還沒從 iCloud 下載完成。"
           }
         }
       }

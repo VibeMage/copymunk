@@ -18,9 +18,7 @@ struct LibraryUnavailableScreen: View {
             ScrollView {
                 EmptyState(symbol: "exclamationmark.triangle",
                            title: String(localized: "Can't open your history"),
-                           message: model.isStorageFull
-                               ? String(localized: "This device is out of storage. Free up some space, then try again.")
-                               : String(localized: "New clips won't be saved until this is fixed."),
+                           message: message,
                            actionTitle: String(localized: "Try Again"),
                            action: retry,
                            secondaryTitle: model.brokenStoreURL == nil || model.isStorageFull ? nil : String(localized: "Back Up and Start Over"),
@@ -45,6 +43,13 @@ struct LibraryUnavailableScreen: View {
         } message: {
             Text(String(localized: "Your old history was moved to a backup on this device and couldn't be moved back. It hasn't been deleted."))
         }
+    }
+
+    /// 两种原因都要说清楚：修好之前，新复制的东西存不进来
+    private var message: String {
+        let notSaving = String(localized: "New clips won't be saved until this is fixed.")
+        guard model.isStorageFull else { return notSaving }
+        return [String(localized: "This device is out of storage. Free up some space, then try again."), notSaving].joinedSentences()
     }
 
     private func retry() {
