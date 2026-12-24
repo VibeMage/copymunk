@@ -163,7 +163,7 @@ final class HistoryStore {
     /// 手里的一条存进库
     @discardableResult
     private func keep(_ entry: Held) throws -> ClipItem {
-        let row = try save(entry.item)
+        let row = try save(entry.item, isLate: true)
         held.removeAll { $0.item === entry.item }
         justSaved = justSaved.suffix(20) + [(entry.item, row.persistentModelID)]
         return row
@@ -197,12 +197,14 @@ final class HistoryStore {
     /// 与最近记录去重：内容相同则把旧条目提到最前，而不是重复插入。
     /// 同一套规则在 CopyoCore 的 `ClipSaver` 里另有一份跨平台实现（iOS 主应用与扩展在用），
     /// 这里为避免 Mac 版回归没有改成调用它——改动去重条件或上限策略时两处都要改。
+    /// - Parameter isLate: 是手里那条，早就复制了、现在才存
     /// - Returns: 库里的那一条
     @discardableResult
-    private func save(_ item: ClipItem) throws -> ClipItem {
+    private func save(_ item: ClipItem, isLate: Bool = false) throws -> ClipItem {
         if let duplicate = try recentDuplicate(of: item) {
-            // 手里的这份存得晚了，库里同样的内容已经更新过
-            guard duplicate.createdAt < item.createdAt else { return duplicate }
+            // 手里的这份存得晚了，库里同样的内容已经更新过。刚复制的不比时间：库里那条的时间可能在未来，
+            // 是时钟偏快的设备同步来的，或者这台 Mac 的时间调错过
+            if isLate, duplicate.createdAt >= item.createdAt { return duplicate }
             // 同一文本这次可能带来不同的富文本格式（或不再有），同步最新表示。没变就不写，白写一遍大块数据
             let newRTF = Self.isText(item) && duplicate.rtfData != item.rtfData
             // 颜色还在算、来源没变的，先留着原来的颜色
