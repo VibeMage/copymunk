@@ -231,7 +231,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     /// 选中条目：写回剪贴板，收起面板并把焦点还给之前的应用，用户接着按 ⌘V 即可。
     /// 「已复制」提示出现在面板原来底边的位置（第八节第 6 条）。
     private func copyAndDismiss(_ item: ClipItem, asPlainText: Bool) {
-        pasteService.copyToPasteboard(item, asPlainText: asPlainText)
+        guard copy(item, asPlainText: asPlainText) else { return }
         let bottomCenter = NSPoint(x: panel.frame.midX,
                                    y: (panel.screen?.visibleFrame.minY ?? panel.frame.minY) + CopyoTheme.Dense.panelBottomInset)
         hide(reactivatePrevious: true)
@@ -240,8 +240,21 @@ final class PanelController: NSObject, NSWindowDelegate {
 
     /// 单击卡片：只写回剪贴板，面板留着（design-spec 4.1.6）
     private func copyKeepingOpen(_ item: ClipItem) {
-        pasteService.copyToPasteboard(item)
+        guard copy(item, asPlainText: false) else { return }
         showToastAbovePanel(.copiedInPlace)
+    }
+
+    /// 没复制成就说明原因，面板留着
+    private func copy(_ item: ClipItem, asPlainText: Bool) -> Bool {
+        do {
+            try pasteService.copyToPasteboard(item, asPlainText: asPlainText)
+            return true
+        } catch PasteService.CopyFailure.notDownloaded {
+            showToastAbovePanel(.failed(String(localized: "This image hasn’t finished downloading from iCloud.")))
+        } catch {
+            showToastAbovePanel(.failed(String(localized: "Copymunk couldn’t read that image.")))
+        }
+        return false
     }
 
     /// 面板还开着时的提示：放到面板顶边上方 12pt（底边处会被面板自己挡住）；预览窗开着就再往上让到它的顶边之上。

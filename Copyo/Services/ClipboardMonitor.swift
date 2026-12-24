@@ -258,7 +258,9 @@ final class ClipboardMonitor {
                   !urls.isEmpty else { return nil }
             return .files(urls.map(\.path))
         case .text:
-            guard let text = pb.string(forType: .string), !text.isEmpty else { return nil }
+            // 只有空格和换行的不记，和 iPhone 版一致（ClipSaver）
+            guard let text = pb.string(forType: .string),
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             return .text(text, rtf: ClipboardAccess.isBlocked ? nil : pb.data(forType: .rtf))
         case .png:
             // 图片：优先直接取现成的 PNG 数据，只有 TIFF 时入库前再转码
