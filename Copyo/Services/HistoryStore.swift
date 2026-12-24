@@ -131,8 +131,8 @@ final class HistoryStore {
         return (item.rtfData, item.imageData)
     }
 
-    /// 「删除所有数据」之后：手里的也不要了
-    func discardHeld() {
+    /// 手里的也不要了
+    private func discardHeld() {
         held.removeAll()
         settle()
     }
@@ -316,6 +316,23 @@ final class HistoryStore {
         do {
             let items = try context.fetch(FetchDescriptor<ClipItem>(predicate: #Predicate { $0.pinboard == nil }))
             try remove(items)
+        } catch {
+            throw Self.failure(error)
+        }
+        discardHeld()
+    }
+
+    /// 「删除所有数据」：条目和 Pinboard 在同一次保存里删，读不出来也算没删成。手里的一起丢掉
+    func removeAll() throws {
+        do {
+            let items = try context.fetch(FetchDescriptor<ClipItem>())
+            let boards = try context.fetch(FetchDescriptor<Pinboard>())
+            let ids = Set(items.map(\.persistentModelID))
+            try write {
+                items.forEach(context.delete)
+                boards.forEach(context.delete)
+            }
+            index.remove(ids)
         } catch {
             throw Self.failure(error)
         }
