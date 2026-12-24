@@ -6,7 +6,7 @@ import SwiftData
 /// 还要管 delete + save 够不着的几处——磁盘上的残留、同步文件夹里的那份、
 /// 以及擦完之后别的设备会不会把旧内容再灌回来。
 enum DataEraser {
-    /// 下次启动建容器之前要把哪一份库文件整个删掉重建，存的是它的身份（见 StoreScrub）
+    /// 下次启动建容器之前要把哪一份库文件整个删掉重建，存的是它的身份和当时的样子（见 StoreScrub）
     static let pendingScrubKey = "pendingStoreScrubID"
     /// 1.3.1 及以前存的是「要不要删」
     private static let legacyPendingScrubKey = "pendingStoreScrub"
@@ -199,9 +199,10 @@ enum DataEraser {
         requestScrub()
         guard PasteService.relaunch(arguments: ["-showSettings",
                                                 "-settingsTab", String(SettingsTab.history.rawValue)]) else {
-            // 标记留着不清：下次启动——用户自己退出再打开也算——照样把库文件清掉。
-            // 这一步幂等，清掉反而等于把唯一的文件级清除永久取消。
-            // 同步文件夹那句例外：这条路当场就弹结果对话框说了，下次启动不再重复。
+            // 要清哪份库的记录留着：下次启动——用户自己退出再打开也算——照样清理，
+            // 清掉反而等于把唯一的文件级清除永久取消。这期间存进来的内容不会被删（见 StoreScrub）。
+            // 其他两个标记清掉：这条路当场就弹结果对话框说了。下次启动时可能已经有新内容，不能再说一遍都删了
+            defaults.removeObject(forKey: justErasedKey)
             defaults.removeObject(forKey: syncFolderResultKey)
             result.outcome = .relaunchFailed
             return result
@@ -209,10 +210,10 @@ enum DataEraser {
         return result   // 走不到：relaunch 成功时进程已经终止
     }
 
-    /// 记下下次启动要删的是现在这一份库
+    /// 记下下次启动要删的是现在这一份库，和它现在的样子
     @MainActor
     private static func requestScrub() {
-        UserDefaults.standard.set(AppDelegate.shared?.storeURL.flatMap(StoreScrub.identity(ofStoreAt:)), forKey: pendingScrubKey)
+        UserDefaults.standard.set(AppDelegate.shared?.storeURL.flatMap(StoreScrub.mark(forStoreAt:)), forKey: pendingScrubKey)
     }
 
     /// 启动时、建容器之前调用：把「删除所有数据」留下的库文件删掉。
@@ -224,7 +225,7 @@ enum DataEraser {
                                      legacy: defaults.bool(forKey: legacyPendingScrubKey))
         switch outcome {
         case .notNeeded, .failed: break
-        case .done, .alreadyDone:
+        case .done, .cleaned, .alreadyDone:
             defaults.removeObject(forKey: pendingScrubKey)
             defaults.removeObject(forKey: legacyPendingScrubKey)
         }
@@ -242,7 +243,10 @@ enum DataEraser {
         defaults.set(false, forKey: cloudWipePendingKey)
         requestScrub()
         defaults.set(true, forKey: justErasedKey)
-        return PasteService.relaunch(arguments: ["-showSettings",
-                                                 "-settingsTab", String(SettingsTab.sync.rawValue)])
+        let relaunching = PasteService.relaunch(arguments: ["-showSettings",
+                                                            "-settingsTab", String(SettingsTab.sync.rawValue)])
+        // 没重启成时当场就说了，理由同 eraseAll
+        if !relaunching { defaults.removeObject(forKey: justErasedKey) }
+        return relaunching
     }
 }
