@@ -180,12 +180,7 @@ struct HistoryCardView: View {
         if let url = item.linkURL {
             ShareLink(item: url) { label }
         } else if item.kind == .image {
-            if let thumbnail = ClipImages.cached(ClipImages.key(for: item)), !thumbnail.isCropped {
-                ShareLink(item: item.transferable,
-                          preview: SharePreview(item.displayTitleLocalized, image: Image(uiImage: thumbnail.image))) { label }
-            } else {
-                ShareLink(item: item.transferable, preview: SharePreview(item.displayTitleLocalized)) { label }
-            }
+            ClipShareLink(item: item) { label }
         } else {
             ShareLink(item: item.displayBody.isEmpty ? item.displayTitleLocalized : item.displayBody) { label }
         }

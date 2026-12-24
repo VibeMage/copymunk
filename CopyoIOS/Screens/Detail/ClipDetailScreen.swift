@@ -91,7 +91,7 @@ struct ClipDetailScreen: View {
             Label(String(localized: "Copy as Plain Text"), systemImage: "doc.plaintext")
         }
 
-        ShareLink(item: item.transferable, preview: SharePreview(item.displayTitleLocalized)) {
+        ClipShareLink(item: item) {
             Label(String(localized: "Share"), systemImage: "square.and.arrow.up")
         }
 

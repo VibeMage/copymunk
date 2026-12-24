@@ -285,8 +285,7 @@ private struct PinboardContent: View {
         } label: {
             Label(String(localized: "Open Details"), systemImage: "info.circle")
         }
-        ShareLink(item: item.transferable,
-                  preview: SharePreview(item.displayTitleLocalized)) {
+        ClipShareLink(item: item) {
             Label(String(localized: "Share"), systemImage: "square.and.arrow.up")
         }
         Divider()

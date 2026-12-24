@@ -64,3 +64,35 @@ extension ClipItem {
                          suggestedName: displayTitle.isEmpty ? "Copymunk" : String(displayTitle.prefix(40)))
     }
 }
+
+/// 分享面板顶上的小预览。系统要的时候才去取，用的是缩小的图：卡片已经解好的那张还在就直接用。
+/// 不能在视图的 body 里拿现成的缩略图：菜单在卡片第一次画时就定了，那时图往往还没解好，之后也不会再算一遍
+struct ClipPreviewImage: Transferable, Sendable {
+    let request: ClipImages.Request
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .png) { preview in
+            // 图片还没从 iCloud 下载下来时没有图，面板照常打开，只是没有预览
+            guard let thumbnail = await ClipImages.thumbnail(for: preview.request, box: CGSize(width: 240, height: 240)),
+                  let data = thumbnail.image.pngData() else {
+                throw CocoaError(.fileReadNoSuchFile)
+            }
+            return data
+        }
+    }
+}
+
+/// 分享一条条目：给出去的是 `transferable`，图片另带一张小预览
+struct ClipShareLink<Label: View>: View {
+    let item: ClipItem
+    @ViewBuilder var label: Label
+
+    var body: some View {
+        if let request = ClipImages.Request(item) {
+            ShareLink(item: item.transferable,
+                      preview: SharePreview(item.displayTitleLocalized, image: ClipPreviewImage(request: request))) { label }
+        } else {
+            ShareLink(item: item.transferable, preview: SharePreview(item.displayTitleLocalized)) { label }
+        }
+    }
+}
