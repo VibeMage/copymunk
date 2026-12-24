@@ -976,14 +976,15 @@ final class AppModel {
 
     /// 用户在设置里选了一个上限：删不到东西就直接生效，删得到先问
     func requestHistoryLimit(_ limit: Int) {
-        // 「不限」什么都不用删，不碰库：空间满时也要改得成，不然腾出空间后的下一次保存还会按旧上限删
-        guard limit != HistoryRetention.unlimited else {
-            IOSSettings.historyLimit = limit
-            return
-        }
         do {
-            // 先过这一关再数：没撤干净的清空还算着数，会数成 0 条，不问就往下删了
+            // 「不限」不用删东西，也要先过这一关：设置和历史在同一块盘上，盘满时设置同样写不进去，
+            // 界面上看着是「不限」，过几秒读回来还是旧上限，下一次保存照样删。
+            // 其他上限要先过这一关再数：没撤干净的清空还算着数，会数成 0 条，不问就往下删了
             try modelContext.prepareToSave()
+            guard limit != HistoryRetention.unlimited else {
+                IOSSettings.historyLimit = limit
+                return
+            }
             let count = try ClipSaver.overflowCount(forLimit: limit, restored: CopyoAppGroup.restoredClips, in: modelContext)
             guard count == 0 else {
                 historyLimitRequest = HistoryLimitRequest(limit: limit, clipsToDelete: count)

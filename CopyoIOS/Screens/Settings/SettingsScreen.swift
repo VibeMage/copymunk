@@ -96,7 +96,8 @@ struct SettingsScreen: View {
             .alert(String(localized: "Delete older clips from your other devices too?"), isPresented: $asksAboutSync) {
                 Button(String(localized: "Keep Everything")) {
                     model.requestHistoryLimit(HistoryRetention.unlimited)
-                    cloudSyncEnabled = true
+                    // 上限没改成（空间满了，提示已经给过）就不能打开同步：会按旧上限删，还会传到其他设备
+                    if IOSSettings.historyLimit == HistoryRetention.unlimited { cloudSyncEnabled = true }
                 }
                 Button(String(localized: "Use This Limit")) { cloudSyncEnabled = true }
                 Button(String(localized: "Cancel"), role: .cancel) {}
