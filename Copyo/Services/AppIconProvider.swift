@@ -17,6 +17,7 @@ enum AppIconProvider {
 
     /// 卡片底行的图标走后台查（7.5.5）：同一 bundle ID 去重、并发有上限、卡片离屏时排队中的撤掉
     private static let iconLoads = BackgroundLoadQueue<String, IconLookup>(maxConcurrent: 3)
+    private static let colorLoads = BackgroundLoadQueue<String, ColorLookup>(maxConcurrent: 1)
     /// 是否已经向 `IconPrerender.onNewScales` 登记了 `rescale`
     private static var observesNewScales = false
     /// 接上像素密度不同的屏之后重取的轮次：接连换屏时只认最后一轮
@@ -73,37 +74,46 @@ enum AppIconProvider {
     /// `appURL`：采集时传正在运行的来源 App 的 `bundleURL`。那一刻 App 就在前台，位置是确定的，
     /// 不必查 LaunchServices，也不受负缓存影响——否则一个刚装上的 App 若在 60 秒内被显示层查过一次「找不到」，
     /// 第一次复制就会被存成 nil，而存进库的值以后不会再改。
-    static func headerColor(forBundleID bundleID: String?, appURL: URL? = nil) -> NSColor? {
-        guard let bundleID else { return nil }
-        if let cached = colorCache[bundleID] { return cached }
-        // 找不到 App 只进带时效的负缓存（见 missingSince）；过了时效再查，刚装上的 App 就能拿到真色。
-        // 也不能走 `icon(forBundleID:)`：它找不到时给的是通用 App 图标，采出来的正是要消灭的那个假色。
-        guard let url = appURL ?? applicationURL(forBundleID: bundleID) else { return nil }
-        missingSince[bundleID] = nil
-        // iconCache 里这个键若是之前「找不到」时塞进去的通用图标，不能拿来采样：此刻已经找到 App，
-        // 按真实路径重新取图标并覆盖缓存，顺带让卡片上的图标也换成真的
-        let icon: NSImage
-        if let cached = iconCache[bundleID], !genericIconKeys.contains(bundleID) {
-            icon = cached
-        } else {
-            icon = NSWorkspace.shared.icon(forFile: url.path)
-            iconCache[bundleID] = icon
-            genericIconKeys.remove(bundleID)
-        }
-        let color = dominantColor(of: icon)
-        colorCache[bundleID] = color
-        return color
+    ///
+    /// 内存里有就直接给；没有要取图标、采样，走 `headerColor(forBundleID:appURL:) async`，不占主线程。
+    /// 外层 nil 是「还没算过」，里层 nil 是「算过了，算不出」
+    static func cachedHeaderColor(forBundleID bundleID: String) -> NSColor?? { colorCache[bundleID] }
+
+    private struct ColorLookup: Sendable {
+        /// nil 表示找不到 App。那是有时效的，不进 colorCache
+        let icon: TransferredImage?
+        let color: NSColor?
+        let queried: Bool
     }
 
-    /// LaunchServices 查询 + 负缓存。找到了就清掉负缓存记录
-    private static func applicationURL(forBundleID bundleID: String) -> URL? {
-        if isKnownMissing(bundleID) { return nil }
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
-            missingSince[bundleID] = Date()
-            return nil
+    static func headerColor(forBundleID bundleID: String, appURL: URL?) async -> NSColor? {
+        if let cached = colorCache[bundleID] { return cached }
+        let skipLookup = appURL == nil && isKnownMissing(bundleID)
+        let scales = IconPrerender.currentScales()
+        let lookup = await colorLoads.load(bundleID) {
+            lookUpColor(bundleID: bundleID, appURL: appURL, skipLookup: skipLookup, scales: scales)
+        } commit: { lookup in
+            guard let icon = lookup.icon else {
+                if lookup.queried { missingSince[bundleID] = Date() }
+                return
+            }
+            // 已经找到 App：缓存里若是之前「找不到」时塞进去的通用图标，换成真的
+            commit(IconLookup(icon: icon, found: true, queried: true), for: bundleID)
+            colorCache[bundleID] = lookup.color
         }
-        missingSince[bundleID] = nil
-        return url
+        return lookup?.color
+    }
+
+    /// 后台线程上跑。图标是这里新取的实例，不碰主线程正在画的那张
+    nonisolated private static func lookUpColor(bundleID: String, appURL: URL?, skipLookup: Bool, scales: [CGFloat]) -> ColorLookup {
+        guard !skipLookup, let url = appURL ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
+            return ColorLookup(icon: nil, color: nil, queried: !skipLookup)
+        }
+        // 找不到 App 时绝不能拿通用 App 图标来采样，那正是第 30 条要消灭的假色
+        let icon = NSWorkspace.shared.icon(forFile: url.path)
+        let color = dominantColor(of: icon)
+        IconPrerender.warm(icon, pointSizes: [ClipCardMetrics.sourceIconSize], scales: scales)
+        return ColorLookup(icon: TransferredImage(image: icon), color: color, queried: true)
     }
 
     private static func isKnownMissing(_ bundleID: String) -> Bool {
@@ -176,8 +186,8 @@ enum AppIconProvider {
     /// 采样与提纯算法**不动**（design-spec 7.1：卡片淡染与角标底色都依赖它的输出分布）；
     /// 一个有色像素都采不到时返回 nil，即「算不出」。
     /// `SourceColorMigration` 里另有一份冻结的旧算法副本，专门用来还原旧版本烤进库里的值——改这里不用动那边。
-    private static func dominantColor(of image: NSImage) -> NSColor? {
-        guard let tiff = image.tiffRepresentation,
+    nonisolated private static func dominantColor(of image: NSImage) -> NSColor? {
+        guard let tiff = sampledTIFF(of: image),
               let rep = NSBitmapImageRep(data: tiff) else { return nil }
         let width = rep.pixelsWide
         let height = rep.pixelsHigh
@@ -206,5 +216,17 @@ enum AppIconProvider {
                        saturation: min(1, saturation * 1.25 + 0.08),
                        brightness: min(0.75, max(0.35, brightness * 0.85)),
                        alpha: 1)
+    }
+
+    /// 采样只看 TIFF 里的第一张，整份却要把图标的每一档尺寸都画出来、编码一遍，一个 App 要一秒左右。
+    /// macOS 27 上第一张就是第一个 1024 像素宽的表示：只转它，字节与整份里的第一张完全相同
+    /// （27.2 上用 263 个 App 逐个比过颜色）。别的系统版本没有机器可比，照旧转整份，反正不在主线程上
+    nonisolated private static func sampledTIFF(of image: NSImage) -> Data? {
+        if #available(macOS 27, *), let rep = image.representations.first(where: { $0.pixelsWide == 1024 }) {
+            let single = NSImage(size: image.size)
+            single.addRepresentation(rep)
+            if let tiff = single.tiffRepresentation { return tiff }
+        }
+        return image.tiffRepresentation
     }
 }

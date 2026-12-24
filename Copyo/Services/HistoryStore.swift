@@ -98,6 +98,24 @@ final class HistoryStore {
         settle()
     }
 
+    /// 补上来源色（SourceColorBackfill）。只写颜色这一个字段，条目别的变化不动
+    func fillColor(_ hex: String, forBundleID bundleID: String, since: Date) -> Bool {
+        for entry in held where entry.item.sourceAppBundleID == bundleID && entry.item.sourceColorHex == nil {
+            entry.item.sourceColorHex = hex
+        }
+        let wanted: String? = bundleID
+        let descriptor = FetchDescriptor<ClipItem>(predicate: #Predicate {
+            $0.sourceAppBundleID == wanted && $0.sourceColorHex == nil && $0.createdAt >= since
+        })
+        do {
+            let rows = try context.fetch(descriptor)
+            if !rows.isEmpty { try write { rows.forEach { $0.sourceColorHex = hex } } }
+            return true
+        } catch {
+            return false
+        }
+    }
+
     /// 手里那条的大块数据，不在手里就是 nil。缩略图和拖出平时是在后台按标识去库里读的
     func unsavedData(of item: ClipItem) -> (rtf: Data?, image: Data?)? {
         guard held.contains(where: { $0.item === item }) else { return nil }
@@ -156,11 +174,13 @@ final class HistoryStore {
             guard duplicate.createdAt < item.createdAt else { return duplicate }
             // 同一文本这次可能带来不同的富文本格式（或不再有），同步最新表示。没变就不写，白写一遍大块数据
             let newRTF = Self.isText(item) && duplicate.rtfData != item.rtfData
+            // 颜色还在算、来源没变的，先留着原来的颜色
+            let color = item.sourceColorHex ?? (duplicate.sourceAppBundleID == item.sourceAppBundleID ? duplicate.sourceColorHex : nil)
             try write(adding: newRTF ? [item.rtfData] : []) {
                 duplicate.createdAt = item.createdAt
                 duplicate.sourceAppBundleID = item.sourceAppBundleID
                 duplicate.sourceAppName = item.sourceAppName
-                duplicate.sourceColorHex = item.sourceColorHex
+                duplicate.sourceColorHex = color
                 if newRTF { duplicate.rtfData = item.rtfData }
                 if Self.isText(item) { duplicate.kindRaw = item.kindRaw }
             }
@@ -249,6 +269,8 @@ final class HistoryStore {
 
     /// ⌘Z：重建并落盘。它原来所在的 Pinboard 若在这期间被删了，就回到历史里、不再固定
     func restore(_ deleted: DeletedClip) throws -> ClipItem {
+        var deleted = deleted
+        deleted.sourceColorHex = SourceColorBackfill.color(forRestored: deleted)
         let item = deleted.makeItem()
         do {
             try write(adding: [item.rtfData, item.imageData]) {

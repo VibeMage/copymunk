@@ -14,7 +14,7 @@ struct DeletedClip {
     let filePaths: [String]
     let sourceAppBundleID: String?
     let sourceAppName: String?
-    let sourceColorHex: String?
+    var sourceColorHex: String?
     var pinboardID: PersistentIdentifier?
     /// 从 Pinboard 里放出来的时间（PinReleases）。重建的是新的一条，要替它续上
     let releasedAt: Date?

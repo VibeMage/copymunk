@@ -222,6 +222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !demo && !storeUnavailable {
             SourceColorMigration.runIfNeeded(context: container.mainContext)
             PinReleases.reconcile(in: container.mainContext)
+            SourceColorBackfill.resume(history: history)
             monitor.start()
             syncService.updateActivation()
         }

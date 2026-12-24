@@ -18,9 +18,7 @@ final class ClipboardMonitor {
     private struct Transcoding {
         let id = UUID()
         let tiff: Data
-        let bundleID: String?
-        let appName: String?
-        let colorHex: String?
+        let source: Source
     }
 
     /// 看见计数变了、还没处理完的一次变化。
@@ -305,35 +303,17 @@ final class ClipboardMonitor {
     private func savePendingClip() {
         guard let current = pending, let clip = current.clip else { return }
         pending = nil
-        let bundleID = current.source.bundleID
-        let appName = current.source.name
-        // 来源色在采集这一刻算好存进条目：iOS 的沙盒里取不到别的 App 的图标，
-        // 卡片的淡染色只能靠 Mac 端同步过去的这个值。
-        // 取不到就存 nil，不烤回退色：两端显示时统一回退 #8E8E93（design-spec 第八节第 30 条、7.4.7 (a)）
-        // 传 bundleURL：来源 App 刚才还在运行，位置确定，不走 LaunchServices 查询与「找不到」负缓存
-        let colorHex = AppIconProvider.headerColor(forBundleID: bundleID,
-                                                   appURL: current.source.bundleURL)?.srgbHexString
-
+        let source = current.source
         switch clip {
         case .files(let paths):
-            history.record(ClipItem(kind: .file,
-                                        plainText: paths.joined(separator: "\n"),
-                                        filePaths: paths,
-                                        sourceAppBundleID: bundleID,
-                                        sourceAppName: appName,
-                                        sourceColorHex: colorHex))
+            record(ClipItem(kind: .file, plainText: paths.joined(separator: "\n"), filePaths: paths), from: source)
         case .text(let text, let rtf):
-            history.record(ClipItem(kind: ClipClassifier.classify(text: text, hasRTF: rtf != nil),
-                                        plainText: text,
-                                        rtfData: rtf,
-                                        sourceAppBundleID: bundleID,
-                                        sourceAppName: appName,
-                                        sourceColorHex: colorHex))
+            record(ClipItem(kind: ClipClassifier.classify(text: text, hasRTF: rtf != nil), plainText: text, rtfData: rtf), from: source)
         case .png(let png):
-            insertImage(png, bundleID: bundleID, appName: appName, colorHex: colorHex)
+            insertImage(png, from: source)
         case .tiff(let tiff):
             // 在后台线程转码，避免阻塞主线程。monitor 与应用同生命周期，强捕获 self 安全
-            let image = Transcoding(tiff: tiff, bundleID: bundleID, appName: appName, colorHex: colorHex)
+            let image = Transcoding(tiff: tiff, source: source)
             transcoding.append(image)
             Task.detached(priority: .utility) {
                 let png = Self.png(fromTIFF: tiff)
@@ -353,16 +333,23 @@ final class ClipboardMonitor {
     /// png 为 nil 是图片坏了、转不出来
     private func insertImage(_ image: Transcoding, png: Data?) {
         guard let png else { return }
-        insertImage(png, bundleID: image.bundleID, appName: image.appName, colorHex: image.colorHex)
+        insertImage(png, from: image.source)
     }
 
-    private func insertImage(_ png: Data, bundleID: String?, appName: String?, colorHex: String?) {
-        let item = ClipItem(kind: .image,
-                            imageData: png,
-                            sourceAppBundleID: bundleID,
-                            sourceAppName: appName,
-                            sourceColorHex: colorHex)
+    private func insertImage(_ png: Data, from source: Source) {
+        let item = ClipItem(kind: .image, imageData: png)
         item.imageHash = ContentHash.sha256(png)
+        record(item, from: source)
+    }
+
+    /// 来源色存进条目：iOS 的沙盒里取不到别的 App 的图标，卡片的淡染色只能靠 Mac 端同步过去的这个值。
+    /// 第一次见到的 App 要算一会儿，先不等它，见 SourceColorBackfill。
+    /// 取不到就存 nil，不烤回退色：两端显示时统一回退 #8E8E93（design-spec 第八节第 30 条、7.4.7 (a)）
+    private func record(_ item: ClipItem, from source: Source) {
+        item.sourceAppBundleID = source.bundleID
+        item.sourceAppName = source.name
+        item.sourceColorHex = SourceColorBackfill.color(forBundleID: source.bundleID, copiedAt: item.createdAt,
+                                                         appURL: source.bundleURL, history: history)
         history.record(item)
     }
 }
