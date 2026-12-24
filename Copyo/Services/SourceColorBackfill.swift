@@ -21,8 +21,13 @@ enum SourceColorBackfill {
     }
 
     /// 最早一条在等颜色的条目不会早于这一刻，没有在等的就是 nil。
-    /// 文件夹同步只发到这之前：别的 Mac 收过一次就不会再看，先发出去的那份永远没有颜色
-    static var earliestPending: Date? { pending.values.min().map(Date.init(timeIntervalSinceReferenceDate:)) }
+    /// 文件夹同步只发到这之前：别的 Mac 收过一次就不会再看，先发出去的那份永远没有颜色。
+    /// 但最多等 `syncPatience`：颜色可能一直补不上（图标读不出来、磁盘一直满），不能让新内容跟着一直发不出去
+    static var earliestPending: Date? {
+        let oldest = Date().timeIntervalSinceReferenceDate - syncPatience
+        return pending.values.filter { $0 > oldest }.min().map(Date.init(timeIntervalSinceReferenceDate:))
+    }
+    private static let syncPatience: TimeInterval = 60
 
     /// 新条目的颜色。算过的直接给；没算过的先给 nil，算完自己补上。
     /// - Parameters:
