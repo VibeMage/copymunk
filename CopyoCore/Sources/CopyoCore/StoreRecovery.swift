@@ -15,7 +15,7 @@ public extension CopyoStore {
         var newest = FetchDescriptor<ClipItem>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         newest.fetchLimit = 1
         _ = try context.fetch(newest)
-        _ = try context.fetchCount(FetchDescriptor<Pinboard>())
+        _ = try context.count(FetchDescriptor<Pinboard>())
     }
 
     /// 库所在的盘是不是写不下东西了。空间不足时好好的库也打不开，那时该做的是腾空间，不是换新库。
@@ -147,8 +147,8 @@ public extension CopyoStore {
             let container = try makeContainer(url: url, cloudKit: false)
             try checkReadable(container)
             let context = ModelContext(container)
-            return try context.fetchCount(FetchDescriptor<ClipItem>())
-                + context.fetchCount(FetchDescriptor<Pinboard>())
+            return try context.count(FetchDescriptor<ClipItem>())
+                + context.count(FetchDescriptor<Pinboard>())
         }
     }
 

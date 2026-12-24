@@ -32,7 +32,7 @@ enum HistoryLimit {
         guard limit > 0 else { return [] }
         PinReleases.reconcile(in: context)
         let unpinned = #Predicate<ClipItem> { $0.pinboard == nil }
-        guard try context.fetchCount(FetchDescriptor<ClipItem>(predicate: unpinned)) > limit else { return [] }
+        guard try context.count(FetchDescriptor<ClipItem>(predicate: unpinned)) > limit else { return [] }
         var descriptor = FetchDescriptor<ClipItem>(predicate: unpinned,
                                                    sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         guard PinReleases.isEmpty else {

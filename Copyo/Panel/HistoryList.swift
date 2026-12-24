@@ -98,7 +98,7 @@ final class HistoryList {
         } else {
             switch scope {
             case .pinboard: newer = .max / 4      // 一个 Pinboard 里没有多少，全取
-            case .kind: newer = (try? context.fetchCount(FetchDescriptor(predicate: predicate(newerThan: date)))) ?? 0
+            case .kind: newer = (try? context.count(FetchDescriptor(predicate: predicate(newerThan: date)))) ?? 0
             }
         }
         limit = max(limit, newer + Self.margin)
