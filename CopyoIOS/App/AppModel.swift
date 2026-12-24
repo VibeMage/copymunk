@@ -976,6 +976,11 @@ final class AppModel {
 
     /// 用户在设置里选了一个上限：删不到东西就直接生效，删得到先问
     func requestHistoryLimit(_ limit: Int) {
+        // 「不限」什么都不用删，不碰库：空间满时也要改得成，不然腾出空间后的下一次保存还会按旧上限删
+        guard limit != HistoryRetention.unlimited else {
+            IOSSettings.historyLimit = limit
+            return
+        }
         do {
             // 先过这一关再数：没撤干净的清空还算着数，会数成 0 条，不问就往下删了
             try modelContext.prepareToSave()
@@ -1034,7 +1039,7 @@ final class AppModel {
     }
 
     /// 立刻生效，不必等下一次采集。会删东西，界面走 `requestHistoryLimit(_:)`
-    func applyHistoryLimit(_ limit: Int) {
+    private func applyHistoryLimit(_ limit: Int) {
         guard canSave() else { return }
         do {
             SpotlightIndexer.remove(try ClipSaver.enforceHistoryLimit(limit, restored: CopyoAppGroup.restoredClips, in: modelContext))

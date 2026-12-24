@@ -95,7 +95,7 @@ struct SettingsScreen: View {
             }
             .alert(String(localized: "Delete older clips from your other devices too?"), isPresented: $asksAboutSync) {
                 Button(String(localized: "Keep Everything")) {
-                    model.applyHistoryLimit(HistoryRetention.unlimited)
+                    model.requestHistoryLimit(HistoryRetention.unlimited)
                     cloudSyncEnabled = true
                 }
                 Button(String(localized: "Use This Limit")) { cloudSyncEnabled = true }
