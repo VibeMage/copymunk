@@ -126,19 +126,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // 「删除所有数据」会让应用自己退出再起来。LSUIElement 没有 Dock 图标也没有窗口，
         // 不给一句交代的话用户只看到菜单栏图标消失又出现，会以为崩了、然后再按一次。
-        // 早就清过、说过了，只是记录没清掉的（磁盘满时会这样）不再说一遍：这时历史里已经有新内容了
-        let justErased = !demo && UserDefaults.standard.bool(forKey: DataEraser.justErasedKey)
-        if justErased { UserDefaults.standard.set(false, forKey: DataEraser.justErasedKey) }
-        if scrubOutcome == .failed || (justErased && scrubOutcome != .alreadyDone) {
-            let done = NSAlert()
-            done.messageText = String(localized: "Everything on this Mac was deleted.")
-            // 重启之前同步文件夹删得怎么样，和不重启时当场说的是同一句
-            done.informativeText = [
-                scrubOutcome == .failed ? String(localized: "Quit Copymunk from the menu bar icon and open it again — it finishes clearing the database file on the next launch.") : nil,
-                Self.eraseNote(DataEraser.takeSyncFolderResult()),
-            ].compactMap { $0 }.joinedSentences()
-            runEraseResult(done)
+        // 每次删除最多说一次，说哪句看清库的结果（见 ScrubRequest.Notice）：历史里已经有新内容时不能说都删了
+        if !demo, let notice = DataEraser.scrubRequest.takeNotice(after: scrubOutcome) {
+            announceErase(notice)
         }
+    }
+
+    private func announceErase(_ notice: ScrubRequest.Notice) {
+        let finishesLater = String(localized: "Quit Copymunk from the menu bar icon and open it again — it finishes clearing the database file on the next launch.")
+        let done = NSAlert()
+        var details: [String?] = []
+        var nothingLeft = true
+        switch notice {
+        case .everythingDeleted:
+            done.messageText = String(localized: "Everything on this Mac was deleted.")
+        case .everythingDeletedFileRemains:
+            done.messageText = String(localized: "Everything on this Mac was deleted.")
+            details = [finishesLater]
+        case .newerClipsKept:
+            done.messageText = String(localized: "Copymunk finished clearing the database file. Clips you saved after deleting are kept.")
+            nothingLeft = false
+        case .leftoversRemain:
+            done.messageText = finishesLater
+            nothingLeft = false
+        }
+        // 重启之前同步文件夹删得怎么样，和不重启时当场说的是同一句
+        details.append(Self.eraseNote(DataEraser.takeSyncFolderResult()))
+        done.informativeText = details.compactMap { $0 }.joinedSentences()
+        runEraseResult(done, nothingElseLeft: nothingLeft)
     }
 
     // MARK: - 数据库与依赖它的服务
@@ -151,7 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 捞出来（实测 400 条擦除后还剩 83 条可读，-wal 里另有 240 条）。容器一建起来
         // 就没有关闭的 API，所以只能趁现在、在 makeContainer 之前把库文件整个删掉重建。
         // 重试打开历史时也会走到这里，那时没有要删的，不能盖掉启动时的结果
-        let scrubbed = DataEraser.scrubIfRequested(storeAt: storeURL)
+        let scrubbed = DataEraser.scrubRequest.run(storeAt: storeURL)
         if scrubbed != .notNeeded { scrubOutcome = scrubbed }
         // 没有 iCloud entitlement 时 SwiftData 照样能建出 CloudKit 容器，只是一个字节都传不出去，
         // 下面的 catch 永远抓不到，所以必须自己先判一次并把原因写给设置页。
@@ -666,15 +681,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// 说删除的结果。旧历史的备份有没删掉的，就不能说「都删了」：换掉标题，列出还剩哪些
+    /// - Parameter nothingElseLeft: 删除之后没存过东西，才能说「其他内容都删了」
     /// - Returns: 用户是不是点了「在访达中显示」。那时焦点归访达
     @discardableResult
-    private func runEraseResult(_ alert: NSAlert) -> Bool {
+    private func runEraseResult(_ alert: NSAlert, nothingElseLeft: Bool = true) -> Bool {
         let left = DataEraser.backups
         if !left.isEmpty {
             alert.alertStyle = .critical
             alert.messageText = String(localized: "Some history backups were not deleted")
             let paths = left.map { ($0.path as NSString).abbreviatingWithTildeInPath }.joined(separator: "\n")
-            let note = String(localized: "Everything else on this Mac was deleted. These backups still contain your old history, so delete them yourself in Finder:\n\(paths)")
+            let note = nothingElseLeft
+                ? String(localized: "Everything else on this Mac was deleted. These backups still contain your old history, so delete them yourself in Finder:\n\(paths)")
+                : paths
             alert.informativeText = [note, alert.informativeText].filter { !$0.isEmpty }.joined(separator: "\n\n")
             alert.addButton(withTitle: String(localized: "Got It"))
             alert.addButton(withTitle: String(localized: "Show in Finder"))

@@ -9543,6 +9543,113 @@
         }
       }
     },
+    "Copymunk finished clearing the database file. Clips you saved after deleting are kept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انتهى Copymunk من مسح ملف قاعدة البيانات. تم الاحتفاظ بالعناصر التي حفظتها بعد الحذف."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk hat die Datenbankdatei vollständig bereinigt. Einträge, die du nach dem Löschen gesichert hast, bleiben erhalten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk ha terminado de limpiar el archivo de la base de datos. Los elementos que guardaste después de eliminar se conservan."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk a fini de nettoyer le fichier de base de données. Les éléments enregistrés après la suppression sont conservés."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk selesai membersihkan file database. Item yang Anda simpan setelah penghapusan tetap disimpan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk ha finito di ripulire il file del database. Gli elementi salvati dopo l’eliminazione vengono conservati."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunkがデータベースファイルの消去を完了しました。削除後に保存した項目は残っています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk가 데이터베이스 파일 정리를 마쳤습니다. 삭제한 뒤에 저장한 항목은 유지됩니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk is klaar met het opschonen van het databasebestand. Items die je na het verwijderen hebt bewaard, blijven behouden."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk zakończył czyszczenie pliku bazy danych. Elementy zapisane po usunięciu danych zostały zachowane."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Copymunk terminou de limpar o arquivo do banco de dados. Os itens salvos depois da exclusão foram mantidos."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk завершил очистку файла базы данных. Элементы, сохраненные после удаления, остались на месте."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk ล้างไฟล์ฐานข้อมูลเสร็จแล้ว รายการที่คุณบันทึกหลังจากการลบยังอยู่"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk veritabanı dosyasını temizlemeyi bitirdi. Silme işleminden sonra kaydettiğiniz öğeler korundu."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk đã dọn sạch xong tệp cơ sở dữ liệu. Các mục bạn lưu sau khi xóa vẫn được giữ lại."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk 已清理完数据库文件。删除之后保存的内容都还在。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk 已清理完資料庫檔案。刪除之後儲存的項目都還在。"
+          }
+        }
+      }
+    },
     "Copymunk is sending the deletion to your iCloud private database. Keep Copymunk open and signed in to iCloud. Copymunk cannot tell you when this has finished.": {
       "extractionState": "manual",
       "localizations": {

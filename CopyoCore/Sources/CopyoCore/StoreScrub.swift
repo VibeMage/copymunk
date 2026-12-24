@@ -16,8 +16,10 @@ public enum StoreScrub {
         case done
         /// 点删除之后又存进来过内容：内容都留着，只清掉了残留
         case cleaned
-        /// 删不掉，旧库原样还在。记录留着，下次启动接着删
+        /// 删不掉，旧库原样还在，点删除之后也没存进来过东西。记录留着，下次启动接着删
         case failed
+        /// 点删除之后又存进来过内容，残留没清成（多半是空间不够）。内容都在，记录留着，下次启动接着清
+        case notCleaned
         /// 要删的那份已经不在了：早就删过，只是记录没能清掉
         case alreadyDone
     }
@@ -34,10 +36,17 @@ public enum StoreScrub {
         identity(ofStoreAt: url).map { "\($0)|\(contents(ofStoreAt: url) ?? "")" }
     }
 
+    /// 不知道点删除时是什么样子，一律当作变过，用这个：只清残留，不删内容
+    static func markOfChangedStore(at url: URL) -> String? { identity(ofStoreAt: url).map { "\($0)|" } }
+
+    static func isSameStore(_ mark: String, _ other: String?) -> Bool {
+        mark.prefix { $0 != "|" } == other?.prefix { $0 != "|" }
+    }
+
     /// - Parameters:
     ///   - target: 「删除所有数据」时 `mark(forStoreAt:)` 给的
     ///   - legacy: 1.3.1 及以前记的是一个开关，说不清是没删还是删过了没改回去。
-    ///     库里一条都没有时删了也不丢东西，否则不删
+    ///     库里一条都没有时删了也不丢东西，否则只清残留
     public static func run(at url: URL, target: String?, legacy: Bool) -> Outcome {
         guard target != nil || legacy else { return .notNeeded }
         if let target {
@@ -45,10 +54,10 @@ public enum StoreScrub {
             guard let identity = identity(ofStoreAt: url), identity == parts[0] else { return .alreadyDone }
             // 读不出来的算变过
             guard parts.count == 2, let now = contents(ofStoreAt: url), now == parts[1] else {
-                return cleanInPlace(storeAt: url) ? .cleaned : .failed
+                return cleanInPlace(storeAt: url) ? .cleaned : .notCleaned
             }
         } else {
-            guard isEmpty(storeAt: url) else { return .alreadyDone }
+            guard isEmpty(storeAt: url) else { return cleanInPlace(storeAt: url) ? .cleaned : .notCleaned }
         }
         return CopyoStore.destroyStore(at: url) ? .done : .failed
     }
@@ -74,7 +83,10 @@ public enum StoreScrub {
     }
 
     /// 一条都不删，把已经删掉的内容留在文件里的残留清掉：整个库重写一遍，再把 `-wal` 截断。
-    /// 只能在建容器之前做。没做成时库还是原来的样子
+    /// 只能在建容器之前做。没做成时库还是原来的样子。
+    ///
+    /// 不碰 iCloud 的记账表（`ANSCK…`）和 `_ckAssets`：还没传到 iCloud 的删除就记在里面，动了可能再也传不出去。
+    /// 记账表里每条记录都有一份编码过的副本，所以删除还没传完的那些，正文可能还留在里面
     private static func cleanInPlace(storeAt url: URL) -> Bool {
         withDatabase(at: url, flags: SQLITE_OPEN_READWRITE) { database in
             guard sqlite3_exec(database, "VACUUM", nil, nil, nil) == SQLITE_OK else { return false }

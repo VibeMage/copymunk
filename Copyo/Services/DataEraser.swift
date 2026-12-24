@@ -6,12 +6,6 @@ import SwiftData
 /// 还要管 delete + save 够不着的几处——磁盘上的残留、同步文件夹里的那份、
 /// 以及擦完之后别的设备会不会把旧内容再灌回来。
 enum DataEraser {
-    /// 下次启动建容器之前要把哪一份库文件整个删掉重建，存的是它的身份和当时的样子（见 StoreScrub）
-    static let pendingScrubKey = "pendingStoreScrubID"
-    /// 1.3.1 及以前存的是「要不要删」
-    private static let legacyPendingScrubKey = "pendingStoreScrub"
-    /// 刚擦过一次，下次启动要给用户一句交代（应用会自己重启，不说的话像崩了）
-    static let justErasedKey = "justErasedAll"
     /// 刚才那次擦除对同步文件夹的结果（SyncService.EraseResult）。重启会丢掉进程里的结果，
     /// 而同步这时已经关了，面板和设置页都不会再提，所以要带到重启后的弹窗里说
     private static let syncFolderResultKey = "justErasedSyncFolder"
@@ -180,6 +174,7 @@ enum DataEraser {
         // 永远没人去删了。宁可留下本地残留，也不能留下云端副本。
         if app.cloudKitActive {
             defaults.set(true, forKey: cloudWipePendingKey)
+            scrubRequest.erasedWaitingForICloud(storeAt: app.storeURL)
             result.outcome = .cloudWipePending
             return result
         }
@@ -192,17 +187,15 @@ enum DataEraser {
             return result
         }
 
-        // justErased 只在真要重启的那条路上置位：另外两条路当场就弹了结果对话框，
-        // 再置位的话下次启动会重复弹一遍「已全部删除」。
-        defaults.set(true, forKey: justErasedKey)
+        // 只在真要重启的这条路上记「重启后要说一句」：另外两条路当场就弹了结果对话框
+        scrubRequest.erased(storeAt: app.storeURL)
         defaults.set(result.syncFolder.rawValue, forKey: syncFolderResultKey)
-        requestScrub()
         guard PasteService.relaunch(arguments: ["-showSettings",
                                                 "-settingsTab", String(SettingsTab.history.rawValue)]) else {
             // 要清哪份库的记录留着：下次启动——用户自己退出再打开也算——照样清理，
             // 清掉反而等于把唯一的文件级清除永久取消。这期间存进来的内容不会被删（见 StoreScrub）。
-            // 其他两个标记清掉：这条路当场就弹结果对话框说了。下次启动时可能已经有新内容，不能再说一遍都删了
-            defaults.removeObject(forKey: justErasedKey)
+            // 其他两样清掉：这条路当场就弹结果对话框说了。下次启动时可能已经有新内容，不能再说一遍都删了
+            scrubRequest.toldAlready()
             defaults.removeObject(forKey: syncFolderResultKey)
             result.outcome = .relaunchFailed
             return result
@@ -210,43 +203,22 @@ enum DataEraser {
         return result   // 走不到：relaunch 成功时进程已经终止
     }
 
-    /// 记下下次启动要删的是现在这一份库，和它现在的样子
-    @MainActor
-    private static func requestScrub() {
-        UserDefaults.standard.set(AppDelegate.shared?.storeURL.flatMap(StoreScrub.mark(forStoreAt:)), forKey: pendingScrubKey)
-    }
+    /// 要清哪份库、重启后说哪句话，都记在这里
+    static var scrubRequest: ScrubRequest { ScrubRequest(defaults: .standard) }
 
-    /// 启动时、建容器之前调用：把「删除所有数据」留下的库文件删掉。
-    ///
-    /// 磁盘写满时，下面清掉的记录写不进文件，下次启动又会看到它，所以「删过没有」不靠它，只看文件换了没有
-    static func scrubIfRequested(storeAt url: URL) -> StoreScrub.Outcome {
-        let defaults = UserDefaults.standard
-        let outcome = StoreScrub.run(at: url, target: defaults.string(forKey: pendingScrubKey),
-                                     legacy: defaults.bool(forKey: legacyPendingScrubKey))
-        switch outcome {
-        case .notNeeded, .failed: break
-        case .done, .cleaned, .alreadyDone:
-            defaults.removeObject(forKey: pendingScrubKey)
-            defaults.removeObject(forKey: legacyPendingScrubKey)
-        }
-        return outcome
-    }
-
-    /// CloudKit 那一路的后半程：删库文件重建。
+    /// CloudKit 那一路的后半程：删库文件重建；删除之后又存过东西的话，内容都留着，只清残留（见 StoreScrub）。
     ///
     /// Copyo 观测不到导出队列有没有排空——SwiftData 不暴露底下的
     /// NSPersistentCloudKitContainer，也没有任何受支持的方式去问它。所以这一步只能
     /// 由用户在认为推完之后自己按，界面上把这件事直说。
     @MainActor
     static func finishScrub() -> Bool {
-        let defaults = UserDefaults.standard
-        defaults.set(false, forKey: cloudWipePendingKey)
-        requestScrub()
-        defaults.set(true, forKey: justErasedKey)
+        UserDefaults.standard.set(false, forKey: cloudWipePendingKey)
+        scrubRequest.finishErasing(storeAt: AppDelegate.shared?.storeURL)
         let relaunching = PasteService.relaunch(arguments: ["-showSettings",
                                                             "-settingsTab", String(SettingsTab.sync.rawValue)])
         // 没重启成时当场就说了，理由同 eraseAll
-        if !relaunching { defaults.removeObject(forKey: justErasedKey) }
+        if !relaunching { scrubRequest.toldAlready() }
         return relaunching
     }
 }
