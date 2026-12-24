@@ -557,7 +557,10 @@ final class SyncService {
 
         // 先落盘再写游标：反过来的话保存一失败，这批条目就被当成导入过，再也进不来
         do {
-            try importContext.save()
+            if importContext.hasChanges {
+                try importContext.save()
+                AppDelegate.shared?.history.noteExternalChange()
+            }
             UserDefaults.standard.set(cursors, forKey: Self.cursorsKey)
             UserDefaults.standard.set(handled, forKey: Self.handledKey)
         } catch {

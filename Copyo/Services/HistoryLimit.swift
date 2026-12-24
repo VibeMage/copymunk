@@ -56,9 +56,7 @@ enum HistoryLimit {
                 guard confirm(deleting: items.count) else { return }
                 // 只删问过的那些。确认框开着时又复制进来的，等下一次复制再按新上限清；
                 // 这期间被别的设备删掉或固定住的跳过
-                try AppDelegate.shared?.history.write {
-                    for item in items where item.modelContext != nil && item.pinboard == nil { context.delete(item) }
-                }
+                try AppDelegate.shared?.history.remove(items.filter { $0.modelContext != nil && $0.pinboard == nil })
             }
             UserDefaults.standard.set(limit, forKey: key)
         } catch {

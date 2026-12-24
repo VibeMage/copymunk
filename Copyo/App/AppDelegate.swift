@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var settingsController: SettingsWindowController?
     private var legacyColorRewrite: DispatchWorkItem?
+    private var cloudIndexRefresh: DispatchWorkItem?
     /// 上一次应用到状态项的可见性，见 updateStatusItemVisibility
     private var appliedStatusItemVisibility: Bool?
 
@@ -245,12 +246,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// iCloud 导入一批会连着来好几次通知，攒一秒对一次账
+    private func noteCloudChange() {
+        guard cloudIndexRefresh == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            self?.cloudIndexRefresh = nil
+            self?.history?.noteExternalChange()
+        }
+        cloudIndexRefresh = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
+    }
+
     /// iCloud 镜像异步导入的行不经过启动时那次迁移：新加入的 Mac 迟到的历史、还在跑旧版本的设备
     /// 继续写出的行，都可能带着旧的烤死回退色（第八节第 30 条）。远端变更合并进来后去抖 2 秒再扫一遍。
     private func observeRemoteChangesForLegacyColors() {
         NotificationCenter.default.addObserver(forName: Notification.Name("NSPersistentStoreRemoteChangeNotification"),
                                                object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
+                self?.noteCloudChange()
                 self?.legacyColorRewrite?.cancel()
                 let work = DispatchWorkItem { [weak self] in
                     guard let context = self?.container?.mainContext else { return }

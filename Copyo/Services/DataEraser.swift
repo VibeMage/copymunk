@@ -148,7 +148,7 @@ enum DataEraser {
         // 最坏就是「没清掉」；这里失败的话行还原样在盘上、也还在用户的 iCloud 私有
         // 数据库里，而界面上的 @Query 已经刷成空了——不报出来用户会以为擦干净了。
         do {
-            try app.history.write { items.forEach(context.delete) }
+            try app.history.remove(items)
         } catch {
             app.monitor.start()
             return Result(outcome: .failed, error: error)

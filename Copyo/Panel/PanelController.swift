@@ -35,6 +35,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     private let panel: SlidePanel
     private let pasteService: PasteService
     private let history: HistoryStore
+    private let list: HistoryList
     /// 这一次打开面板期间删掉的卡，⌘Z 从最近的一张起逐张撤回。里面是完整的内容，面板一收起就清掉
     private var deletions: [DeletedClip] = []
     private let preview = PreviewWindowController()
@@ -50,6 +51,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     init(container: ModelContainer, history: HistoryStore, pasteService: PasteService) {
         self.pasteService = pasteService
         self.history = history
+        list = HistoryList(history: history, context: container.mainContext)
         panel = SlidePanel(contentRect: .zero,
                            styleMask: [.borderless, .nonactivatingPanel],
                            backing: .buffered,
@@ -67,8 +69,8 @@ final class PanelController: NSObject, NSWindowDelegate {
         panel.animationBehavior = .none
         panel.delegate = self
 
-        let rootView = PanelRootView(
-            history: history,
+        let rootView = PanelHost(
+            list: list,
             actions: PanelActions(
                 copy: { [weak self] item, asPlainText in
                     self?.copyAndDismiss(item, asPlainText: asPlainText)
@@ -179,6 +181,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         // 撤销只管这一次呼出：上一次输入的搜索词不该被这次的 ⌘Z 翻出来，上一次的删除在收起时已经清掉
         // （实测清空搜索后再呼出，⌘Z 会把上一次打过的词填回搜索框）
         panel.undoManager?.removeAllActions()
+        list.panelWillShow()
         NotificationCenter.default.post(name: .copyoPanelDidShow, object: nil)
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -212,6 +215,7 @@ final class PanelController: NSObject, NSWindowDelegate {
                 guard self.isAnimatingOut else { return }
                 self.panel.orderOut(nil)
                 self.isAnimatingOut = false
+                self.list.panelDidHide()
             }
         })
         if reactivatePrevious {
@@ -228,6 +232,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         deletions.removeAll()
         preview.hide()
         panel.orderOut(nil)
+        list.panelDidHide()
     }
 
     // MARK: - 复制与预览

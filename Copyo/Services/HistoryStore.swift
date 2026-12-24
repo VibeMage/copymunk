@@ -38,6 +38,11 @@ final class HistoryStore {
     /// 菜单栏图标不是 SwiftUI 画的，变了要另外告诉它
     @ObservationIgnored var onChange: (() -> Void)?
 
+    @ObservationIgnored let index: HistoryIndex
+    /// 自己写过几次库，固定和取消固定也算
+    private var writes = 0
+    /// 历史变过几次，包括别处写进来的。搜索结果按它判断要不要重算
+    var revision: Int { writes + index.revision }
     @ObservationIgnored private let context: ModelContext
     @ObservationIgnored private var retryTimer: Timer?
     /// 刚从手里存进库的几条。界面换上库里那条之前，用户可能已经对着手里那份点了下去（见 `stored`）
@@ -46,7 +51,11 @@ final class HistoryStore {
 
     init(context: ModelContext) {
         self.context = context
+        index = HistoryIndex(container: context.container)
     }
+
+    /// 别处写了库（文件夹同步导入、iCloud）之后调用
+    func noteExternalChange() { index.refresh() }
 
     var hasUnsaved: Bool { !held.isEmpty }
 
@@ -74,7 +83,7 @@ final class HistoryStore {
     /// 记下新复制的一条。存不下就拿在手里
     func record(_ item: ClipItem) {
         // 同样的内容手里已经有一份：换成新的这份，和库里的去重一个道理
-        held.removeAll { Self.isSameContent($0.item, item) }
+        held.removeAll { Self.isSameContent(.init($0.item), .init(item)) }
         do {
             try save(item)
         } catch {
@@ -184,11 +193,13 @@ final class HistoryStore {
                 if newRTF { duplicate.rtfData = item.rtfData }
                 if Self.isText(item) { duplicate.kindRaw = item.kindRaw }
             }
+            index.put(duplicate)
             return duplicate
         }
         // 插进去的是另做的一份：没存成要把它撤掉，撤掉的对象不能再用，手里那份得留着
         let row = DeletedClip(item).makeItem()
         try write(adding: [row.rtfData, row.imageData]) { context.insert(row) }
+        index.put(row, isNew: true)
         // 必须先落盘再清上限：fetchOffset 只作用于已落盘的行，未保存的插入会被追加在
         // 结果末尾——先清的话，历史一满（默认 500 条）每次新复制都正好被当成「最旧的」删掉。
         trim()
@@ -198,16 +209,21 @@ final class HistoryStore {
     /// 超过上限时清掉最旧的（规则见 HistoryLimit）。没清成不要紧，下次复制再清
     private func trim() {
         guard let overflow = try? HistoryLimit.overflow(limit: HistoryLimit.current, in: context), !overflow.isEmpty else { return }
-        try? write { overflow.forEach(context.delete) }
+        try? remove(overflow)
     }
 
     private func recentDuplicate(of item: ClipItem) throws -> ClipItem? {
+        if index.isCurrent {
+            guard let match = index.newest(50).first(where: { Self.isSameContent($0, .init(item)) }) else { return nil }
+            // 按标识取一条，历史多长都一样快。取不到是刚被别处删掉、账还没对上，那就到库里找
+            if let row = row(match.id) { return row }
+        }
         var descriptor = FetchDescriptor<ClipItem>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         descriptor.fetchLimit = 50
-        return try context.fetch(descriptor).first { Self.isSameContent($0, item) }
+        return try context.fetch(descriptor).first { Self.isSameContent(.init($0), .init(item)) }
     }
 
-    private static func isSameContent(_ a: ClipItem, _ b: ClipItem) -> Bool {
+    private static func isSameContent(_ a: HistoryIndex.Row, _ b: HistoryIndex.Row) -> Bool {
         switch b.kind {
         case .image:
             // 用内容哈希比较，避免把 externalStorage 的完整图片数据逐条读入内存
@@ -215,7 +231,7 @@ final class HistoryStore {
         case .file:
             a.kind == .file && a.filePaths == b.filePaths
         default:
-            isText(a) && a.plainText == b.plainText
+            a.kind != .image && a.kind != .file && a.plainText == b.plainText
         }
     }
 
@@ -255,14 +271,14 @@ final class HistoryStore {
             // 库里那条同样的内容一起删，不然它会从底下冒出来
             if let row = held[index].replaces.flatMap(row) {
                 deleted.pinboardID = row.pinboard?.persistentModelID
-                try write { context.delete(row) }
+                try remove([row])
             }
             deleted.wasHeld = true
             held.remove(at: index)
             settle()
         } else {
             let row = try stored(item)
-            try write { context.delete(row) }
+            try remove([row])
         }
         return deleted
     }
@@ -286,6 +302,7 @@ final class HistoryStore {
             return again
         }
         // 保存之后标识才定下来
+        index.put(item, isNew: true)
         if deleted.pinboardID != nil, item.pinboard == nil {
             PinReleases.record([item])
         } else if let releasedAt = deleted.releasedAt {
@@ -298,11 +315,18 @@ final class HistoryStore {
     func clearUnpinned() throws {
         do {
             let items = try context.fetch(FetchDescriptor<ClipItem>(predicate: #Predicate { $0.pinboard == nil }))
-            try write { items.forEach(context.delete) }
+            try remove(items)
         } catch {
             throw Self.failure(error)
         }
         discardHeld()
+    }
+
+    /// 删掉库里的这些条
+    func remove(_ items: [ClipItem]) throws {
+        let ids = Set(items.map(\.persistentModelID))
+        try write { items.forEach(context.delete) }
+        index.remove(ids)
     }
 
     /// 改库并存盘。存不成就把这次的改动全部撤掉再抛 `SaveFailure`。
@@ -312,6 +336,7 @@ final class HistoryStore {
             try CopyoStore.ensureRoom(for: blobs, in: context)
             try change()
             try context.save()
+            writes += 1
         } catch {
             if context.hasChanges { context.undoUnsavedChanges() }
             let failure = Self.failure(error, at: storeURL)
