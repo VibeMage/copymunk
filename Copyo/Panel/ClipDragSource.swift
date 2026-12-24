@@ -211,18 +211,23 @@ struct StoredBytes: Sendable {
     }
 
     let id: PersistentIdentifier
-    let container: ModelContainer
+    let container: ModelContainer?
+    /// 还没存进库的（HistoryStore.held）没有容器可读，数据直接带着
+    let unsaved: (rtf: Data?, image: Data?)?
 
     /// 条目已经不在任何 context 里（刚删掉）时拿不到容器，也就没什么可读的
     @MainActor
     init?(_ item: ClipItem) {
-        guard let container = item.modelContext?.container else { return nil }
+        let container = item.modelContext?.container
+        unsaved = container == nil ? AppDelegate.shared?.history.unsavedData(of: item) : nil
+        guard container != nil || unsaved != nil else { return nil }
         id = item.persistentModelID
         self.container = container
     }
 
     /// 后台线程上调。context 在这条线程上建、用完就丢，不跨线程
     func read(_ field: Field) -> Data? {
+        guard let container else { return field == .rtf ? unsaved?.rtf : unsaved?.image }
         let context = ModelContext(container)
         let id = self.id
         var byID = FetchDescriptor<ClipItem>(predicate: #Predicate { $0.persistentModelID == id })

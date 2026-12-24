@@ -16,12 +16,12 @@ struct ClipDetailInfoGroup: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let measurement {
-                InfoRow(title: measurement.title) {
-                    Text(measurement.value)
-                        .foregroundStyle(CopyoTheme.labelSecondary)
+            if item.kind == .image {
+                ClipImageInfoReader(item: item) { label in
+                    if let label { measurementRow(String(localized: "Dimensions"), label) }
                 }
-                separator
+            } else if let measurement {
+                measurementRow(measurement.title, measurement.value)
             }
 
             InfoRow(title: String(localized: "Source")) {
@@ -71,11 +71,20 @@ struct ClipDetailInfoGroup: View {
 
     // MARK: - 首行：字数 / 尺寸 / 文件数
 
+    @ViewBuilder
+    private func measurementRow(_ title: String, _ value: String) -> some View {
+        InfoRow(title: title) {
+            Text(value)
+                .foregroundStyle(CopyoTheme.labelSecondary)
+        }
+        separator
+    }
+
     private var measurement: (title: String, value: String)? {
         switch item.kind {
         case .image:
-            guard let metadata = item.imageMetadata else { return nil }
-            return (String(localized: "Dimensions"), metadata)
+            // 尺寸要读图片头，由 `ClipImageInfoReader` 在后台取
+            return nil
         case .file:
             let count = max(item.filePaths.count, 1)
             // 单复数分开写：英文的 "1 files" 读着别扭，中文两条译文一样
@@ -171,7 +180,9 @@ private struct InfoRow<Value: View>: View {
                 // 不是只有放大档位才会碰到的事。
                 // 这两个值头尾都认得出来（「工作 · 需求文档」掐成「工作 …」就只剩前半句），
                 // 所以掐中间比掐尾巴留得多。
-                .lineLimit(1)
+                // 辅助功能字号下标题和值本来就上下排，行高也不再是 44，值就完整折行：
+                // 一行只放得下十来个字，掐掉的时间、板名别处看不到
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 .truncationMode(.middle)
                 // 先缩到 0.8 再截断：放大档位下宁可小一号，也好过少给几个字。
                 // 0.8 是全项目统一的下限

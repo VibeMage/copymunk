@@ -6,8 +6,24 @@ import UIKit
 /// 单个 Pinboard 的内容页（设计 03b）。
 /// 标题 = 名称 + chevron，点开是重命名 / 图标 / 颜色 / 排序 / 全部复制 / 删除；
 /// 副行「N 条 · 当前排序」；正文是与历史页同一套的双列瀑布流。
+///
+/// 这一层只拿着 `board`，别往里加 `@Query`。iPhone 上这一页是列表推出来的，页内的 `navigationDestination`
+/// 一变，导航栈就会把列表那边的目的地重建一次。`@Query` 只能在 init 里建，每次都是新的、和上次比不出相等，
+/// 于是正文重算、目的地又变、再重建，停不下来：一打开详情整个 App 就卡死。
+/// 查询放到下一层之后，重建出来的这一层和上次相等，到这里就停了。
 struct PinboardContentScreen: View {
     let board: Pinboard
+
+    var body: some View {
+        PinboardContent(board: board)
+    }
+}
+
+private struct PinboardContent: View {
+    let board: Pinboard
+    /// 这个板里的条目。不能读 `board.items`：别的设备同步来的增删不会反映到那个数组上，
+    /// 已经删掉的会一直留在屏幕上，点开就是一条不存在的内容
+    @Query private var storedItems: [ClipItem]
 
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -19,7 +35,8 @@ struct PinboardContentScreen: View {
     @AppStorage(PinboardPreferences.contentSort, store: IOSSettings.defaults)
     private var contentSortRaw = PinboardContentSort.pinnedTime.rawValue
 
-    @State private var columnWidth: CGFloat = 170
+    /// 整个网格的宽度。只存它，列数与列宽都现算：字号一变列数就可能变，而那时宽度没变、不会再回调一次
+    @State private var gridWidth: CGFloat = 0
     @State private var showsRename = false
     @State private var showsNewPinboard = false
     @State private var showsDeleteConfirmation = false
@@ -45,16 +62,19 @@ struct PinboardContentScreen: View {
 
         init(item: ClipItem) {
             id = item.persistentModelID
-            items = PinboardContentScreen.activityItems(for: item)
+            items = PinboardContent.activityItems(for: item)
         }
     }
 
     /// 当前动态字体相对默认档的倍率，交给 `ClipCard.estimatedHeight` 修正估高。
     /// 卡片里的字会跟着辅助功能字号放大，估高还按默认档算的话两列会一高一矮
     @ScaledMetric(relativeTo: .subheadline) private var typeScale: CGFloat = 1
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(board: Pinboard) {
         self.board = board
+        let id = board.persistentModelID
+        _storedItems = Query(filter: #Predicate<ClipItem> { $0.pinboard?.persistentModelID == id })
     }
 
     /// iPad 分栏里的内容区（设计 09 / spec 3.14）：三列、页边 24、没有浮动标签栏。
@@ -63,7 +83,19 @@ struct PinboardContentScreen: View {
         horizontalSizeClass == .regular && isSplitDetail
     }
 
-    private var columns: Int { isRegularLayout ? 3 : 2 }
+    /// 常规字号下 iPhone 双列、iPad 三列；最大的几档字号放不下时再减
+    private var columns: Int {
+        ClipCard.columnCount(atMost: isRegularLayout ? 3 : 2,
+                             in: gridWidth,
+                             spacing: CopyoTheme.Metrics.gridGap,
+                             size: dynamicTypeSize)
+    }
+
+    private var columnWidth: CGFloat {
+        guard gridWidth > 0 else { return 170 }
+        let columns = columns
+        return max(80, (gridWidth - CopyoTheme.Metrics.gridGap * CGFloat(columns - 1)) / CGFloat(columns))
+    }
 
     private var pageInset: CGFloat {
         isRegularLayout ? CopyoTheme.Metrics.pageInsetPad : CopyoTheme.Metrics.pageInset
@@ -75,7 +107,7 @@ struct PinboardContentScreen: View {
 
     private var items: [ClipItem] {
         guard !isDeleting else { return [] }
-        return contentSort.sort(board.items ?? [])
+        return contentSort.sort(storedItems)
     }
 
     /// 标题与确认框都走它：删除中读快照，不碰模型
@@ -124,23 +156,12 @@ struct PinboardContentScreen: View {
         .toolbarTitleMenu { boardMenu }
         .overlay(alignment: .topTrailing) { demoMenuPreview }
         .renamePinboardAlert(isPresented: $showsRename, currentName: displayName) { newName in
-            // 默认板设置按名字匹配，改名不跟着迁移的话这个板就悄悄不再是默认板了
-            if IOSSettings.defaultPinboardName == board.name {
-                IOSSettings.defaultPinboardName = newName
-            }
-            board.name = newName
-            try? model.modelContext.save()
-            // 板名是 Spotlight 的索引关键词之一，改完要把这个板里的条目重新索引一遍——
-            // 不补的话系统搜索里搜旧板名照样能搜到这些条目、搜新板名反而搜不到，
-            // 而且要一直错到下一次整库续期（`SpotlightIndexer.refreshInterval`，两周）
-            SpotlightIndexer.index(board.items ?? [])
-            model.toast.show(String(localized: "Renamed"), symbol: "pencil")
+            ifStillExists { model.rename(board, to: newName) }
         }
         .newPinboardAlert(isPresented: $showsNewPinboard) { name in
-            model.createPinboard(named: name,
-                                 iconName: PinboardAppearance.defaultSymbol,
-                                 colorHex: PinboardAppearance.nextColorHex(existingCount: model.pinboards().count))
-            model.toast.show(String(localized: "Pinboard created"), symbol: "pin.fill")
+            _ = model.createPinboard(named: name,
+                                     iconName: PinboardAppearance.defaultSymbol,
+                                     colorHex: PinboardAppearance.nextColorHex(existingCount: model.pinboards().count))
         }
         .alert(String(format: String(localized: "Delete “%@”?"), displayName),
                isPresented: $showsDeleteConfirmation) {
@@ -149,6 +170,7 @@ struct PinboardContentScreen: View {
         } message: {
             Text(String(localized: "Its clips go back to History and are not deleted."))
         }
+        .checksLibrary(after: _storedItems.fetchError)
         .sheet(item: $sharePayload) { payload in
             ShareSheet(activityItems: payload.items)
         }
@@ -161,25 +183,37 @@ struct PinboardContentScreen: View {
         }
     }
 
+    /// 这个板被别的设备删掉之后，留在这一页只会继续读一个失效的对象，提示过就退出去
+    private func ifStillExists(_ change: () -> Void) {
+        if model.confirmExists(board) { change() } else { dismiss() }
+    }
+
     /// 与 `ClipDetailScreen` 的删除对齐：先退出、等返回动画走完再删。
     /// 同一个 runloop 里 `dismiss()` 之后立刻删，视图还在屏幕上就会读到已失效的模型；
     /// iPad 分栏里 `dismiss()` 更是空操作，只能靠 `isDeleting` 把读取全部挡掉
     /// （detail 列的复位由 `AppModel.delete(_ board:)` 负责）。
     private func deleteBoard() {
+        // 确认框开着的时候已经被别的设备删掉了：没什么可删的，离开这一页
+        guard model.confirmExists(board) else { return dismiss() }
         deletingName = board.name
         isDeleting = true
+        let selection = model.sidebarSelection
         dismiss()
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(320))
-            model.delete(board)
-            model.toast.show(String(localized: "Pinboard deleted"), symbol: "trash.fill")
+            // 没删成：板还在。iPad 分栏已经跳去历史了，选回这个板，内容也还回来
+            if !model.delete(board) {
+                isDeleting = false
+                if isRegularLayout { model.sidebarSelection = selection }
+            }
         }
     }
 
     // MARK: - 网格
 
     private var grid: some View {
-        MasonryGrid(items: items,
+        let columnWidth = columnWidth
+        return MasonryGrid(items: items,
                     columns: columns,
                     estimatedHeight: { ClipCard.estimatedHeight(for: $0,
                                                                 width: columnWidth,
@@ -193,7 +227,7 @@ struct PinboardContentScreen: View {
             Button {
                 model.copy(item)
             } label: {
-                ClipCard(item: item)
+                ClipCard(item: item, width: columnWidth)
             }
             .buttonStyle(.plain)
             .contextMenu { cardMenu(for: item) }
@@ -202,16 +236,16 @@ struct PinboardContentScreen: View {
             // 冒成转子里的自定义动作。把菜单里几条**不带子菜单**的动作原样挂一遍，
             // 转子里就点得到了。移到别的板要选板，只有子菜单能表达，仍然留给长按菜单。
             .accessibilityAction(named: String(localized: "Preview")) {
-                previewItem = item
+                if model.confirmExists(item) { previewItem = item }
             }
             .accessibilityAction(named: String(localized: "Open Details")) {
-                detailItem = item
+                if model.confirmExists(item) { detailItem = item }
             }
             .accessibilityAction(named: String(localized: "Copy as Plain Text")) {
                 model.copyPlainText(item)
             }
             .accessibilityAction(named: String(localized: "Share")) {
-                sharePayload = SharePayload(item: item)
+                if model.confirmExists(item) { sharePayload = SharePayload(item: item) }
             }
             .accessibilityAction(named: String(localized: "Unpin")) {
                 model.unpin(item)
@@ -223,7 +257,7 @@ struct PinboardContentScreen: View {
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.width
         } action: { width in
-            columnWidth = max(80, (width - CopyoTheme.Metrics.gridGap * CGFloat(columns - 1)) / CGFloat(columns))
+            gridWidth = width
         }
     }
 
@@ -242,12 +276,12 @@ struct PinboardContentScreen: View {
         // 与历史页的长按菜单一致：触屏上看全文、进详情只有这两个入口（轻点是复制）。
         // 1.3.1 只给历史页加了，板里漏了，用户来信指出
         Button {
-            previewItem = item
+            if model.confirmExists(item) { previewItem = item }
         } label: {
             Label(String(localized: "Preview"), systemImage: "eye")
         }
         Button {
-            detailItem = item
+            if model.confirmExists(item) { detailItem = item }
         } label: {
             Label(String(localized: "Open Details"), systemImage: "info.circle")
         }
@@ -292,11 +326,11 @@ struct PinboardContentScreen: View {
     ///
     /// 写不成就退回原来的 `UIImage` / 纯文本——少一层格式，总好过分享面板弹不出来。
     private static func activityItems(for item: ClipItem) -> [Any] {
-        if item.kind == .image, let data = item.imageData {
+        if item.kind == .image, let data = item.exportedPNG {
             if let url = temporaryFile(data, named: shareFileName(for: item), pathExtension: "png") {
                 return [url]
             }
-            if let image = item.thumbnail { return [image] }
+            if let image = UIImage(data: data) { return [image] }
         }
         if item.kind == .richText, let rtf = item.rtfData,
            let url = temporaryFile(rtf, named: shareFileName(for: item), pathExtension: "rtf") {
@@ -408,12 +442,12 @@ struct PinboardContentScreen: View {
     // 两个 Binding 的 getter 会随菜单一起重算，删除流程里同样不能碰模型
     private var iconBinding: Binding<String> {
         Binding(get: { isDeleting ? PinboardAppearance.defaultSymbol : PinboardAppearance.symbol(for: board) },
-                set: { board.iconName = $0 })
+                set: { symbol in ifStillExists { model.setAppearance(of: board, iconName: symbol) } })
     }
 
     private var colorBinding: Binding<String> {
         Binding(get: { isDeleting ? PinboardAppearance.palette[0] : PinboardAppearance.colorHex(for: board) },
-                set: { board.colorHex = $0 })
+                set: { hex in ifStillExists { model.setAppearance(of: board, colorHex: hex) } })
     }
 
     // MARK: - 截图辅助

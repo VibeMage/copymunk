@@ -31,7 +31,7 @@ struct SwipeableCard<Content: View>: View {
             actionLayer
             content()
                 .offset(x: offset)
-                .gesture(HorizontalPan(onChanged: dragChanged, onEnded: dragEnded))
+                .gesture(HorizontalPan(onChanged: dragChanged, onEnded: dragEnded, onCancelled: dragCancelled))
                 // 左右滑是一条裸 `DragGesture`，旁白用户根本做不出这个手势——
                 // 不补这两条具名动作，删除与固定对他们就只存在于「被包的内容恰好也提供了菜单」里。
                 //
@@ -116,6 +116,12 @@ struct SwipeableCard<Content: View>: View {
             onPin()
         }
     }
+
+    /// 手指没松，是系统把手势收走了（来电、切到别的 App、弹出系统界面）：只归位，什么都不执行。
+    /// 当成松手的话，已经滑过阈值的卡片会在用户没表态时被删掉
+    private func dragCancelled() {
+        withAnimation(CopyoTheme.springAnimation) { offset = 0 }
+    }
 }
 
 /// 只认横向的拖动。起手时水平速度要明显大于垂直速度才开始，否则直接失败，
@@ -123,6 +129,7 @@ struct SwipeableCard<Content: View>: View {
 private struct HorizontalPan: UIGestureRecognizerRepresentable {
     var onChanged: (CGFloat) -> Void
     var onEnded: () -> Void
+    var onCancelled: () -> Void
 
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
         let pan = UIPanGestureRecognizer()
@@ -134,8 +141,10 @@ private struct HorizontalPan: UIGestureRecognizerRepresentable {
         switch recognizer.state {
         case .began, .changed:
             onChanged(recognizer.translation(in: recognizer.view).x)
-        case .ended, .cancelled, .failed:
+        case .ended:
             onEnded()
+        case .cancelled, .failed:
+            onCancelled()
         default:
             break
         }

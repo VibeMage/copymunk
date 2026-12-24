@@ -8,13 +8,16 @@ import SwiftUI
 /// 布局判定同时看 size class 与实际宽度：iPad 上 Slide Over 与 1/3 分屏的 size class 是 compact，
 /// 但 1/2 分屏是 regular 而宽度只有 507pt，双栏会挤成两条缝——所以宽度也要判一次。
 struct RootView: View {
-    /// 库打不开时那一页的「重试」用。返回有没有打开
-    var reopenLibrary: () -> Bool = { false }
+    /// 库打不开时那一页用的两种重新开库，见 `LibraryUnavailableScreen`
+    var reopenLibrary: () async -> Bool = { false }
+    var openNewLibrary: () -> Bool = { false }
 
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     /// 侧栏可见性；侧栏标题右侧的 sidebar.left 按钮要能收起分栏
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    /// 有没有输入框正在编辑。看通知而不看某个界面的焦点：搜索栏、侧栏搜索、各处起名的弹窗都算
+    @State private var isTyping = false
 
     var body: some View {
         @Bindable var model = model
@@ -23,15 +26,17 @@ struct RootView: View {
                 || proxy.size.width < CopyoTheme.Metrics.compactWidthThreshold
             Group {
                 if model.isLibraryUnavailable {
-                    LibraryUnavailableScreen(reopen: reopenLibrary)
+                    LibraryUnavailableScreen(reopen: reopenLibrary, openNew: openNewLibrary)
                 } else if compact {
                     tabLayout
                 } else {
                     splitLayout
                 }
             }
+            // 历史、Pinboard、侧栏的 `@Query` 都在里面，一起重取
+            .id(model.libraryEpoch)
             .overlay(alignment: .bottom) {
-                ToastOverlay(toast: model.toast.current)
+                ToastOverlay(center: model.toast, isTyping: isTyping)
             }
             .fullScreenCover(isPresented: $model.showsOnboarding) {
                 OnboardingFlow(startPage: model.demoRoute?.onboardingPage ?? 0) {
@@ -48,6 +53,8 @@ struct RootView: View {
             }
         }
         .background(CopyoTheme.bgGrouped)
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { _ in isTyping = true }
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidEndEditingNotification)) { _ in isTyping = false }
     }
 
     // MARK: - 新建 Pinboard
@@ -55,13 +62,12 @@ struct RootView: View {
     /// 建板后顺手选中它：iPad 上用户点侧栏的 + 建完就想看到新板，
     /// iPhone 上写 sidebarSelection 没有可见影响，等转屏成分栏时也落在同一处。
     private func createPinboard(named name: String) {
-        let board = model.createPinboard(
+        guard let board = model.createPinboard(
             named: name,
             iconName: PinboardAppearance.defaultSymbol,
             colorHex: PinboardAppearance.nextColorHex(existingCount: model.pinboards().count)
-        )
+        ) else { return }
         model.selectSidebar(.pinboard(board.persistentModelID))
-        model.toast.show(String(localized: "Pinboard created"), symbol: "pin.fill")
     }
 
     // MARK: - iPhone

@@ -72,12 +72,17 @@ private struct HistoryContent: View {
     /// 当前动态字体相对默认档的倍率，传给 `ClipCard.estimatedHeight` 用。
     /// 不传的话放大档位下每张卡都被低估同一个比例，瀑布流两列会明显错开。
     @ScaledMetric(relativeTo: .subheadline) private var typeScale: CGFloat = 1
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// 卡片 → 详情的 zoom 转场源
     @Namespace private var zoomNamespace
 
     /// 滚动视图的可见尺寸，用来推列数与卡片宽度
     @State private var viewportSize: CGSize = .zero
+    /// 同步胶囊完整显示要多宽。iOS 27 自绘大标题时用，见 `HistoryLargeTitle`
+    @State private var syncPillWidth: CGFloat = 0
+    /// 标签栏此刻是不是在屏幕底部（见 body 里量安全区那一处）
+    @State private var tabBarAtBottom = true
     /// 硬件键盘焦点所在的条目
     @State private var focusedItemID: PersistentIdentifier?
     /// 刚插入的条目短暂带焦点环（设计 01d，0.8s 后消失）
@@ -120,6 +125,10 @@ private struct HistoryContent: View {
         var probe = FetchDescriptor<ClipItem>(sortBy: [SortDescriptor(\ClipItem.createdAt, order: .reverse)])
         probe.fetchLimit = 1
         _libraryProbe = Query(probe)
+    }
+
+    private var queryError: Error? {
+        _items.fetchError ?? _libraryProbe.fetchError ?? _boards.fetchError
     }
 
     var body: some View {
@@ -195,6 +204,8 @@ private struct HistoryContent: View {
                 }
                 .ignoresSafeArea(edges: .bottom)
                 .allowsHitTesting(false)
+                // iPhone Duo 外屏的标签栏在侧边，底下没有东西要让，再盖一层只会把卡片洗白
+                .opacity(tabBarAtBottom ? 1 : 0)
             } else {
                 VStack(spacing: 0) {
                     Spacer(minLength: 0)
@@ -210,6 +221,16 @@ private struct HistoryContent: View {
             }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { viewportSize = $0 }
+        // 没有公开接口能直接问标签栏在哪一边，只能从安全区看。底部只剩 home indicator 时最多 34，
+        // 标签栏在底部至少再多 49；在侧边时（iPhone Duo 外屏）那一侧有 84，横屏的刘海最多 62。
+        // 两边都看不出来就不改：进出详情页时标签栏会消失一阵，那不等于它换了位置，渐隐不该跟着闪
+        .onGeometryChange(for: Bool?.self) { proxy in
+            let insets = proxy.safeAreaInsets
+            if insets.bottom > 40 { return true }
+            return max(insets.leading, insets.trailing) > 70 ? false : nil
+        } action: { atBottom in
+            if let atBottom { tabBarAtBottom = atBottom }
+        }
         // 告诉 AppModel 历史页此刻在不在屏幕上、按什么筛、是否停在顶部、是否按时间排：
         // 自动存下的新条目确定看得见时只用高亮表达「已保存」，否则补一条底部提示（见 `AppModel.handle`）
         .onAppear { isOnScreen = true; reportOnScreen() }
@@ -223,9 +244,19 @@ private struct HistoryContent: View {
         .focused($gridFocused)
         .onKeyPress(phases: .down) { handleKeyPress($0, in: visible) }
         .background(alignment: .topLeading) { commandShortcuts(visible) }
+        .background {
+            // 工具栏里那枚胶囊量不到自然宽度（放不下时量到的是被压过的），另排一份看不见的来量
+            if drawsOwnLargeTitle {
+                HistorySyncPill {}
+                    .fixedSize()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { syncPillWidth = $0 }
+                    .hidden()
+                    .accessibilityHidden(true)
+            }
+        }
         // regular 布局下标题自绘在内容里（上面那一行 28 Bold），导航栏只留工具栏
         .navigationTitle(isRegularLayout ? "" : CopyoTab.history.title)
-        .navigationBarTitleDisplayMode(isRegularLayout ? .inline : .large)
+        .navigationBarTitleDisplayMode(isRegularLayout || drawsOwnLargeTitle ? .inline : .large)
         // 搜索框只在 compact 出现：设计 09 的搜索在侧栏，且侧栏那条已经带 ⌘F 提示。
         // 关键词由 AppModel.sidebarSearchText 喂进 searchText，过滤逻辑两边共用。
         .modifier(HistorySearchable(enabled: !isRegularLayout,
@@ -233,6 +264,9 @@ private struct HistoryContent: View {
                                     isPresented: $searchPresented,
                                     focus: $searchFocused))
         .toolbar {
+            if drawsOwnLargeTitle {
+                HistoryLargeTitle(maxWidth: viewportSize.width - syncPillWidth - 48)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 HistorySyncPill { goToSettings() }
             }
@@ -287,6 +321,7 @@ private struct HistoryContent: View {
             // 用 onChange 而不是 onAppear：首次布局时还没量到宽度，那会儿判断一定是 false。
             if regular { gridFocused = true }
         }
+        .checksLibrary(after: queryError)
         .task { await applyDemoRouteIfNeeded() }
         // 用 `task(id:)` 而不是 `onChange`：冷启动时这条请求可能在本视图出现**之前**就写好了
         // （系统把 Spotlight 的 activity 交给场景，通常早于首次布局），那样 onChange 一次都不会触发。
@@ -299,6 +334,13 @@ private struct HistoryContent: View {
     private var isRegularLayout: Bool {
         horizontalSizeClass == .regular
             && (isSplitDetail || viewportSize.width >= CopyoTheme.Metrics.compactWidthThreshold)
+    }
+
+    /// iOS 27 起搜索框一常驻（`.navigationBarDrawer(displayMode: .always)`），系统就把大标题缩成小标题，
+    /// 还被同步胶囊挤偏；`.toolbarTitleDisplayMode` 救不回来。搜索框要留着，大标题就只能自己画
+    private var drawsOwnLargeTitle: Bool {
+        guard #available(iOS 27.0, *) else { return false }
+        return !isRegularLayout
     }
 
     /// 现在算不算接着硬件键盘。截图与验证用 `-demoKeyboard` 钉死时以它为准，插拔通知改不动它
@@ -332,13 +374,17 @@ private struct HistoryContent: View {
         isRegularLayout ? CopyoTheme.Metrics.pageInsetPad : CopyoTheme.Metrics.pageInset
     }
 
-    /// iPhone 双列、iPad 三列；搜索态在窄屏退化为单列（设计 01f）
+    /// iPhone 双列、iPad 三列；搜索态在窄屏退化为单列（设计 01f）。最大的几档字号放不下时再减
     private var columns: Int {
-        if isRegularLayout { return 3 }
-        return isSearching ? 1 : 2
+        if !isRegularLayout, isSearching { return 1 }
+        return ClipCard.columnCount(atMost: isRegularLayout ? 3 : 2,
+                                    in: viewportSize.width - pageInset * 2,
+                                    spacing: CopyoTheme.Metrics.gridGap,
+                                    size: dynamicTypeSize)
     }
 
     private var columnWidth: CGFloat {
+        let columns = columns
         let available = viewportSize.width > 0 ? viewportSize.width : 390
         let inner = available - pageInset * 2 - CopyoTheme.Metrics.gridGap * CGFloat(columns - 1)
         return max(80, inner / CGFloat(columns))
@@ -406,6 +452,7 @@ private struct HistoryContent: View {
     /// 瀑布流贪心分列之后，焦点右边那张并不是时间上的下一条，↑↓ 跨一行也对不上视觉位置。
     @ViewBuilder
     private func grid(_ visible: [ClipItem]) -> some View {
+        let columnWidth = columnWidth
         if isRegularLayout {
             // 每格按自己的内容高度、贴在本行顶上；**不要**给卡片加 `maxHeight: .infinity`，
             // 那样同一行会被拉成等高，破坏「高度由内容决定」
@@ -456,10 +503,10 @@ private struct HistoryContent: View {
                             onUnpin: { model.unpin(item) },
                             onCreatePinboard: { promptNewPinboard(pinning: item) },
                             onDelete: { delete(item, in: visible) },
-                            onPreview: { previewItem = item },
+                            onPreview: { if model.confirmExists(item) { previewItem = item } },
                             // 长按菜单与旁白的「打开详情」都落到屏幕这一层的 `navigationDestination(item:)`：
                             // 卡片在 `LazyVStack` 里，自带一份目的地会被回收掉，动作就哑了
-                            onOpenDetail: { detailItem = item })
+                            onOpenDetail: { if model.confirmExists(item) { detailItem = item } })
         }
     }
 
@@ -476,10 +523,13 @@ private struct HistoryContent: View {
     }
 
     private func delete(_ item: ClipItem, in list: [ClipItem]) {
+        let focusBefore = focusedItemID
         if focusedItemID == item.persistentModelID {
             focusedItemID = neighbourID(of: item, in: list)
         }
-        withAnimation(CopyoTheme.springAnimation) { model.delete(item) }
+        withAnimation(CopyoTheme.springAnimation) {
+            if !model.delete(item) { focusedItemID = focusBefore }
+        }
     }
 
     /// 删掉焦点所在的条目后，焦点落到它的下一个邻居上，不要凭空消失
@@ -508,9 +558,10 @@ private struct HistoryContent: View {
     private func createBoardAndPin() {
         let trimmed = newBoardName.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = trimmed.isEmpty ? String(localized: "Pinboard") : trimmed
-        let board = model.createPinboard(named: name)
         if let item = pendingPinItem {
-            model.pin(item, to: board)
+            model.pin(item, toNewPinboardNamed: name)
+        } else {
+            _ = model.createPinboard(named: name)
         }
         pendingPinItem = nil
         newBoardName = ""
@@ -601,7 +652,7 @@ private struct HistoryContent: View {
             return .handled
         case .space:
             guard let item = focusedItem(in: list) else { return .ignored }
-            previewItem = item
+            if model.confirmExists(item) { previewItem = item }
             return .handled
         case .delete, .deleteForward:
             guard let item = focusedItem(in: list) else { return .ignored }
@@ -640,13 +691,8 @@ private struct HistoryContent: View {
         guard !Task.isCancelled, model.pendingDetailItemID == id else { return }
         model.pendingDetailItemID = nil
         // `items` 带着当前的类型与关键词条件，那一条未必在里面——一律走上下文按标识符取回
-        guard let item = model.clip(with: id) else {
-            // 索引里还留着、库里已经没了：Mac 上删掉后镜像过来，或者是还没到 30 天过期的孤儿
-            model.toast.show(String(localized: "That clip is no longer in Copymunk."),
-                             symbol: "questionmark.circle", kind: .info)
-            return
-        }
-        detailItem = item
+        // 索引里还留着、库里可能已经没了：Mac 上删掉后镜像过来，或者是还没到 30 天过期的孤儿
+        if let item = model.findClip(with: id) { detailItem = item }
     }
 
     // MARK: - 截图路由
@@ -708,6 +754,57 @@ private struct HistoryContent: View {
     private func demoItems() -> [ClipItem] {
         let descriptor = FetchDescriptor<ClipItem>(sortBy: [SortDescriptor(\ClipItem.createdAt, order: .reverse)])
         return (try? model.modelContext.fetch(descriptor)) ?? []
+    }
+}
+
+// MARK: - iOS 27 的大标题
+
+/// 画在导航栏左侧的「历史」（为什么要自己画见 `drawsOwnLargeTitle`）。
+///
+/// `navigationTitle` 照旧留着，详情页的返回按钮要用它的名字；系统那份小标题用空的 principal 顶掉。
+/// iPhone Duo 外屏上系统的大标题其实还在，也一并换成这一份，才不会出现两个。
+private struct HistoryLargeTitle: ToolbarContent {
+    /// 右边放下同步胶囊之后剩给标题的宽度
+    let maxWidth: CGFloat
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            HistoryLargeTitleText(maxWidth: maxWidth)
+                // 导航栏高度有限，与右边的同步胶囊封在同一档
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        }
+        .copyoOwnGlass()
+        ToolbarItem(placement: .principal) {
+            Color.clear
+                .frame(width: 1, height: 1)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// 字号自己算，不用 `minimumScaleFactor`：两边都能压缩时，工具栏并不看谁放得下，标题会被直接截成「G…」。
+/// 只有「Geschiedenis」配荷兰语胶囊这种一行放不下的才会缩，最多缩到六成
+private struct HistoryLargeTitleText: View {
+    let maxWidth: CGFloat
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        Text(CopyoTab.history.title)
+            .font(.system(size: fontSize, weight: .bold))
+            .foregroundStyle(CopyoTheme.label)
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var fontSize: CGFloat {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
+        let full = UIFont.preferredFont(forTextStyle: .largeTitle, compatibleWith: traits).pointSize
+        let font = UIFont.systemFont(ofSize: full, weight: .bold)
+        let width = (CopyoTab.history.title as NSString).size(withAttributes: [.font: font]).width
+        guard maxWidth > 0, width > maxWidth else { return full }
+        return full * max(0.6, maxWidth / width)
     }
 }
 

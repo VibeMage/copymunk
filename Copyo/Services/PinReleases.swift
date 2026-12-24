@@ -21,6 +21,10 @@ enum PinReleases {
         save(released)
     }
 
+    /// 记账之后那次保存没成，用它退回去
+    static func snapshot() -> [String: Double] { stored }
+    static func restore(_ snapshot: [String: Double]) { save(snapshot) }
+
     static var isEmpty: Bool { stored.isEmpty }
 
     static func entries(for items: [ClipItem]) -> [HistoryTrimming.Entry] {

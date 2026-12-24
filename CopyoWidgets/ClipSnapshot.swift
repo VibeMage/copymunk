@@ -36,12 +36,11 @@ struct ClipSnapshot: Identifiable, Hashable, Sendable {
     /// 从库里的对象摊平。取不到标识符时返回 nil——那一条就没法路由复制请求，不如不显示。
     ///
     /// **全程不碰 `item.imageData`。** 它是 `@Attribute(.externalStorage)`，SwiftData 只在真读它时
-    /// 才把文件读进来，而 `CopyoIOS/Model/ClipItem+Display.swift` 记着 Mac 同步来的一张 5K 截图
+    /// 才把文件读进来，而 `CopyoIOS/Services/ClipImages.swift` 记着 Mac 同步来的一张 5K 截图
     /// 解码后约 59MB；小组件扩展只有大约 30MB 的额度，读一张就是被 jetsam 掉。
     /// 图片条目因此只带标题与角标，缩略图位置画 `ClipCard.imageContent` 里那个 `photo` 占位块
     /// （那也正是它给「iCloud 资产还没下载下来」准备的画法）。
-    /// 也**不要**去碰 `ImageMetadataCache`：那是主应用的缓存，`totalCostLimit` 设的是 96MB，
-    /// 光那个上限就是这个进程全部额度的三倍。
+    /// 也**不要**去碰 `ClipImages`：那是主应用的缓存，光它的上限就是这个进程全部额度的两倍多。
     init?(item: ClipItem) {
         // 借用 `SpotlightIndexer.identifier(for:)`：它要的东西和这里一模一样——
         // 把 `PersistentIdentifier` 编成一个**跨进程稳定**的字符串。那边的注释写明了

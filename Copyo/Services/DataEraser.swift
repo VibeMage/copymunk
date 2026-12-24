@@ -41,6 +41,8 @@ enum DataEraser {
         var outcome: Outcome
         /// 本机写进同步文件夹的那份删得怎么样
         var syncFolder = SyncService.EraseResult.notApplicable
+        /// `.failed` 的原因
+        var error: Error?
     }
 
     /// 这份库有没有被 CloudKit 镜像打开过。
@@ -121,7 +123,6 @@ enum DataEraser {
     @MainActor
     static func eraseAll() -> Result {
         guard let app = AppDelegate.shared else { return Result(outcome: .failed) }
-        let context = app.container.mainContext
 
         // 面板的 @State 里攥着 ClipItem（pendingPinItem），删完再往它身上写就是写已删对象。
         // hide() 是带动画的、而且面板没开时直接返回，所以这里走同步那条路，
@@ -133,35 +134,15 @@ enum DataEraser {
         app.monitor.stop()
         app.monitor.invalidatePendingCaptures()
 
-        // 先条目后 Pinboard。条目删光之后每个 Pinboard 的 items 已经是空的；
-        // 反过来删会让固定内容先变成未固定条目，中间那一瞬 trimHistory 会按上限去砍。
-        let items: [ClipItem]
+        // 条目和 Pinboard 一次删完，要么全删掉，要么一样不少：分两次存的话，第二次没成时条目已经没了，
+        // 框里却说「什么都没删」。
+        // 这里绝不能用 try? 吞掉：失败的话行还原样在盘上、也还在用户的 iCloud 私有
+        // 数据库里，不报出来用户会以为擦干净了。复制了还没存下的也只在删成之后才丢。
         do {
-            items = try context.fetch(FetchDescriptor<ClipItem>())
+            try app.history.removeAll()
         } catch {
             app.monitor.start()
-            return Result(outcome: .failed)
-        }
-        for item in items { context.delete(item) }
-        // 这两次 save 绝不能用 try? 吞掉。既有的「清空历史记录」那样写没问题，那里
-        // 最坏就是「没清掉」；这里失败的话行还原样在盘上、也还在用户的 iCloud 私有
-        // 数据库里，而界面上的 @Query 已经刷成空了——不报出来用户会以为擦干净了。
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            app.monitor.start()
-            return Result(outcome: .failed)
-        }
-                // Pinboard 的 items 是 .nullify，单删 Pinboard 只会取消固定，什么都不会少
-        let boards = (try? context.fetch(FetchDescriptor<Pinboard>())) ?? []
-        for board in boards { context.delete(board) }
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            app.monitor.start()
-            return Result(outcome: .failed)
+            return Result(outcome: .failed, error: error)
         }
 
         // 旧历史的备份一起删。删不掉的不在这里报：说结果的地方（重启之后那句也是）自己再看一遍还剩哪些

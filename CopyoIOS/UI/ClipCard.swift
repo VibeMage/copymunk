@@ -9,6 +9,8 @@ struct ClipCard: View {
     let item: ClipItem
     /// 紧凑版（Slide Over、键盘扩展、小组件）：内距 10、字号降一档、截断行数减半
     var dense: Bool = false
+    /// 卡片大概多宽，只用来决定图片解多大；真正的宽度由布局定
+    var width: CGFloat = 240
     /// 2pt 环 + 5pt 光晕（硬件键盘焦点）
     var isFocused: Bool = false
     /// 拖拽 / 长按预览：放大并倾斜
@@ -266,38 +268,7 @@ struct ClipCard: View {
     }
 
     private var imageContent: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // 框先由 Color.clear 定好（列宽 × 缩略图高），图片放在 overlay 里铺满再裁掉。
-            // 不能让图片自己参与布局：scaledToFill 的横图在固定高度下算出来比列宽宽，
-            // 这个宽度会经 maxWidth: .infinity 一路传给卡片，把瀑布流撑出屏幕、压住另一列。
-            // Mac 版 ClipCardBody 也是这个写法
-            Color.clear
-                .frame(maxWidth: .infinity)
-                .frame(height: dense ? CopyoTheme.Metrics.thumbnailDense : CopyoTheme.Metrics.thumbnail)
-                .overlay {
-                    if let thumbnail = item.thumbnail {
-                        Image(uiImage: thumbnail)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        // CloudKit 的图片资产还没下载下来：给一个占位块，不要留空洞
-                        ZStack {
-                            CopyoTheme.fill
-                            Image(systemName: "photo")
-                                .font(.title2)
-                                .foregroundStyle(CopyoTheme.labelTertiary)
-                        }
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: CopyoTheme.Radius.inner, style: .continuous))
-            if let meta = item.imageMetadata, !dense {
-                Text(meta)
-                    .font(.caption)
-                    .foregroundStyle(CopyoTheme.labelSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-        }
+        ClipThumbnail(item: item, width: max(1, width - pad * 2), dense: dense)
     }
 
     private var fileContent: some View {
@@ -372,6 +343,36 @@ struct ClipCard: View {
 }
 
 extension ClipCard {
+    /// `width` 这么宽的地方最多排几列。常规字号一律是 `most`，只有辅助功能字号才会减列。
+    ///
+    /// 角标不许压缩（`fixedSize`），列比它还窄时整张卡会被撑出去、压住隔壁那一列。所以下限就是
+    /// 「当前语言、当前字号下最宽的角标 + 图钉 + 内距」——各语言差得远，不写死点数。
+    /// 按全部类型取最宽而不看当前有哪些卡片，换筛选时列数才不会跳
+    static func columnCount(atMost most: Int, in width: CGFloat, spacing: CGFloat, size: DynamicTypeSize) -> Int {
+        guard size.isAccessibilitySize, width > 0 else { return most }
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
+        let fontSize = UIFontMetrics(forTextStyle: .caption2).scaledValue(for: 11, compatibleWith: traits)
+        let font = UIFont.systemFont(ofSize: fontSize, weight: .semibold)
+        // 与 `KindBadge` 同一个字形：格式类符号带中日韩变体，宽度不一样
+        let symbol = UIImage.SymbolConfiguration(pointSize: fontSize, weight: .semibold)
+            .applying(UIImage.SymbolConfiguration(locale: Locale(identifier: "en")))
+        // 6 + 3 + 7 是角标自己的内距与间距
+        let badge = [ClipKind.text, .richText, .link, .color, .image, .file]
+            .map { kind in
+                let icon = UIImage(systemName: KindPresentation.symbol(kind), withConfiguration: symbol)?.size.width ?? 0
+                return icon + (KindPresentation.label(kind) as NSString).size(withAttributes: [.font: font]).width + 16
+            }
+            .max() ?? 0
+        let pinFont = UIFont.preferredFont(forTextStyle: .caption1, compatibleWith: traits)
+        let pin = UIImage(systemName: "pin.fill",
+                          withConfiguration: UIImage.SymbolConfiguration(font: pinFont))?.size.width ?? 0
+        // 角标与图钉之间隔着一个 `Spacer`，两侧各有一份 6。末尾的 2 留给取整
+        let needed = badge + 6 * 2 + pin + CopyoTheme.Metrics.cardPad * 2 + 2
+        var count = most
+        while count > 1, (width - spacing * CGFloat(count - 1)) / CGFloat(count) < needed { count -= 1 }
+        return count
+    }
+
     /// 瀑布流分列用的估算高度。只要相对大小对，两列高度就不会差太多；
     /// 精确高度得等布局跑完，那时候再分列就晚了。
     ///
