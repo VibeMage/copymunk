@@ -977,6 +977,8 @@ final class AppModel {
     /// 用户在设置里选了一个上限：删不到东西就直接生效，删得到先问
     func requestHistoryLimit(_ limit: Int) {
         do {
+            // 先过这一关再数：没撤干净的清空还算着数，会数成 0 条，不问就往下删了
+            try modelContext.prepareToSave()
             let count = try ClipSaver.overflowCount(forLimit: limit, restored: CopyoAppGroup.restoredClips, in: modelContext)
             guard count == 0 else {
                 historyLimitRequest = HistoryLimitRequest(limit: limit, clipsToDelete: count)
@@ -1019,7 +1021,8 @@ final class AppModel {
     /// 用户在确认框里点了删除。框开着的时候 iCloud 可能又同步进来一批，所以再数一次：
     /// 比框里写的多就用新的条数重新问，用户同意的不是这个数
     func confirmHistoryLimit(_ request: HistoryLimitRequest) {
-        if let count = try? ClipSaver.overflowCount(forLimit: request.limit, restored: CopyoAppGroup.restoredClips, in: modelContext),
+        if (try? modelContext.prepareToSave()) != nil,
+           let count = try? ClipSaver.overflowCount(forLimit: request.limit, restored: CopyoAppGroup.restoredClips, in: modelContext),
            count <= request.clipsToDelete {
             return applyHistoryLimit(request.limit)
         }
