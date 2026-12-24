@@ -122,7 +122,7 @@ final class HistoryStore {
                 try keep(entry)
             } catch {
                 // 这一条存不下，后面的也许存得下
-                if Self.failure(error).isStorageFull { full = true }
+                if failure(error).isStorageFull { full = true }
             }
         }
         if hasUnsaved, full != isStorageFull { isStorageFull = full }
@@ -179,7 +179,7 @@ final class HistoryStore {
         // 手里本来就有的，还从它们上次试的时候算起
         freeWhenTried = hasUnsaved ? min(freeWhenTried, free) : free
         if !hasUnsaved { lastTried = ProcessInfo.processInfo.systemUptime }
-        let full = Self.failure(error).isStorageFull
+        let full = failure(error).isStorageFull
         if full != isStorageFull { isStorageFull = full }
         let index = held.firstIndex { $0.item.createdAt > item.createdAt } ?? held.endIndex
         held.insert(Held(item: item, replaces: (try? recentDuplicate(of: item))?.persistentModelID), at: index)
@@ -352,7 +352,7 @@ final class HistoryStore {
             let items = try context.fetch(FetchDescriptor<ClipItem>(predicate: #Predicate { $0.pinboard == nil }))
             try remove(items)
         } catch {
-            throw Self.failure(error)
+            throw failure(error)
         }
         discardHeld()
     }
@@ -370,7 +370,7 @@ final class HistoryStore {
             }
             index.remove(ids)
         } catch {
-            throw Self.failure(error)
+            throw failure(error)
         }
         discardHeld()
     }
@@ -394,8 +394,12 @@ final class HistoryStore {
         item.fetchLimit = 1
         var board = FetchDescriptor<Pinboard>()
         board.fetchLimit = 1
-        _ = try context.fetch(item)
-        _ = try context.fetch(board)
+        do {
+            _ = try context.fetch(item)
+            _ = try context.fetch(board)
+        } catch {
+            throw failure(error)
+        }
         needsSettling = false
     }
 
@@ -410,8 +414,7 @@ final class HistoryStore {
             writes += 1
         } catch {
             if context.hasChanges { needsSettling = !context.undoUnsavedChanges() }
-            let failure = Self.failure(error, at: storeURL)
-            throw failure
+            throw failure(error)
         }
     }
 
@@ -454,9 +457,10 @@ final class HistoryStore {
         return UInt64(volume.f_bavail) * UInt64(volume.f_bsize)
     }
 
-    private static func failure(_ error: Error, at url: URL? = nil) -> SaveFailure {
+    /// 没存成的原因。读库先出错时，错误里看不出是空间不足，要去库的旁边试一下
+    func failure(_ error: Error) -> SaveFailure {
         if let failure = error as? SaveFailure { return failure }
         if (error as? CocoaError)?.code == .fileWriteOutOfSpace { return SaveFailure(isStorageFull: true) }
-        return SaveFailure(isStorageFull: url.map(CopyoStore.isStorageFull) ?? false)
+        return SaveFailure(isStorageFull: storeURL.map(CopyoStore.isStorageFull) ?? false)
     }
 }

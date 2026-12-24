@@ -61,7 +61,7 @@ enum HistoryLimit {
             }
             UserDefaults.standard.set(limit, forKey: key)
         } catch {
-            HistoryClearing.explainFailure(error)
+            HistoryClearing.explainFailure(AppDelegate.shared?.history.failure(error) ?? error)
         }
     }
 
