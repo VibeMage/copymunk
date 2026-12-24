@@ -15,6 +15,8 @@ struct RootView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     /// 侧栏可见性；侧栏标题右侧的 sidebar.left 按钮要能收起分栏
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    /// 有没有输入框正在编辑。看通知而不看某个界面的焦点：搜索栏、侧栏搜索、各处起名的弹窗都算
+    @State private var isTyping = false
 
     var body: some View {
         @Bindable var model = model
@@ -31,7 +33,7 @@ struct RootView: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                ToastOverlay(toast: model.toast.current)
+                ToastOverlay(center: model.toast, isTyping: isTyping)
             }
             .fullScreenCover(isPresented: $model.showsOnboarding) {
                 OnboardingFlow(startPage: model.demoRoute?.onboardingPage ?? 0) {
@@ -48,6 +50,8 @@ struct RootView: View {
             }
         }
         .background(CopyoTheme.bgGrouped)
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { _ in isTyping = true }
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidEndEditingNotification)) { _ in isTyping = false }
     }
 
     // MARK: - 新建 Pinboard

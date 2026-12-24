@@ -1,0 +1,95 @@
+import Foundation
+import SwiftData
+
+/// 删掉的一条，撤销时照这些字段重建。
+///
+/// 删掉的对象不能再拿来用，撤销是按原字段插一条新的：`createdAt` 不变，排序后回到原位。
+/// 给 `ClipItem` 加字段时这里也要跟着加，否则撤销回来的那条会缺一块（`RemovedClipTests` 会查）。
+///
+/// Mac 版的 `Copyo/Panel/DeletedClip.swift` 是同一件事的原始实现，暂时没有改成用这里。
+public struct RemovedClip {
+    private let createdAt: Date
+    private let kindRaw: String
+    private let plainText: String?
+    private let rtfData: Data?
+    private let imageData: Data?
+    private let imageHash: String?
+    private let filePaths: [String]
+    private let sourceAppBundleID: String?
+    private let sourceAppName: String?
+    private let sourceColorHex: String?
+    private let charCount: Int
+    private let pinboardID: PersistentIdentifier?
+
+    /// 必须在 `delete` 之前调用。
+    /// - Parameter imageData: 调用方已经用别的 context 读出原图时传进来，省得图片数据挂在 `item` 上不放
+    public init(_ item: ClipItem, imageData: Data? = nil) {
+        createdAt = item.createdAt
+        kindRaw = item.kindRaw
+        plainText = item.plainText
+        rtfData = item.rtfData.map(Self.copied)
+        self.imageData = (imageData ?? item.imageData).map(Self.copied)
+        imageHash = item.imageHash
+        filePaths = item.filePaths
+        sourceAppBundleID = item.sourceAppBundleID
+        sourceAppName = item.sourceAppName
+        sourceColorHex = item.sourceColorHex
+        charCount = item.charCount
+        pinboardID = item.pinboard?.persistentModelID
+    }
+
+    /// 大块数据在库外的文件里，读出来的 `Data` 可能只是指着那个文件，而删除会把文件一起删掉。
+    /// 所以要真的抄一份
+    private static func copied(_ data: Data) -> Data {
+        data.withUnsafeBytes { Data($0) }
+    }
+
+    /// 图片还没从 iCloud 下载下来就删了：手里没有原图，重建出来是一张空图，不能给撤销
+    public var isRestorable: Bool {
+        kindRaw != ClipKind.image.rawValue || imageData?.isEmpty == false
+    }
+
+    /// 全部重建并落盘，一次保存：要么都回来，要么都没有。原来所在的 Pinboard 已经不在了的，回到历史里。
+    ///
+    /// 不走 `ClipSaver`：那边会去重、改时间、按上限清理，找回来的就不是原来那条了。
+    /// - Throws: 没存成。空间不足时在动手之前就抛；存盘失败时插进去的还留在 `context` 里，**调用方要负责撤掉**
+    @discardableResult
+    public static func restore(_ clips: [RemovedClip], into context: ModelContext) throws -> [ClipItem] {
+        try CopyoStore.ensureRoom(for: clips.flatMap { [$0.rtfData, $0.imageData] }, in: context)
+        // 从现有的板里找，不用 `model(for:)`：板已经删掉时它给的是失效对象，不是 nil
+        let boards = try context.fetch(FetchDescriptor<Pinboard>())
+        let items = clips.map { clip in
+            let item = ClipItem(kind: .text,
+                                plainText: clip.plainText,
+                                rtfData: clip.rtfData,
+                                imageData: clip.imageData,
+                                filePaths: clip.filePaths,
+                                sourceAppBundleID: clip.sourceAppBundleID,
+                                sourceAppName: clip.sourceAppName,
+                                sourceColorHex: clip.sourceColorHex)
+            item.createdAt = clip.createdAt
+            item.kindRaw = clip.kindRaw
+            item.imageHash = clip.imageHash
+            item.charCount = clip.charCount
+            context.insert(item)
+            item.pinboard = clip.pinboardID.flatMap { id in boards.first { $0.persistentModelID == id } }
+            return item
+        }
+        try context.save()
+        return items
+    }
+}
+
+/// 撤销删除找回来的一条，和找回的时刻。清历史上限时用，见 `ClipSaver.overflowCount`
+///
+/// 故意不做成以标识符为键的字典：`PersistentIdentifier` 存出去再解码回来，`==` 相等但 `hashValue` 变了，
+/// 在 Dictionary / Set 里查不到（macOS 27 实测），只能逐个比。条数很少，慢不了
+public struct RestoredClip {
+    public let id: PersistentIdentifier
+    public let date: Date
+
+    public init(id: PersistentIdentifier, date: Date) {
+        self.id = id
+        self.date = date
+    }
+}

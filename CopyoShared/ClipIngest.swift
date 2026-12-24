@@ -117,18 +117,21 @@ public enum ClipIngest {
                                         rtfData: rtf,
                                         source: .local,
                                         historyLimit: limit,
+                                        restored: CopyoAppGroup.restoredClips,
                                         in: context,
                                         onEvicted: onEvicted)
         case .link(let url, _):
             result = try ClipSaver.save(text: url.absoluteString,
                                         source: .local,
                                         historyLimit: limit,
+                                        restored: CopyoAppGroup.restoredClips,
                                         in: context,
                                         onEvicted: onEvicted)
         case .image(let png, _, _):
             result = try ClipSaver.save(imagePNG: png,
                                         source: .local,
                                         historyLimit: limit,
+                                        restored: CopyoAppGroup.restoredClips,
                                         in: context,
                                         onEvicted: onEvicted)
         }

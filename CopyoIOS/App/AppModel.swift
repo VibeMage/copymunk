@@ -403,7 +403,8 @@ final class AppModel {
             case .quickSave:
                 toast.show(saved)
             case .foreground:
-                if isVisibleInHistory(item) { toast.announce(saved) } else { toast.show(saved) }
+                // 例行读取不顶掉还能点的「撤销」：删完切出去看一眼再回来，那条提示还在
+                if isVisibleInHistory(item) || toast.current?.action != nil { toast.announce(saved) } else { toast.show(saved) }
             }
         case .duplicate(let item):
             highlight(item)
@@ -427,7 +428,7 @@ final class AppModel {
             case .quickSave:
                 toast.show(already)
             case .foreground:
-                if isVisibleInHistory(item) { toast.announce(already) } else { toast.show(already) }
+                if isVisibleInHistory(item) || toast.current?.action != nil { toast.announce(already) } else { toast.show(already) }
             }
         case .needsBanner:
             pasteBannerGeneration += 1
@@ -638,14 +639,59 @@ final class AppModel {
         // 系统索引里那一条就成了孤儿，点开只剩一句「这条不在了」
         let id = item.persistentModelID
         let imageKey = ClipImages.key(for: item)
+        // 撤销要用的也得在 delete 之前抄好
+        let removed = RemovedClip(item, imageData: item.kind == .image ? ClipImages.readData(id, in: container) : nil)
         modelContext.delete(item)
         guard save() else { return false }
         ClipImages.forget(imageKey)
         SpotlightIndexer.remove([id])
         refreshWidgets()
-        toast.show(String(localized: "Deleted"), symbol: "trash.fill")
+        if removed.isRestorable {
+            offerUndo(removedClips + [removed])
+        } else {
+            toast.show(String(localized: "Deleted"), symbol: "trash.fill")
+        }
         feedback(.success)
         return true
+    }
+
+    // MARK: - 撤销删除
+
+    /// 刚删掉、还能撤销的。只在那条带「撤销」的提示还在的时候留着，提示一没就放掉：
+    /// 里面有整张图片，而且用户删掉的东西不该在内存里长留
+    @ObservationIgnored private var removedClips: [RemovedClip] = []
+
+    /// 提示还没消失又删了一条时，`clips` 是连同前面的一起，一次撤销全部找回
+    private func offerUndo(_ clips: [RemovedClip], failed: Bool = false) {
+        // 用插值而不是 `String(format:)`：各语言的单复数在目录里，插值才会按条数挑
+        let deleted = clips.count == 1 ? String(localized: "Deleted") : String(localized: "Deleted \(clips.count) clips")
+        toast.show(failed ? String(localized: "Couldn't save") : deleted,
+                   symbol: failed ? "exclamationmark.triangle.fill" : "trash.fill",
+                   kind: failed ? .warning : .success,
+                   action: .init(title: String(localized: "Undo")) { [weak self] in self?.undoDelete() },
+                   onEnd: { [weak self] in self?.removedClips = [] })
+        // 排在 show 后面：它会先给上一条收尾，把这里清空
+        removedClips = clips
+    }
+
+    /// 存进库里才算恢复。没存成就照实说，数据还留着，可以腾出空间再点一次
+    private func undoDelete() {
+        let clips = removedClips
+        guard !clips.isEmpty else { return }
+        let items: [ClipItem]
+        do {
+            items = try RemovedClip.restore(clips, into: modelContext)
+        } catch {
+            modelContext.undoUnsavedChanges()
+            offerUndo(clips, failed: true)
+            return
+        }
+        // 演示数据只在内存里，不往真实的设置里写
+        if !launch.useDemoData { CopyoAppGroup.noteRestored(items, in: modelContext) }
+        SpotlightIndexer.index(items)
+        refreshWidgets()
+        toast.show(String(localized: "Restored"), symbol: "arrow.uturn.backward.circle.fill")
+        feedback(.success)
     }
 
     /// 清空历史。只删没固定进 Pinboard 的条目，与 Mac 端「清空历史」的口径一致
@@ -790,7 +836,7 @@ final class AppModel {
     /// 用户在设置里选了一个上限：删不到东西就直接生效，删得到先问
     func requestHistoryLimit(_ limit: Int) {
         do {
-            let count = try ClipSaver.overflowCount(forLimit: limit, in: modelContext)
+            let count = try ClipSaver.overflowCount(forLimit: limit, restored: CopyoAppGroup.restoredClips, in: modelContext)
             guard count == 0 else {
                 historyLimitRequest = HistoryLimitRequest(limit: limit, clipsToDelete: count)
                 asksAboutHistoryLimit = true
@@ -812,7 +858,7 @@ final class AppModel {
     /// 用户在确认框里点了删除。框开着的时候 iCloud 可能又同步进来一批，所以再数一次：
     /// 比框里写的多就用新的条数重新问，用户同意的不是这个数
     func confirmHistoryLimit(_ request: HistoryLimitRequest) {
-        if let count = try? ClipSaver.overflowCount(forLimit: request.limit, in: modelContext),
+        if let count = try? ClipSaver.overflowCount(forLimit: request.limit, restored: CopyoAppGroup.restoredClips, in: modelContext),
            count <= request.clipsToDelete {
             return applyHistoryLimit(request.limit)
         }
@@ -826,7 +872,7 @@ final class AppModel {
     /// 立刻生效，不必等下一次采集。会删东西，界面走 `requestHistoryLimit(_:)`
     func applyHistoryLimit(_ limit: Int) {
         do {
-            SpotlightIndexer.remove(try ClipSaver.enforceHistoryLimit(limit, in: modelContext))
+            SpotlightIndexer.remove(try ClipSaver.enforceHistoryLimit(limit, restored: CopyoAppGroup.restoredClips, in: modelContext))
         } catch {
             // 没删成就不能把上限也改了：设置写着 100、库里还是 600 条
             modelContext.undoUnsavedChanges()

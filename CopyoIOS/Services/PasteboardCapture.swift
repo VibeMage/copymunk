@@ -254,6 +254,7 @@ final class PasteboardCapture {
                                             rtfData: rtfData,
                                             source: .local,
                                             historyLimit: IOSSettings.historyLimit,
+                                            restored: CopyoAppGroup.restoredClips,
                                             in: context,
                                             onEvicted: { SpotlightIndexer.remove($0) })
             SpotlightIndexer.index(result.item)
@@ -272,6 +273,7 @@ final class PasteboardCapture {
             let result = try ClipSaver.save(imagePNG: imagePNG,
                                             source: .local,
                                             historyLimit: IOSSettings.historyLimit,
+                                            restored: CopyoAppGroup.restoredClips,
                                             in: context,
                                             onEvicted: { SpotlightIndexer.remove($0) })
             SpotlightIndexer.index(result.item)
