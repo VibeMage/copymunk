@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) static var shared: AppDelegate?
 
     private(set) var container: ModelContainer!
+    private(set) var history: HistoryStore!
     private(set) var monitor: ClipboardMonitor!
     private(set) var pasteService: PasteService!
     private(set) var panelController: PanelController!
@@ -24,8 +25,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var storeUnavailable = false
     /// 打不开是不是因为空间不足。每次重试没成都重新判断：原因可能已经变了
     let storeTrouble = StoreTrouble()
-    /// 「历史打不开」那几个框是从哪个 App 上弹出来的，走完之后焦点还给它（StoreRecovery）
-    var appBehindRecovery: NSRunningApplication?
+    /// 系统让不让读剪贴板。菜单栏、面板和设置都看它
+    let clipboardAccess = ClipboardAccess()
+    /// 确认框（历史打不开、清空历史、删除所有数据）是从哪个 App 上弹出来的，走完之后焦点还给它（见 rememberAppBehind）
+    var appBehind: NSRunningApplication?
     private let hotkey = HotkeyManager()
     /// 当前保存的全局快捷键的注册结果（含冲突探测，见 HotkeyManager.register）。
     /// 启动时就冲突的话，设置 · 快捷键页据此亮警示
@@ -33,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var settingsController: SettingsWindowController?
     private var legacyColorRewrite: DispatchWorkItem?
+    private var cloudIndexRefresh: DispatchWorkItem?
     /// 上一次应用到状态项的可见性，见 updateStatusItemVisibility
     private var appliedStatusItemVisibility: Bool?
 
@@ -207,16 +211,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 按当前的 container 建好依赖它的服务并开始工作。启动时一次，历史重新打开之后再一次
     private func startServices() {
         let demo = MacDemoData.isEnabled
-        monitor = ClipboardMonitor(context: container.mainContext)
+        history = HistoryStore(context: container.mainContext)
+        history.onChange = { [weak self] in self?.updateStatusItemAppearance() }
+        monitor = ClipboardMonitor(history: history, access: clipboardAccess)
         pasteService = PasteService(monitor: monitor)
-        panelController = PanelController(container: container, pasteService: pasteService)
+        panelController = PanelController(container: container, history: history, pasteService: pasteService)
         syncService = SyncService(context: container.mainContext)
 
         // -demoData 是拍截图用的内存库：不采集真实剪贴板、不同步，否则真实内容会混进截图、
         // 样例数据也可能被快照同步写到别的 Mac 上。历史打不开时同样都不做
         if !demo && !storeUnavailable {
-            SourceColorMigration.runIfNeeded(context: container.mainContext)
+            SourceColorMigration.runIfNeeded(context: container.mainContext, history: history)
             PinReleases.reconcile(in: container.mainContext)
+            SourceColorBackfill.resume(history: history)
             monitor.start()
             syncService.updateActivation()
         }
@@ -239,16 +246,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// iCloud 导入一批会连着来好几次通知，攒一秒对一次账。这一秒里索引不算最新
+    private func noteCloudChange() {
+        history?.expectExternalChange()
+        guard cloudIndexRefresh == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            self?.cloudIndexRefresh = nil
+            self?.history?.noteExternalChange()
+        }
+        cloudIndexRefresh = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
+    }
+
     /// iCloud 镜像异步导入的行不经过启动时那次迁移：新加入的 Mac 迟到的历史、还在跑旧版本的设备
     /// 继续写出的行，都可能带着旧的烤死回退色（第八节第 30 条）。远端变更合并进来后去抖 2 秒再扫一遍。
     private func observeRemoteChangesForLegacyColors() {
         NotificationCenter.default.addObserver(forName: Notification.Name("NSPersistentStoreRemoteChangeNotification"),
                                                object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
+                self?.noteCloudChange()
                 self?.legacyColorRewrite?.cancel()
                 let work = DispatchWorkItem { [weak self] in
-                    guard let context = self?.container?.mainContext else { return }
-                    SourceColorMigration.rewriteLegacyRows(in: context)
+                    guard let self, let history else { return }
+                    SourceColorMigration.rewriteLegacyRows(in: container.mainContext, history: history)
                 }
                 self?.legacyColorRewrite = work
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
@@ -268,8 +288,79 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CloudSyncStatus.record(pushError: "")
     }
 
+    // MARK: - 退出
+
+    /// 菜单、⌘Q、几条重启自己的路、注销和关机最后都走 NSApp.terminate，都经过这里
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // 确认框还开着时又来一次：等用户先答完。其实框开着时 AppKit 自己就会拒绝退出请求，到不了这里，
+        // 所以这时注销、关机会被这个框挡住（已知，还没修）。不能靠改窗口的 preventsApplicationTerminationWhenModal 来放行：
+        // ⌘Q 打开的框照样挡住，重启前打开的框再按一次 ⌘Q 会被当成同意退出，没存下的就丢了
+        if isAskingToQuit { return Self.isSystemQuitting ? .terminateNow : .terminateCancel }
+        return confirmLosingUnsaved() ? .terminateNow : .terminateCancel
+    }
+
+    private var isAskingToQuit = false
+    /// 已经问过了、马上就要退出
+    private var quitConfirmed = false
+    /// 注销、关机时最多等用户这么久。系统自己等一个 App 大约一分钟，超过就会报它「中断了关机」
+    private static let systemQuitPatience: TimeInterval = 15
+
+    /// 注销、重启、关机发来的退出请求会写明原因，菜单和 ⌘Q 的没有
+    private static var isSystemQuitting: Bool {
+        NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason)) != nil
+    }
+
+    /// 还有没存下的就问一次。返回 true 是可以退出：都存下了，或者用户说不要了
+    func confirmLosingUnsaved() -> Bool {
+        guard !quitConfirmed, let history else { return true }
+        monitor?.saveBeforeQuitting()
+        history.retry()
+        let count = history.countLostByQuitting
+        guard count > 0 else { return true }
+
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = String(localized: "\(count) clips will be lost if you quit now")
+        alert.informativeText = history.unsavedReason
+        alert.addButton(withTitle: String(localized: "Quit Copymunk"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.requireClick()
+        appBehind = nil
+        rememberAppBehind()
+        NSApp.activate(ignoringOtherApps: true)
+        var countdown: Timer?
+        if Self.isSystemQuitting {
+            let timer = Timer(timeInterval: Self.systemQuitPatience, repeats: false) { _ in
+                MainActor.assumeIsolated {
+                    NSApp.stopModal(withCode: .abort)
+                    // 模态循环处理完一个事件才会去看要不要停
+                    if let event = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0,
+                                                      windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0) {
+                        NSApp.postEvent(event, atStart: true)
+                    }
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            countdown = timer
+        }
+        isAskingToQuit = true
+        // 到时间没人理也照常退出
+        let quits = alert.runModal() != .alertSecondButtonReturn
+        isAskingToQuit = false
+        countdown?.invalidate()
+        if !quits { returnToAppBehind() }
+        return quits
+    }
+
+    /// 接下来要退出再打开自己：先问过没存下的，再派重启的子进程，否则取消了退出，子进程还在外面等着
+    func prepareToRelaunch() -> Bool {
+        guard confirmLosingUnsaved() else { return false }
+        quitConfirmed = true
+        return true
+    }
+
     /// 入库要先等内容稳定下来（ClipboardMonitor.quietPeriod），图片还可能正在转码，刚复制完就退出的话那一条还没写。
-    /// 菜单、⌘Q、几条重启自己的路最后都走 NSApp.terminate，都经过这里。
+    /// 平时 applicationShouldTerminate 里已经存过一遍，这里补上问话期间又复制的。
     /// 没在记录时它什么都不做；「删除所有数据」已经对齐过基线，删除前复制的不会又记回来
     func applicationWillTerminate(_ notification: Notification) {
         monitor?.saveBeforeQuitting()
@@ -356,7 +447,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.target = self
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
+        clipboardAccess.onChange = { [weak self] in self?.updateStatusItemAppearance() }
+        updateStatusItemAppearance()
         updateStatusItemVisibility()
+    }
+
+    /// 没法记录、或者记了存不下时图标变淡，不打开面板也看得出来。只是看着淡，照样能点
+    private func updateStatusItemAppearance() {
+        statusItem?.button?.appearsDisabled = clipboardAccess.stopsRecording || history.hasUnsaved
     }
 
     @objc private func statusItemClicked() {
@@ -370,6 +468,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showStatusMenu() {
         let menu = NSMenu()
+
+        if history.hasUnsaved {
+            let unsavedItem = NSMenuItem(title: String(localized: "Latest Clips Not Saved – Try Again"),
+                                         action: #selector(retrySaving), keyEquivalent: "")
+            unsavedItem.target = self
+            menu.addItem(unsavedItem)
+            menu.addItem(.separator())
+        } else if clipboardAccess.stopsRecording {
+            let accessItem = NSMenuItem(title: String(localized: "Not Recording – Open System Settings…"),
+                                        action: #selector(openClipboardAccessSettings), keyEquivalent: "")
+            accessItem.target = self
+            menu.addItem(accessItem)
+            menu.addItem(.separator())
+        }
 
         let openItem = NSMenuItem(title: String(localized: "Open Copymunk"), action: #selector(openPanel), keyEquivalent: "")
         // 探测出当前组合按下去 Copyo 收不到（被系统快捷键或别的 App 独占占用），就不再标注它（7.5.1）。
@@ -411,6 +523,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.menu = nil
     }
 
+    @objc private func openClipboardAccessSettings() {
+        ClipboardAccess.openSystemSettings()
+    }
+
+    /// 还是存不下就打开面板，那里写着原因
+    @objc private func retrySaving() {
+        history.retry()
+        if history.hasUnsaved { panelController.show() }
+    }
+
     @objc private func openPanel() {
         panelController.show()
     }
@@ -422,6 +544,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// UserDefaults 了，所以无论用户什么时候手动重开，生效的都是新方式。
     @discardableResult
     func restartForSyncChange() -> Bool {
+        guard prepareToRelaunch() else { return false }
         guard PasteService.relaunch(arguments: ["-showSettings",
                                                 "-settingsTab", String(SettingsTab.sync.rawValue)]) else {
             let alert = NSAlert()
@@ -429,6 +552,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.informativeText = String(localized: "Quit Copymunk from the menu bar icon and open it again. Your new sync setting is already saved.")
             NSApp.activate(ignoringOtherApps: true)
             alert.runModal()
+            quitConfirmed = false
             return false
         }
         return true
@@ -455,10 +579,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.requireClick()
         alert.alertStyle = .warning
+        // 上一次记的可能是很久以前的 App，这次认不出来就谁也不还
+        appBehind = nil
+        rememberAppBehind()
+        defer { returnToAppBehind() }
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         // 菜单栏与设置页两个入口保留各自的原生确认形态，删除逻辑只有一份（第八节第 21 条、7.5.15）
-        HistoryClearing.clearUnpinned(in: container.mainContext)
+        HistoryClearing.clearUnpinned()
     }
 
     /// 「删除所有数据」。设置页也调它——两条路必须是同一个流程，而且 SwiftUI 在一个
@@ -478,8 +606,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: String(localized: "Delete All"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.requireClick()
+        appBehind = nil
+        rememberAppBehind()
         NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard alert.runModal() == .alertFirstButtonReturn else { return returnToAppBehind() }
         report(DataEraser.eraseAll())
     }
 
@@ -493,7 +623,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .failed:
             alert.alertStyle = .critical
             alert.messageText = String(localized: "Copymunk could not delete your clipboard history.")
-            alert.informativeText = String(localized: "Nothing was deleted. Try again, and if it keeps failing, quit Copymunk from the menu bar icon and open it again.")
+            alert.informativeText = HistoryClearing.failureReason(result.error)
         case .cloudWipePending:
             alert.messageText = String(localized: "Everything on this Mac was deleted.")
             alert.informativeText = String(localized: "Copymunk is sending the deletion to your iCloud private database. Keep Copymunk open and signed in to iCloud. Copymunk cannot tell you when this has finished.")
@@ -510,8 +640,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if result.outcome == .failed {
             NSApp.activate(ignoringOtherApps: true)
             alert.runModal()
-        } else {
-            runEraseResult(alert)
+            returnToAppBehind()
+        } else if !runEraseResult(alert) {
+            returnToAppBehind()
         }
     }
 
@@ -528,7 +659,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// 说删除的结果。旧历史的备份有没删掉的，就不能说「都删了」：换掉标题，列出还剩哪些
-    private func runEraseResult(_ alert: NSAlert) {
+    /// - Returns: 用户是不是点了「在访达中显示」。那时焦点归访达
+    @discardableResult
+    private func runEraseResult(_ alert: NSAlert) -> Bool {
         let left = DataEraser.backups
         if !left.isEmpty {
             alert.alertStyle = .critical
@@ -540,9 +673,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.addButton(withTitle: String(localized: "Show in Finder"))
         }
         NSApp.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertSecondButtonReturn {
-            NSWorkspace.shared.activateFileViewerSelecting(left)
-        }
+        guard alert.runModal() == .alertSecondButtonReturn else { return false }
+        NSWorkspace.shared.activateFileViewerSelecting(left)
+        return true
     }
 
     /// CloudKit 那一路的后半程，由设置页那一行的按钮调用
@@ -556,8 +689,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.requireClick()
         NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard alert.runModal() == .alertFirstButtonReturn, prepareToRelaunch() else { return }
         guard DataEraser.finishScrub() == false else { return }
+        quitConfirmed = false
         let failed = NSAlert()
         failed.messageText = String(localized: "Copymunk could not restart itself.")
         failed.informativeText = String(localized: "Quit Copymunk from the menu bar icon and open it again — it finishes clearing the database file on the next launch.")

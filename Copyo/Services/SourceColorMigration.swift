@@ -19,10 +19,10 @@ enum SourceColorMigration {
     private static let doneKey = "sourceColorNilMigrationDone"
 
     /// 启动时调用一次（AppDelegate，`-demoData` 下跳过）
-    static func runIfNeeded(context: ModelContext) {
+    static func runIfNeeded(context: ModelContext, history: HistoryStore) {
         guard !UserDefaults.standard.bool(forKey: doneKey) else { return }
         // 取不到 / 存不进去都不标记完成，下次启动再来一遍（改写是幂等的）
-        guard rewriteLegacyRows(in: context) else { return }
+        guard rewriteLegacyRows(in: context, history: history) else { return }
         UserDefaults.standard.set(true, forKey: doneKey)
     }
 
@@ -33,28 +33,19 @@ enum SourceColorMigration {
     /// 镜像路径也没有逐条导入的钩子可以挂 `normalized(_:)`。收到远端变更通知时调这个兜底；
     /// 两次按值谓词的 fetch，没有命中时几乎不花钱。
     @discardableResult
-    static func rewriteLegacyRows(in context: ModelContext) -> Bool {
-        var changed = 0
+    static func rewriteLegacyRows(in context: ModelContext, history: HistoryStore) -> Bool {
+        var legacy: [ClipItem] = []
         for hex in legacyHexes {
             // 逐个值走谓词，而不是全表取出来在内存里筛：历史可以是「无限制」，
             // 全表 fetch 会把每一行都实例化出来
             let target: String? = hex
             let descriptor = FetchDescriptor<ClipItem>(predicate: #Predicate { $0.sourceColorHex == target })
             guard let rows = try? context.fetch(descriptor) else { return false }
-            for row in rows {
-                row.sourceColorHex = nil
-            }
-            changed += rows.count
+            legacy += rows
         }
-        guard changed > 0 else { return true }
-        do {
-            try context.save()
-            return true
-        } catch {
-            // 存不进去就整批撤回，保持库与「未迁移」标记一致
-            context.rollback()
-            return false
-        }
+        guard !legacy.isEmpty else { return true }
+        // 存不进去就整批撤回，保持库与「未迁移」标记一致
+        return (try? history.write { legacy.forEach { $0.sourceColorHex = nil } }) != nil
     }
 
     /// 导入路径用：把旧版本 Mac 写出的回退色映射成 nil，其余原样返回。

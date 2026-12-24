@@ -15,7 +15,7 @@ public extension CopyoStore {
         var newest = FetchDescriptor<ClipItem>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         newest.fetchLimit = 1
         _ = try context.fetch(newest)
-        _ = try context.fetchCount(FetchDescriptor<Pinboard>())
+        _ = try context.count(FetchDescriptor<Pinboard>())
     }
 
     /// 把每一条和每个 Pinboard 都真的取出来一次，溢出页坏了也查得出来。条目多时要花一会儿，
@@ -76,11 +76,20 @@ public extension CopyoStore {
 
     private static func requireSpace(for needed: Int, in context: ModelContext) throws {
         guard let store = context.container.configurations.first(where: { !$0.isStoredInMemoryOnly }) else { return }
-        // 空间明显够就不试写，免得每次保存都多写一遍
+        let probe = needed + 1_048_576
         var volume = statfs()
-        if statfs(store.url.deletingLastPathComponent().path, &volume) == 0,
-           UInt64(volume.f_bavail) * UInt64(volume.f_bsize) > UInt64(needed) * 2 + 64 * 1_048_576 { return }
-        if isStorageFull(at: store.url, needing: needed + 1_048_576) { throw CocoaError(.fileWriteOutOfSpace) }
+        if statfs(store.url.deletingLastPathComponent().path, &volume) == 0 {
+            let free = UInt64(volume.f_bavail) * UInt64(volume.f_bsize)
+            // 空间明显够就不试写，免得每次保存都多写一遍
+            if free > UInt64(needed) * 2 + 64 * 1_048_576 { return }
+            #if os(macOS)
+            // Mac 上明显不够也不试写：存不下的会隔一阵再试，每次都把剩下的空间写满再删掉太费硬盘。
+            // iOS 不这么做：没有自动重试，而且这里的空闲不含系统需要时能清出来的缓存，
+            // 光看它可能把存得下的说成存不下，所以一律以试写为准
+            if free < UInt64(probe) { throw CocoaError(.fileWriteOutOfSpace) }
+            #endif
+        }
+        if isStorageFull(at: store.url, needing: probe) { throw CocoaError(.fileWriteOutOfSpace) }
     }
 
     /// Core Data 多大才往库外面放没有公开，实测 100 KB 上下。取小一些，宁可多查一次
@@ -161,8 +170,8 @@ public extension CopyoStore {
             let container = try makeContainer(url: url, cloudKit: false)
             try checkReadable(container)
             let context = ModelContext(container)
-            return try context.fetchCount(FetchDescriptor<ClipItem>())
-                + context.fetchCount(FetchDescriptor<Pinboard>())
+            return try context.count(FetchDescriptor<ClipItem>())
+                + context.count(FetchDescriptor<Pinboard>())
         }
     }
 

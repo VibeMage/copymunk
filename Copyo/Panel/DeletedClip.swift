@@ -14,10 +14,12 @@ struct DeletedClip {
     let filePaths: [String]
     let sourceAppBundleID: String?
     let sourceAppName: String?
-    let sourceColorHex: String?
-    let pinboardID: PersistentIdentifier?
+    var sourceColorHex: String?
+    var pinboardID: PersistentIdentifier?
     /// 从 Pinboard 里放出来的时间（PinReleases）。重建的是新的一条，要替它续上
     let releasedAt: Date?
+    /// 删的时候它还没存进库（HistoryStore.held）
+    var wasHeld = false
 
     @MainActor
     init(_ item: ClipItem) {
@@ -35,9 +37,8 @@ struct DeletedClip {
         releasedAt = PinReleases.date(for: item)
     }
 
-    /// 重建并落盘。它原来所在的 Pinboard 若在这期间被删了，就回到历史里、不再固定
-    @MainActor
-    func restore(into context: ModelContext) -> ClipItem {
+    /// 照原样重建，还没进库
+    func makeItem() -> ClipItem {
         let item = ClipItem(kind: kind,
                             plainText: plainText,
                             rtfData: rtfData,
@@ -48,17 +49,6 @@ struct DeletedClip {
                             sourceColorHex: sourceColorHex)
         item.createdAt = createdAt
         item.imageHash = imageHash
-        if let pinboardID {
-            item.pinboard = (try? context.fetch(FetchDescriptor<Pinboard>()))?.first { $0.persistentModelID == pinboardID }
-        }
-        context.insert(item)
-        try? context.save()
-        // 保存之后标识才定下来
-        if pinboardID != nil, item.pinboard == nil {
-            PinReleases.record([item])
-        } else if let releasedAt {
-            PinReleases.record([item], at: releasedAt)
-        }
         return item
     }
 }

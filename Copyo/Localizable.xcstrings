@@ -3953,6 +3953,353 @@
         }
       }
     },
+    "%lld clips will be lost if you quit now": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "لن تفقد أي عنصر إذا أنهيت التطبيق الآن"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "ستفقد عنصرًا واحدًا إذا أنهيت التطبيق الآن"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "ستفقد عنصرين إذا أنهيت التطبيق الآن"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "ستفقد %lld عناصر إذا أنهيت التطبيق الآن"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "ستفقد %lld عنصرًا إذا أنهيت التطبيق الآن"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "ستفقد %lld عنصر إذا أنهيت التطبيق الآن"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Eintrag geht verloren, wenn du jetzt beendest"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Einträge gehen verloren, wenn du jetzt beendest"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld clip will be lost if you quit now"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld clips will be lost if you quit now"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se perderá %lld elemento si sales ahora"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se perderán %lld elementos si sales ahora"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se perderán %lld elementos si sales ahora"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld élément sera perdu si vous quittez maintenant"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld éléments seront perdus si vous quittez maintenant"
+                }
+              }
+            }
+          }
+        },
+        "id": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld item akan hilang jika Anda keluar sekarang"
+                }
+              }
+            }
+          }
+        },
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld elemento andrà perso se esci ora"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld elementi andranno persi se esci ora"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld elementi andranno persi se esci ora"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "今終了すると%lld件の項目が失われます"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "지금 종료하면 항목 %lld개가 사라집니다"
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld item gaat verloren als je nu afsluit"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld items gaan verloren als je nu afsluit"
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld element przepadnie, jeśli zakończysz teraz"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld elementy przepadną, jeśli zakończysz teraz"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld elementów przepadnie, jeśli zakończysz teraz"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld elementu przepadnie, jeśli zakończysz teraz"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld item será perdido se você encerrar agora"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld itens serão perdidos se você encerrar agora"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld itens serão perdidos se você encerrar agora"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld элемент пропадет, если завершить сейчас"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld элемента пропадут, если завершить сейчас"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld элементов пропадут, если завершить сейчас"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld элемента пропадут, если завершить сейчас"
+                }
+              }
+            }
+          }
+        },
+        "th": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld รายการจะหายไปหากคุณออกตอนนี้"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Şimdi çıkarsanız %lld öğe kaybolacak"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Şimdi çıkarsanız %lld öğe kaybolacak"
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld mục sẽ bị mất nếu bạn thoát ngay bây giờ"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现在退出会丢失 %lld 条内容"
+          }
+        },
+        "zh-Hant": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "現在結束會遺失 %lld 個項目"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "About": {
       "extractionState": "manual",
       "localizations": {
@@ -4377,6 +4724,113 @@
           "stringUnit": {
             "state": "translated",
             "value": "全部"
+          }
+        }
+      }
+    },
+    "Already allowed? Quit Copymunk and open it again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سمحت به بالفعل؟ أنهِ Copymunk ثم افتحه من جديد."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schon erlaubt? Beende Copymunk und öffne es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Ya lo has permitido? Sal de Copymunk y vuelve a abrirlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déjà autorisé ? Quittez Copymunk puis relancez-le."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sudah diizinkan? Tutup Copymunk lalu buka lagi."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’hai già consentito? Esci da Copymunk e riaprilo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "許可済みの場合は、Copymunkを終了してもう一度開いてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 허용했다면 Copymunk를 종료한 다음 다시 여십시오."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al toegestaan? Stop Copymunk en open het opnieuw."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masz już pozwolenie? Zakończ Copymunk i otwórz go ponownie."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Já permitiu? Encerre o Copymunk e abra-o de novo."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уже разрешили? Завершите Copymunk и откройте его снова."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "อนุญาตแล้วใช่ไหม ให้ออกจาก Copymunk แล้วเปิดใหม่"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaten izin verdiniz mi? Copymunk’tan çıkıp yeniden açın."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã cho phép rồi? Hãy thoát Copymunk rồi mở lại."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已经允许了还看到这个？退出 Copymunk 再重新打开。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已經允許了還看到這個？結束 Copymunk 再重新打開。"
           }
         }
       }
@@ -8768,6 +9222,113 @@
         }
       }
     },
+    "Copymunk couldn’t read that image.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر على Copymunk قراءة تلك الصورة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk konnte dieses Bild nicht lesen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk no ha podido leer esa imagen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk n’a pas pu lire cette image."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk tidak dapat membaca gambar tersebut."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk non è riuscito a leggere l’immagine."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunkはその画像を読み取れませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk가 해당 이미지를 읽을 수 없습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk kon die afbeelding niet lezen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk nie mógł odczytać tego obrazka."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Copymunk não conseguiu ler essa imagem."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk не удалось прочитать это изображение."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk อ่านภาพนั้นไม่ได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk bu görüntüyü okuyamadı."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk không thể đọc hình ảnh đó."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk 读不出这张图片。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk 無法讀取該影像。"
+          }
+        }
+      }
+    },
     "Copymunk deletes the snapshots and images it put in your sync folder, and turns Shared Folder sync off: folder sync has no way to tell your other Macs to delete anything, so leaving it on would copy their history straight back. What those Macs put in the folder stays until you delete it yourself.": {
       "extractionState": "manual",
       "localizations": {
@@ -9624,109 +10185,109 @@
         }
       }
     },
-    "Copymunk records in the background and needs no permissions": {
+    "Copymunk records in the background": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "يسجّل Copymunk في الخلفية ولا يحتاج إلى أي أذونات"
+            "value": "يسجّل Copymunk في الخلفية"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk erfasst im Hintergrund und braucht keine Berechtigungen"
+            "value": "Copymunk erfasst im Hintergrund"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk registra en segundo plano y no necesita ningún permiso"
+            "value": "Copymunk registra en segundo plano"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk enregistre en arrière-plan, sans aucune autorisation"
+            "value": "Copymunk enregistre en arrière-plan"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk mencatat di latar belakang dan tidak memerlukan izin apa pun"
+            "value": "Copymunk mencatat di latar belakang"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk registra in background e non richiede alcuna autorizzazione"
+            "value": "Copymunk registra in background"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunkはバックグラウンドで記録し、アクセス権は必要ありません"
+            "value": "Copymunkはバックグラウンドで記録します"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk는 백그라운드에서 기록하며 별도의 권한이 필요하지 않음"
+            "value": "Copymunk는 백그라운드에서 기록함"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk legt op de achtergrond vast en heeft geen toestemmingen nodig"
+            "value": "Copymunk legt op de achtergrond vast"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk rejestruje w tle i nie potrzebuje żadnych uprawnień"
+            "value": "Copymunk rejestruje w tle"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Copymunk registra em segundo plano e não precisa de permissões"
+            "value": "O Copymunk registra em segundo plano"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk записывает в фоновом режиме и не требует разрешений"
+            "value": "Copymunk записывает в фоновом режиме"
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk บันทึกในเบื้องหลังและไม่ต้องใช้สิทธิ์ใดๆ"
+            "value": "Copymunk บันทึกในเบื้องหลัง"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk arka planda kaydeder ve hiçbir izin gerektirmez"
+            "value": "Copymunk arka planda kaydeder"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk ghi lại trong nền và không cần quyền nào"
+            "value": "Copymunk ghi lại trong nền"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk 在后台记录，不需要任何权限"
+            "value": "Copymunk 在后台记录"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk 在背景記錄，不需要任何權限"
+            "value": "Copymunk 在背景記錄"
           }
         }
       }
@@ -9838,6 +10399,113 @@
         }
       }
     },
+    "Copymunk will keep trying to save them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سيواصل Copymunk محاولة حفظها."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk versucht weiter, sie zu sichern."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk seguirá intentando guardarlos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk continuera d’essayer de les enregistrer."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk akan terus mencoba menyimpannya."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk continuerà a provare a salvarli."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunkは引き続き保存を試みます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk가 계속 저장을 시도합니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk blijft proberen ze te bewaren."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk będzie nadal próbować je zapisać."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Copymunk continuará tentando salvá-los."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk продолжит попытки их сохранить."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk จะพยายามบันทึกต่อไป"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk onları kaydetmeyi denemeye devam edecek."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk sẽ tiếp tục thử lưu chúng."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk 会继续尝试保存。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk 會繼續嘗試儲存。"
+          }
+        }
+      }
+    },
     "Copymunk will restart itself to finish clearing the database file.": {
       "extractionState": "manual",
       "localizations": {
@@ -9941,6 +10609,113 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copymunk 會自行重新啟動，以完成清除資料庫檔案。"
+          }
+        }
+      }
+    },
+    "Couldn’t save": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر الحفظ"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichern fehlgeschlagen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se ha podido guardar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Échec de l’enregistrement"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidak Dapat Menyimpan"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile salvare"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存できませんでした"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장할 수 없음"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewaren mislukt"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można zachować"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível salvar"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось сохранить"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "บันทึกไม่ได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaydedilemedi"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể lưu"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存失败"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法儲存"
           }
         }
       }
@@ -14150,6 +14925,113 @@
         }
       }
     },
+    "In Privacy & Security, open Paste from Other Apps and choose Allow for Copymunk.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "في «الخصوصية والأمن»، افتح «اللصق من تطبيقات أخرى» واختر «سماح» لـ Copymunk."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne unter „Datenschutz & Sicherheit“ den Bereich „Aus anderen Apps einsetzen“ und wähle für Copymunk „Erlauben“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En “Privacidad y seguridad”, abre “Pegar desde otras apps” y elige “Permitir” para Copymunk."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dans « Confidentialité et sécurité », ouvrez « Coller depuis d’autres apps » et choisissez « Autoriser » pour Copymunk."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Di “Privasi & Keamanan”, buka “Tempelkan dari App Lainnya”, lalu pilih “Izinkan” untuk Copymunk."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In “Privacy e sicurezza”, apri “Incolla da altre app” e scegli “Consenti” per Copymunk."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「プライバシーとセキュリティ」で「ほかのアプリからペースト」を開き、Copymunkを「許可」にしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘개인정보 보호 및 보안’에서 ‘다른 앱에서 붙여넣기’를 열고 Copymunk에 대해 ‘허용’을 선택하십시오."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in ‘Privacy en beveiliging’ het onderdeel ‘Plak uit andere apps’ en kies ‘Sta toe’ voor Copymunk."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W sekcji „Prywatność i ochrona” otwórz „Wklejanie z innych aplikacji” i wybierz „Pozwól” dla Copymunk."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Em “Privacidade e Segurança”, abra “Colar de Outros Apps” e escolha “Permitir” para o Copymunk."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В разделе «Конфиденциальность и безопасность» откройте «Вставка из других приложений» и выберите «Разрешить» для Copymunk."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ใน “ความเป็นส่วนตัวและความปลอดภัย” ให้เปิด “วางจากแอปอื่น” แล้วเลือก “อนุญาต” สำหรับ Copymunk"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Gizlilik ve Güvenlik” bölümünde “Diğer Uygulamalardan Yapıştır”ı açın ve Copymunk için “İzin Ver”i seçin."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trong “Quyền riêng tư & Bảo mật”, hãy mở “Dán từ các ứng dụng khác” rồi chọn “Cho phép” cho Copymunk."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在「隐私与安全」里打开「从其他App粘贴」，把 Copymunk 改成「允许」。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在「隱私權與安全性」中打開「從其他App貼上」，將 Copymunk 改成「允許」。"
+          }
+        }
+      }
+    },
     "In the Panel": {
       "extractionState": "manual",
       "localizations": {
@@ -15002,6 +15884,113 @@
           "stringUnit": {
             "state": "translated",
             "value": "上週"
+          }
+        }
+      }
+    },
+    "Latest Clips Not Saved – Try Again": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تُحفظ أحدث العناصر – إعادة المحاولة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neueste Einträge nicht gesichert – Erneut versuchen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Últimos elementos sin guardar: reintentar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Derniers éléments non enregistrés – Réessayer"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Item Terbaru Belum Disimpan – Coba Lagi"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ultimi elementi non salvati – Riprova"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近の項目が未保存 – やり直す"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근 항목 저장 안 됨 – 다시 시도"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieuwste items niet bewaard – Probeer opnieuw"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Najnowsze elementy niezapisane – Spróbuj ponownie"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Itens recentes não salvos – Tentar novamente"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последние элементы не сохранены – Повторить"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ยังไม่ได้บันทึกรายการล่าสุด – ลองอีกครั้ง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son Öğeler Kaydedilmedi – Yeniden Dene"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa lưu các mục mới nhất – Thử lại"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近的内容没存下 – 重试"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近的內容未儲存 – 再試一次"
           }
         }
       }
@@ -16393,6 +17382,113 @@
           "stringUnit": {
             "state": "translated",
             "value": "現在不要"
+          }
+        }
+      }
+    },
+    "Not Recording – Open System Settings…": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يتم التسجيل – فتح إعدادات النظام…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Erfassung – Systemeinstellungen öffnen …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se está registrando: abrir Ajustes del Sistema…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrement bloqué – Ouvrir Réglages Système…"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidak Mencatat – Buka Pengaturan Sistem…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrazione bloccata – Apri Impostazioni di Sistema…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記録されていません – システム設定を開く…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록되지 않음 – 시스템 설정 열기…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legt niets vast – Open Systeeminstellingen…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak rejestrowania – otwórz Ustawienia systemowe…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sem Registrar – Abrir Ajustes do Sistema…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запись не ведется – открыть Системные настройки…"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ไม่ได้บันทึก – เปิดการตั้งค่าระบบ…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaydedilmiyor – Sistem Ayarları’nı Aç…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không ghi lại – Mở Cài đặt hệ thống…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有在记录 – 打开系统设置…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有在記錄 – 打開系統設定…"
           }
         }
       }
@@ -23780,6 +24876,113 @@
         }
       }
     },
+    "This image hasn’t finished downloading from iCloud.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يكتمل تنزيل هذه الصورة من iCloud بعد."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Bild ist noch nicht vollständig aus iCloud geladen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta imagen aún no se ha terminado de descargar de iCloud."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette image n’a pas fini d’être téléchargée depuis iCloud."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gambar ini belum selesai diunduh dari iCloud."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il download di questa immagine da iCloud non è ancora terminato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この画像はiCloudからのダウンロードがまだ終わっていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 이미지는 아직 iCloud에서 다운로드가 완료되지 않았습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze afbeelding is nog niet volledig gedownload van iCloud."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten obraz nie został jeszcze w całości pobrany z iCloud."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta imagem ainda não terminou de ser baixada do iCloud."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это изображение еще не загрузилось из iCloud."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รูปภาพนี้ยังดาวน์โหลดจาก iCloud ไม่เสร็จ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu görüntünün iCloud’dan indirilmesi henüz bitmedi."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hình ảnh này chưa tải về xong từ iCloud."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这张图片还没从 iCloud 下载完。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這張圖片還沒從 iCloud 下載完成。"
+          }
+        }
+      }
+    },
     "This Mac has synced with iCloud before. Copymunk cannot touch the iCloud copy while sync is off — set Sync to iCloud, reopen Copymunk and delete again to remove that copy too.": {
       "extractionState": "manual",
       "localizations": {
@@ -26669,6 +27872,113 @@
         }
       }
     },
+    "Your latest clips haven’t been saved yet. They’ll be lost if you quit Copymunk.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تُحفظ أحدث عناصرك بعد. ستفقدها إذا أنهيت Copymunk."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine neuesten Einträge sind noch nicht gesichert. Sie gehen verloren, wenn du Copymunk beendest."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus elementos más recientes aún no se han guardado. Se perderán si sales de Copymunk."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vos derniers éléments ne sont pas encore enregistrés. Ils seront perdus si vous quittez Copymunk."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Item terbaru Anda belum disimpan. Item tersebut akan hilang jika Anda keluar dari Copymunk."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gli elementi più recenti non sono ancora stati salvati. Andranno persi se esci da Copymunk."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近コピーした項目がまだ保存されていません。Copymunkを終了すると失われます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근 항목이 아직 저장되지 않았습니다. Copymunk를 종료하면 사라집니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je nieuwste items zijn nog niet bewaard. Ze gaan verloren als je Copymunk afsluit."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Najnowsze elementy nie zostały jeszcze zapisane. Przepadną, jeśli zakończysz Copymunk."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seus itens mais recentes ainda não foram salvos. Eles serão perdidos se você encerrar o Copymunk."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последние элементы еще не сохранены. Они пропадут, если завершить Copymunk."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รายการล่าสุดของคุณยังไม่ได้บันทึก และจะหายไปหากคุณออกจาก Copymunk"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En son öğeleriniz henüz kaydedilmedi. Copymunk’tan çıkarsanız kaybolacaklar."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các mục mới nhất của bạn chưa được lưu. Chúng sẽ bị mất nếu bạn thoát Copymunk."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近复制的内容还没存下，退出 Copymunk 就会丢失。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近拷貝的內容還沒儲存，結束 Copymunk 就會遺失。"
+          }
+        }
+      }
+    },
     "Your old history was backed up": {
       "extractionState": "manual",
       "localizations": {
@@ -27628,6 +28938,113 @@
           "stringUnit": {
             "state": "translated",
             "value": "iCloud 同步需要處理"
+          }
+        }
+      }
+    },
+    "macOS isn’t letting Copymunk read the clipboard, so new copies aren’t recorded.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يسمح macOS لـ Copymunk بقراءة الحافظة، لذلك لا يُسجَّل ما تنسخه الآن."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS lässt Copymunk die Zwischenablage nicht lesen, daher wird neu Kopiertes nicht erfasst."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS no permite que Copymunk lea el portapapeles, así que lo que copies ahora no se registra."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS n’autorise pas Copymunk à lire le presse-papiers : ce que vous copiez n’est plus enregistré."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS tidak mengizinkan Copymunk membaca papan klip, jadi salinan baru tidak dicatat."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS non consente a Copymunk di leggere gli appunti, quindi ciò che copi ora non viene registrato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOSがCopymunkによるクリップボードの読み取りを許可していないため、新しくコピーしたものは記録されません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS가 Copymunk의 클립보드 읽기를 허용하지 않아 새로 복사한 항목이 기록되지 않습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS laat Copymunk het klembord niet lezen, dus wat je nu kopieert wordt niet vastgelegd."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS nie pozwala Copymunk odczytywać schowka, więc nowo kopiowane rzeczy nie są rejestrowane."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O macOS não está permitindo que o Copymunk leia a área de transferência, então o que você copia não é registrado."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS не разрешает Copymunk читать буфер обмена, поэтому новое скопированное не записывается."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS ไม่อนุญาตให้ Copymunk อ่านคลิปบอร์ด สิ่งที่คัดลอกใหม่จึงไม่ถูกบันทึก"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS, Copymunk’ın panoyu okumasına izin vermiyor; bu yüzden yeni kopyaladıklarınız kaydedilmiyor."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS không cho phép Copymunk đọc bảng nhớ tạm nên nội dung mới sao chép không được ghi lại."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 不允许 Copymunk 读取剪贴板，新复制的内容没有在记录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 不允許 Copymunk 讀取剪貼板，新拷貝的內容沒有在記錄。"
           }
         }
       }
