@@ -124,6 +124,8 @@ final class HistoryIndex {
     private func finish(_ done: Reading) {
         guard reading === done else { return }      // buildIfNeeded 已经收过了
         reading = nil
+        // work 的代码块拿着 done，done 又拿着 work：不断开的话，每对一次账就漏掉一整份索引
+        done.work = nil
         if var fresh = done.rows {
             journal.forEach { Self.apply($0, to: &fresh) }
             rows = fresh
