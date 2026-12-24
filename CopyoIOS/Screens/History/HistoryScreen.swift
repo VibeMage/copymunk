@@ -79,6 +79,8 @@ private struct HistoryContent: View {
 
     /// 滚动视图的可见尺寸，用来推列数与卡片宽度
     @State private var viewportSize: CGSize = .zero
+    /// 标签栏此刻是不是在屏幕底部（见 body 里量安全区那一处）
+    @State private var tabBarAtBottom = true
     /// 硬件键盘焦点所在的条目
     @State private var focusedItemID: PersistentIdentifier?
     /// 刚插入的条目短暂带焦点环（设计 01d，0.8s 后消失）
@@ -196,6 +198,8 @@ private struct HistoryContent: View {
                 }
                 .ignoresSafeArea(edges: .bottom)
                 .allowsHitTesting(false)
+                // iPhone Duo 外屏的标签栏在侧边，底下没有东西要让，再盖一层只会把卡片洗白
+                .opacity(tabBarAtBottom ? 1 : 0)
             } else {
                 VStack(spacing: 0) {
                     Spacer(minLength: 0)
@@ -211,6 +215,16 @@ private struct HistoryContent: View {
             }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { viewportSize = $0 }
+        // 没有公开接口能直接问标签栏在哪一边，只能从安全区看。底部只剩 home indicator 时最多 34，
+        // 标签栏在底部至少再多 49；在侧边时（iPhone Duo 外屏）那一侧有 84，横屏的刘海最多 62。
+        // 两边都看不出来就不改：进出详情页时标签栏会消失一阵，那不等于它换了位置，渐隐不该跟着闪
+        .onGeometryChange(for: Bool?.self) { proxy in
+            let insets = proxy.safeAreaInsets
+            if insets.bottom > 40 { return true }
+            return max(insets.leading, insets.trailing) > 70 ? false : nil
+        } action: { atBottom in
+            if let atBottom { tabBarAtBottom = atBottom }
+        }
         // 告诉 AppModel 历史页此刻在不在屏幕上、按什么筛、是否停在顶部、是否按时间排：
         // 自动存下的新条目确定看得见时只用高亮表达「已保存」，否则补一条底部提示（见 `AppModel.handle`）
         .onAppear { isOnScreen = true; reportOnScreen() }
