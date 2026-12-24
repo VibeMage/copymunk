@@ -375,7 +375,7 @@ final class SyncService {
 
     /// 「删除所有数据」对同步文件夹的收尾结果
     enum EraseResult: String {
-        /// 当前不是文件夹同步，没有要清的东西
+        /// 当前不是文件夹同步，或者从没选过文件夹：没有要清的东西
         case notApplicable
         /// 本机写进去的快照和图片都删掉了
         case erased
@@ -397,7 +397,8 @@ final class SyncService {
     /// 别的设备正要引用、快照却还没同步到这里的那一张可能被误删；对方下一轮 exportSnapshot
     /// 的 fileExists 判断会重新写出来，导入端的游标也停在它之前，不会永久丢图。
     func eraseExportedSnapshot() -> EraseResult {
-        guard SyncMode.current == .folder else { return .notApplicable }
+        // 从没选过文件夹（只有 App Store 版会这样）：什么都没写出去过，也就没有「没删掉」的副本
+        guard SyncMode.current == .folder, Self.hasChosenFolder else { return .notApplicable }
         let fileManager = FileManager.default
         let roots: [URL]
 #if APPSTORE
