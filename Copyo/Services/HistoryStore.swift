@@ -95,15 +95,16 @@ final class HistoryStore {
 
     /// 把手里的逐条再试一遍，从最早复制的开始
     func retry() {
+        var full = false
         for entry in held {
             do {
                 try keep(entry)
             } catch {
-                noteReason(error)
-                // 大图放不下时，后面小的也许放得下；小的都存不了，后面就不用试了
-                guard isStorageFull, Self.hasLargeData(entry.item) else { break }
+                // 这一条存不下，后面的也许存得下
+                if Self.failure(error).isStorageFull { full = true }
             }
         }
+        if hasUnsaved, full != isStorageFull { isStorageFull = full }
         settle()
     }
 
@@ -146,13 +147,9 @@ final class HistoryStore {
         return row
     }
 
-    private func noteReason(_ error: Error) {
+    private func hold(_ item: ClipItem, because error: Error) {
         let full = Self.failure(error).isStorageFull
         if full != isStorageFull { isStorageFull = full }
-    }
-
-    private func hold(_ item: ClipItem, because error: Error) {
-        noteReason(error)
         let index = held.firstIndex { $0.item.createdAt > item.createdAt } ?? held.endIndex
         held.insert(Held(item: item, replaces: (try? recentDuplicate(of: item))?.persistentModelID), at: index)
         settle()
@@ -236,8 +233,6 @@ final class HistoryStore {
     }
 
     private static func isText(_ item: ClipItem) -> Bool { item.kind != .image && item.kind != .file }
-
-    private static func hasLargeData(_ item: ClipItem) -> Bool { item.imageData != nil || item.rtfData != nil }
 
     // MARK: - 用户做的动作
 
