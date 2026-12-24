@@ -8,8 +8,9 @@ import SwiftUI
 /// 布局判定同时看 size class 与实际宽度：iPad 上 Slide Over 与 1/3 分屏的 size class 是 compact，
 /// 但 1/2 分屏是 regular 而宽度只有 507pt，双栏会挤成两条缝——所以宽度也要判一次。
 struct RootView: View {
-    /// 库打不开时那一页的「重试」用。返回有没有打开
-    var reopenLibrary: () -> Bool = { false }
+    /// 库打不开时那一页用的两种重新开库，见 `LibraryUnavailableScreen`
+    var reopenLibrary: () async -> Bool = { false }
+    var openNewLibrary: () -> Bool = { false }
 
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -25,7 +26,7 @@ struct RootView: View {
                 || proxy.size.width < CopyoTheme.Metrics.compactWidthThreshold
             Group {
                 if model.isLibraryUnavailable {
-                    LibraryUnavailableScreen(reopen: reopenLibrary)
+                    LibraryUnavailableScreen(reopen: reopenLibrary, openNew: openNewLibrary)
                 } else if compact {
                     tabLayout
                 } else {

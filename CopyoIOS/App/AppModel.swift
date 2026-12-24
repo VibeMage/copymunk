@@ -324,11 +324,11 @@ final class AppModel {
             return true
         }
         // 解不开或库里已经没有：都是「小组件上那一格已经过期了」，给一句话，不要静默什么都不做
-        guard let id = SpotlightIndexer.modelID(from: clipID), let item = clip(with: id) else {
+        guard let id = SpotlightIndexer.modelID(from: clipID) else {
             sayClipIsGone()
             return true
         }
-        copy(item)
+        if let item = findClip(with: id) { copy(item) }
         return true
     }
 
@@ -338,36 +338,51 @@ final class AppModel {
     private(set) var libraryFailure: Error?
     /// 换一个就让各处的 `@Query` 重新取一遍，见 `LibraryReadCheck`
     private(set) var libraryEpoch = 0
-    @ObservationIgnored private var lastLibraryCheck: Date?
     @ObservationIgnored private var isCheckingLibrary = false
+    /// 一分钟内连着几次「逐条读都没问题，界面却又报错」，和最后一次的时刻
+    @ObservationIgnored private var libraryChecksPassed = (count: 0, last: Date.distantPast)
 
     /// 界面上的 `@Query` 报错了。它把失败显示成「一条都没有」，不管的话用户以为历史没了。
     ///
-    /// 可能只是一时的（设备刚锁上、库正忙），所以过一秒用全新的 context 把每一条都读一遍再下结论。
-    /// 读得出来就让界面重取。刚重取完又报错的，隔十秒再来，免得没完没了地重建界面
-    func libraryReadFailed() async {
+    /// 可能只是一时的（设备刚锁上、库正忙），所以过一秒在后台用全新的 context 把每一条都读一遍再下结论。
+    /// 读得出来就让界面重取。连着三次都是读得出来、界面却照样报错，就不再重取，当作打不开：
+    /// 每次重取都会把用户退回第一层，不能没完没了
+    func libraryReadFailed(_ error: Error) async {
         // 正在复核时别处也报错的不用管：读得出来的话所有界面都会重取
         guard !isLibraryUnavailable, !launch.useDemoData, libraryFailure == nil, !isCheckingLibrary else { return }
         isCheckingLibrary = true
         defer { isCheckingLibrary = false }
-        let isRepeat = lastLibraryCheck.map { Date().timeIntervalSince($0) < 10 } ?? false
-        repeat {
-            try? await Task.sleep(for: .seconds(isRepeat ? 10 : 1))
+        if Date().timeIntervalSince(libraryChecksPassed.last) > 60 { libraryChecksPassed.count = 0 }
+        try? await Task.sleep(for: .seconds(libraryChecksPassed.count == 0 ? 1 : 5))
+        while true {
             // 在后台时读不出来不能说明什么，等回到前台
-        } while UIApplication.shared.applicationState == .background
-        lastLibraryCheck = Date()
-        do {
-            try CopyoStore.checkEveryClipReadable(container)
-            libraryEpoch += 1
-        } catch {
-            libraryFailure = error
+            while UIApplication.shared.applicationState == .background { try? await Task.sleep(for: .seconds(1)) }
+            do {
+                try await CopyoStore.checkEveryClipReadable(container)
+                break
+            } catch {
+                // 查的途中进了后台，也不算数
+                guard UIApplication.shared.applicationState != .background else { continue }
+                libraryFailure = error
+                return
+            }
         }
+        libraryChecksPassed = (libraryChecksPassed.count + 1, Date())
+        if libraryChecksPassed.count < 3 { libraryEpoch += 1 } else { libraryFailure = error }
+    }
+
+    /// 用户点了什么，但库一时读不出来：不能说成「这条不在了」。这次的动作没做，说一声，再去复核
+    private func sayLibraryIsUnreadable(_ error: Error) {
+        toast.show(String(localized: "Can't open your history"), symbol: "exclamationmark.triangle.fill", kind: .warning)
+        Task { await libraryReadFailed(error) }
     }
 
     /// 重新开库成功、本对象刚接手时调一次：补上一直没做的那次激活
     /// （打不开期间没读过剪贴板，此刻手上那份正好补存），并让小组件重新取数
     func resumeAfterReopening() {
         WidgetRefresher.reloadRecentClips()
+        // 逐条检查要花一会儿，这期间可能已经切走了。后台读不了剪贴板，等下次激活再做
+        guard UIApplication.shared.applicationState != .background else { return }
         handleScenePhaseActive()
     }
 
@@ -560,9 +575,18 @@ final class AppModel {
     /// 长按菜单开着的时候，这一条可能被别的设备删掉。菜单不会自己收起，手上的对象也不会变成 nil，
     /// 接着去读它、改它，SwiftData 会直接闪退。返回 false 时提示已经给过了
     func confirmExists(_ item: ClipItem) -> Bool {
-        if clip(with: item.persistentModelID) != nil { return true }
-        sayClipIsGone()
-        return false
+        findClip(with: item.persistentModelID) != nil
+    }
+
+    /// 按标识符找用户点的那一条。返回 nil 时提示已经给过了
+    func findClip(with id: PersistentIdentifier) -> ClipItem? {
+        do {
+            if let item = try clip(with: id) { return item }
+            sayClipIsGone()
+        } catch {
+            sayLibraryIsUnreadable(error)
+        }
+        return nil
     }
 
     func sayClipIsGone() {
@@ -1050,19 +1074,18 @@ final class AppModel {
         pendingDetailItemID = id
     }
 
-    /// 按标识符取回条目。取不到就是真的没有了（已删除，或换过 store 文件）。
+    /// 按标识符取回条目。nil 就是真的没有了（已删除，或换过 store 文件）；库读不出来时抛错，不能当成没有。
     ///
     /// **不能用 `modelContext.model(for:)`**：它返回的是非可选值，条目已删时给的是一个失效实例
     /// 而不是 nil，详情页一读属性就撞上 SwiftData 的「model instance was invalidated」——
     /// `SplitDetailColumn` 对 Pinboard 记的是同一条教训。
-    func clip(with id: PersistentIdentifier) -> ClipItem? {
+    func clip(with id: PersistentIdentifier) throws -> ClipItem? {
         var descriptor = FetchDescriptor<ClipItem>(predicate: #Predicate { $0.persistentModelID == id })
         descriptor.fetchLimit = 1
-        if let match = try? modelContext.fetch(descriptor).first { return match }
+        if let match = try modelContext.fetch(descriptor).first { return match }
         // 兜底整库扫一遍：按标识符建的 predicate 一旦翻译不出来就是「一条都不匹配」，
         // 静默退化成「这条不见了」。这一支只在上面没命中时才跑，而没命中本来就是少数情况。
-        let all = (try? modelContext.fetch(FetchDescriptor<ClipItem>())) ?? []
-        return all.first { $0.persistentModelID == id }
+        return try modelContext.fetch(FetchDescriptor<ClipItem>()).first { $0.persistentModelID == id }
     }
 
     // MARK: - 主屏小组件

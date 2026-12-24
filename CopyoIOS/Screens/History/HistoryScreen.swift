@@ -127,6 +127,10 @@ private struct HistoryContent: View {
         _libraryProbe = Query(probe)
     }
 
+    private var queryError: Error? {
+        _items.fetchError ?? _libraryProbe.fetchError ?? _boards.fetchError
+    }
+
     var body: some View {
         @Bindable var model = model
         // 求值一次往下传：键盘处理、焦点移动、删除后找邻居都要这份列表，
@@ -317,7 +321,7 @@ private struct HistoryContent: View {
             // 用 onChange 而不是 onAppear：首次布局时还没量到宽度，那会儿判断一定是 false。
             if regular { gridFocused = true }
         }
-        .checksLibrary(after: _items.fetchError ?? _boards.fetchError)
+        .checksLibrary(after: queryError)
         .task { await applyDemoRouteIfNeeded() }
         // 用 `task(id:)` 而不是 `onChange`：冷启动时这条请求可能在本视图出现**之前**就写好了
         // （系统把 Spotlight 的 activity 交给场景，通常早于首次布局），那样 onChange 一次都不会触发。
@@ -687,12 +691,8 @@ private struct HistoryContent: View {
         guard !Task.isCancelled, model.pendingDetailItemID == id else { return }
         model.pendingDetailItemID = nil
         // `items` 带着当前的类型与关键词条件，那一条未必在里面——一律走上下文按标识符取回
-        guard let item = model.clip(with: id) else {
-            // 索引里还留着、库里已经没了：Mac 上删掉后镜像过来，或者是还没到 30 天过期的孤儿
-            model.sayClipIsGone()
-            return
-        }
-        detailItem = item
+        // 索引里还留着、库里可能已经没了：Mac 上删掉后镜像过来，或者是还没到 30 天过期的孤儿
+        if let item = model.findClip(with: id) { detailItem = item }
     }
 
     // MARK: - 截图路由

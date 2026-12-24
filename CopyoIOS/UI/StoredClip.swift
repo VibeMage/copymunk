@@ -32,15 +32,19 @@ struct StoredClip<Content: View>: View {
 
     var body: some View {
         // 查不到时再用 `clip(with:)` 核对一次，它有整库兜底
-        if isDeleting || !stored.isEmpty || model.clip(with: item.persistentModelID) != nil {
+        switch Result(catching: { try isDeleting || !stored.isEmpty || model.clip(with: item.persistentModelID) != nil }) {
+        case .success(true):
             content()
-        } else {
-            CopyoTheme.bgGrouped
-                .ignoresSafeArea()
-                .onAppear {
-                    onGone()
-                    model.sayClipIsGone()
-                }
+        case .success(false):
+            blank.onAppear {
+                onGone()
+                model.sayClipIsGone()
+            }
+        case .failure(let error):
+            // 读不出来不等于没有了：先空着，复核完整个界面会重取，或者换成「打不开」那一页
+            blank.checksLibrary(after: error)
         }
     }
+
+    private var blank: some View { CopyoTheme.bgGrouped.ignoresSafeArea() }
 }

@@ -6,6 +6,7 @@ import SwiftUI
 @main
 struct CopyoIOSApp: App {
     @State private var model: AppModel
+    @State private var reopening: Task<Bool, Never>?
     @Environment(\.scenePhase) private var scenePhase
 
     private let launch: LaunchOptions
@@ -24,7 +25,7 @@ struct CopyoIOSApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView(reopenLibrary: reopenLibrary)
+            RootView(reopenLibrary: reopenLibrary, openNewLibrary: openNewLibrary)
                 .environment(model)
                 .modelContainer(model.container)
                 .onChange(of: model.libraryFailure == nil) { _, readable in
@@ -40,29 +41,64 @@ struct CopyoIOSApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             // 通道 A：只有回到前台才有机会读剪贴板，iOS 不给后台监听
-            if phase == .active {
-                // 打不开的原因可能已经过去（设备刚解锁、腾出了空间），先静默再试一次
-                if model.isLibraryUnavailable, reopenLibrary() { return }
-                model.handleScenePhaseActive()
-                // 通道 C 的补读：控件的 perform 可能晚于这次激活才把请求写进 App Group
-                model.retryPendingQuickSaveShortly()
+            guard phase == .active else { return }
+            // 打不开的原因可能已经过去（设备刚解锁、腾出了空间），先静默再试一次
+            guard !model.isLibraryUnavailable else {
+                Task { if await !reopenLibrary() { activate() } }
+                return
             }
+            activate()
         }
     }
 
-    /// 重新开库。成功就换一个全新的 `AppModel`——容器、采集、同步状态都绑在旧的那个上，
-    /// 逐个替换容易漏；打不开时旧的那个手上本来就没有值得留的东西
-    private func reopenLibrary() -> Bool {
-        let bootstrap = StoreBootstrap.make(launch: launch, readingEveryClip: true)
+    private func activate() {
+        model.handleScenePhaseActive()
+        // 通道 C 的补读：控件的 perform 可能晚于这次激活才把请求写进 App Group
+        model.retryPendingQuickSaveShortly()
+    }
+
+    /// 重新开库，并逐条读过一遍：平时的检查查不出长文本那部分的损坏，只用它的话会换回正常界面、
+    /// 历史页一取又失败，两个页面来回跳。回到前台和用户点「重试」可能撞在一起，只做一次
+    private func reopenLibrary() async -> Bool {
+        if let reopening { return await reopening.value }
+        let task = Task {
+            let bootstrap = StoreBootstrap.make(launch: launch)
+            guard !bootstrap.isLibraryUnavailable else {
+                model.isStorageFull = bootstrap.isStorageFull
+                return false
+            }
+            do {
+                try await CopyoStore.checkEveryClipReadable(bootstrap.container)
+            } catch {
+                model.isStorageFull = StoreBootstrap.unavailable(error, at: model.brokenStoreURL).isStorageFull
+                return false
+            }
+            adopt(bootstrap)
+            return true
+        }
+        reopening = task
+        defer { reopening = nil }
+        return await task.value
+    }
+
+    /// 旧库刚移走，在原处开一份新的。里面是空的，不用逐条读
+    private func openNewLibrary() -> Bool {
+        let bootstrap = StoreBootstrap.make(launch: launch)
         guard !bootstrap.isLibraryUnavailable else {
             model.isStorageFull = bootstrap.isStorageFull
             return false
         }
+        adopt(bootstrap)
+        return true
+    }
+
+    /// 换一个全新的 `AppModel`：容器、采集、同步状态都绑在旧的那个上，
+    /// 逐个替换容易漏；打不开时旧的那个手上本来就没有值得留的东西
+    private func adopt(_ bootstrap: StoreBootstrap) {
         let reopened = AppModel(bootstrap: bootstrap, launch: launch)
         model = reopened
         reopened.resumeAfterReopening()
         reopened.retryPendingQuickSaveShortly()
-        return true
     }
 
     /// 用着用着才发现库读不出来：换成「打不开」那一页，不然历史看上去是空的
