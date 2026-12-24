@@ -38,10 +38,21 @@ struct GeneralSettingsView: View {
 
             SettingsHeader("Capture")
             SettingsGroup {
+                // 系统不让读剪贴板时，说明换成怎么改回来（ClipboardAccess，与菜单栏、面板同一口径）
+                let blocked = AppDelegate.shared?.clipboardAccess.stopsRecording == true
                 SettingsToggleRow(title: Text("Record clipboard automatically"),
-                                  subtitle: Text("Copymunk records in the background and needs no permissions"),
+                                  subtitle: blocked
+                                      ? Text(verbatim: ([ClipboardAccess.explanation] + ClipboardAccess.instructions).joinedSentences())
+                                      : Text("Copymunk records in the background"),
+                                  subtitleButton: blocked
+                                      ? SettingsRowButton(title: Text("Open System Settings"), action: ClipboardAccess.openSystemSettings)
+                                      : nil,
                                   isOn: $captureEnabled) {
-                    SettingsTile(color: CopyoTheme.accent, symbol: "doc.on.clipboard")
+                    if blocked {
+                        SettingsTile(color: CopyoTheme.warning, symbol: "exclamationmark.triangle.fill")
+                    } else {
+                        SettingsTile(color: CopyoTheme.accent, symbol: "doc.on.clipboard")
+                    }
                 }
                 SettingsSeparator()
                 // 第八节第 11(b) 条：不做开关。ConcealedType / TransientType 的过滤在 ClipboardMonitor 里

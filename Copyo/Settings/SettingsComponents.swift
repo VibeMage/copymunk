@@ -86,6 +86,8 @@ struct SettingsRow<Lead: View, Trailing: View>: View {
     /// 点图标砖与文字区时执行（开关行用它实现「点整行切换」）。只挂在左侧、不罩住右侧控件：
     /// 罩住的话点开关本身会被控件和手势各处理一次，等于没点
     var labelTapAction: (() -> Void)?
+    /// 副文下面的按钮：副文说的事要去别处处理时用
+    var subtitleButton: SettingsRowButton?
     @ViewBuilder var lead: Lead
     @ViewBuilder var trailing: Trailing
 
@@ -120,10 +122,20 @@ struct SettingsRow<Lead: View, Trailing: View>: View {
                         .foregroundStyle(CopyoTheme.labelMeta)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if let subtitleButton {
+                    Button(action: subtitleButton.action) { subtitleButton.title }
+                        .controlSize(.small)
+                        .padding(.top, 4)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
+}
+
+struct SettingsRowButton {
+    var title: Text
+    var action: () -> Void
 }
 
 extension SettingsRow where Trailing == EmptyView {
@@ -137,11 +149,12 @@ extension SettingsRow where Trailing == EmptyView {
 struct SettingsToggleRow<Lead: View>: View {
     var title: Text
     var subtitle: Text?
+    var subtitleButton: SettingsRowButton?
     @Binding var isOn: Bool
     @ViewBuilder var lead: Lead
 
     var body: some View {
-        SettingsRow(title: title, subtitle: subtitle, labelTapAction: { isOn.toggle() }, lead: { lead }, trailing: {
+        SettingsRow(title: title, subtitle: subtitle, labelTapAction: { isOn.toggle() }, subtitleButton: subtitleButton, lead: { lead }, trailing: {
             Toggle(isOn: $isOn) { title }
                 .toggleStyle(.switch)
                 .labelsHidden()

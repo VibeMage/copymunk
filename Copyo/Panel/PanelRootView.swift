@@ -124,7 +124,12 @@ struct PanelRootView: View {
                     .frame(height: CopyoTheme.Dense.cardHeight)
             }
             Spacer().frame(height: 12)
-            hintBar
+            // 建 Pinboard 时按键的意思变了，那两条提示不能没有；建完提示条又换回来
+            if recordingStopped && !editingPinboard {
+                accessNotice
+            } else {
+                hintBar
+            }
         }
         .padding(CopyoTheme.Dense.panelPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -353,9 +358,10 @@ struct PanelRootView: View {
     }
 
     /// 探测出全局快捷键按下去 Copyo 收不到时，不再教用户按它（7.5.1，与菜单栏「打开 Copyo」一致）
+    /// 系统不让读剪贴板时不说「复制了就会出现在这里」，原因在下面的 accessNotice 里
     private var historyEmptyState: some View {
         emptyIllustration(title: String(localized: "Nothing here yet"),
-                          body: String(localized: "Anything you copy shows up here. Copymunk records it in the background — there is nothing you need to do."),
+                          body: recordingStopped ? nil : String(localized: "Anything you copy shows up here. Copymunk records it in the background — there is nothing you need to do."),
                           showsHotkey: (AppDelegate.shared?.hotkeyStatus ?? .active) == .active)
     }
 
@@ -388,18 +394,20 @@ struct PanelRootView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func emptyIllustration(title: String, body: String, showsHotkey: Bool) -> some View {
+    private func emptyIllustration(title: String, body: String?, showsHotkey: Bool) -> some View {
         HStack(spacing: 24) {
             EmptyPlate()
             VStack(alignment: .leading, spacing: 6) {
                 Text(title)
                     .font(CopyoTheme.Dense.Font.emptyTitle)
                     .foregroundStyle(CopyoTheme.label)
-                Text(body)
-                    .font(.system(size: 12))
-                    .lineSpacing(3)   // 12/17
-                    .foregroundStyle(metaColor)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let body {
+                    Text(body)
+                        .font(.system(size: 12))
+                        .lineSpacing(3)   // 12/17
+                        .foregroundStyle(metaColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if showsHotkey {
                     // 提示行逐字是「keycap + 随时按 ⇧⌘V 唤出这个面板」，句子里也印组合（§01d；gen_v2.py:316-317）。
                     // keycap 与句子都印当前保存的组合；改键后是否随之改印 §01d 标为设计未定，先跟着改
@@ -562,6 +570,45 @@ struct PanelRootView: View {
                 .lineLimit(1)
         }
         .frame(height: CopyoTheme.Dense.hintHeight)
+    }
+
+    private var recordingStopped: Bool { AppDelegate.shared?.clipboardAccess.stopsRecording == true }
+
+    /// 系统不让读剪贴板：占用提示条的位置，有没有历史都看得见，面板高度不变，也不挡卡片。
+    private var accessNotice: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 16))
+                .foregroundStyle(CopyoTheme.warning)
+                .accessibilityHidden(true)
+            // 德语、俄语等在窄屏上两行放不下：先缩小一号，还不行就排三行，三句话哪句都不截断
+            ViewThatFits(in: .horizontal) {
+                accessLines([ClipboardAccess.explanation, ClipboardAccess.instructions.joinedSentences()], size: 11)
+                accessLines([ClipboardAccess.explanation, ClipboardAccess.instructions.joinedSentences()], size: 10)
+                accessLines([ClipboardAccess.explanation] + ClipboardAccess.instructions, size: 10)
+                    .offset(y: 2)   // 离上面当前卡的光晕远一点
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 8)
+            Button("Open System Settings", action: ClipboardAccess.openSystemSettings)
+                .controlSize(.small)
+                .fixedSize()
+        }
+        .frame(height: CopyoTheme.Dense.hintHeight)
+    }
+
+    /// 第一句说出了什么事，用粗体；后面是怎么办
+    private func accessLines(_ lines: [String], size: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                Text(verbatim: line)
+                    .font(.system(size: size, weight: index == 0 ? .semibold : .regular))
+                    .foregroundStyle(index == 0 ? CopyoTheme.label : metaColor)
+            }
+        }
+        .lineLimit(1)
+        // 横向按内容量宽（ViewThatFits 据此挑），高度多出提示条的部分落在上下的留白里
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var hintBarTrailing: String {
