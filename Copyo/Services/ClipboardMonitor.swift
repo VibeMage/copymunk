@@ -35,7 +35,7 @@ final class ClipboardMonitor {
         let changeCount: Int
         /// 从什么时候开始等内容。系统不让读的那段时间不算
         var waitingSince: TimeInterval
-        /// 第一眼看见这次变化时的前台 App。内容可能晚几秒才来，那时用户也许已经切走了
+        /// 看见这次变化之前的前台 App（见 `front`）。内容可能晚几秒才来，那时用户也许已经切走了
         let source: Source
         /// 已经读到、还没入库的内容
         var clip: Clip?
@@ -47,7 +47,19 @@ final class ClipboardMonitor {
         let bundleID: String?
         let name: String?
         let bundleURL: URL?
+
+        init(_ app: NSRunningApplication?) {
+            bundleID = app?.bundleIdentifier
+            name = app?.localizedName
+            bundleURL = app?.bundleURL
+        }
     }
+
+    /// 剪贴板上一次还没变时的前台 App，新的变化就算它复制的。不能等看见变化了再去问谁在前台：
+    /// 从忽略名单里的 App 复制完马上切走，下一次轮询时前台已经是别人，那一条就会记进来；反过来切进名单里的 App，
+    /// 该记的又会漏掉。所以每次换前台都先看一眼剪贴板（`appActivated`），看完才换成新的
+    private var front = Source(nil)
+    private var activation: NSObjectProtocol?
 
     private enum Clip {
         case files([String])
@@ -90,6 +102,13 @@ final class ClipboardMonitor {
     func start() {
         guard timer == nil else { return }
         access.update()
+        front = Source(NSWorkspace.shared.frontmostApplication)
+        activation = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated { self?.appActivated(app) }
+        }
         let t = Timer(timeInterval: 0.3, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.checkPasteboard()
@@ -102,6 +121,14 @@ final class ClipboardMonitor {
     func stop() {
         timer?.invalidate()
         timer = nil
+        if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation) }
+        activation = nil
+    }
+
+    /// 通知到的时候前台已经换了，这之前的变化还是上一个 App 的
+    private func appActivated(_ app: NSRunningApplication?) {
+        checkPasteboard()
+        front = Source(app)
     }
 
     /// 擦除前调用：让所有还在后台转码、尚未落库的采集作废，剪贴板上现有的那份也算处理过，
@@ -159,8 +186,14 @@ final class ClipboardMonitor {
         // 剪贴板没变也要看：提示要在改了系统设置之后自己出现、自己消失
         access.update()
         let pb = NSPasteboard.general
+        // 先问谁在前台再看计数：计数没变，说明到问的那一刻为止都没有新的变化
+        let nowInFront = NSWorkspace.shared.frontmostApplication
         let changeCount = pb.changeCount
-        guard changeCount != settledChangeCount else { return }
+        guard changeCount != settledChangeCount else {
+            // 换前台的通知偶尔会漏（切换中的 App 退出了之类），平时靠这里对齐
+            front = Source(nowInFront)
+            return
+        }
 
         // 「自动记录剪贴板」关着：不读内容，基线照样对齐——
         // 再打开时不会把关掉期间的最后一次复制补录进来（设置 · 通用，Preferences.captureEnabledKey）
@@ -170,9 +203,7 @@ final class ClipboardMonitor {
         if pending?.changeCount != changeCount {
             // 上一次的内容还拿在手里，剪贴板就又变了：先存下来，连着复制两次不能少一次
             savePendingClip()
-            let app = NSWorkspace.shared.frontmostApplication
-            pending = Pending(changeCount: changeCount, waitingSince: now,
-                              source: Source(bundleID: app?.bundleIdentifier, name: app?.localizedName, bundleURL: app?.bundleURL))
+            pending = Pending(changeCount: changeCount, waitingSince: now, source: front)
         }
         guard var current = pending else { return }
         if let bundleID = current.source.bundleID, ignoredBundleIDs.contains(bundleID) { return settle(changeCount) }
