@@ -79,6 +79,8 @@ private struct HistoryContent: View {
 
     /// 滚动视图的可见尺寸，用来推列数与卡片宽度
     @State private var viewportSize: CGSize = .zero
+    /// 同步胶囊完整显示要多宽。iOS 27 自绘大标题时用，见 `HistoryLargeTitle`
+    @State private var syncPillWidth: CGFloat = 0
     /// 标签栏此刻是不是在屏幕底部（见 body 里量安全区那一处）
     @State private var tabBarAtBottom = true
     /// 硬件键盘焦点所在的条目
@@ -238,9 +240,19 @@ private struct HistoryContent: View {
         .focused($gridFocused)
         .onKeyPress(phases: .down) { handleKeyPress($0, in: visible) }
         .background(alignment: .topLeading) { commandShortcuts(visible) }
+        .background {
+            // 工具栏里那枚胶囊量不到自然宽度（放不下时量到的是被压过的），另排一份看不见的来量
+            if drawsOwnLargeTitle {
+                HistorySyncPill {}
+                    .fixedSize()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { syncPillWidth = $0 }
+                    .hidden()
+                    .accessibilityHidden(true)
+            }
+        }
         // regular 布局下标题自绘在内容里（上面那一行 28 Bold），导航栏只留工具栏
         .navigationTitle(isRegularLayout ? "" : CopyoTab.history.title)
-        .navigationBarTitleDisplayMode(isRegularLayout ? .inline : .large)
+        .navigationBarTitleDisplayMode(isRegularLayout || drawsOwnLargeTitle ? .inline : .large)
         // 搜索框只在 compact 出现：设计 09 的搜索在侧栏，且侧栏那条已经带 ⌘F 提示。
         // 关键词由 AppModel.sidebarSearchText 喂进 searchText，过滤逻辑两边共用。
         .modifier(HistorySearchable(enabled: !isRegularLayout,
@@ -248,6 +260,9 @@ private struct HistoryContent: View {
                                     isPresented: $searchPresented,
                                     focus: $searchFocused))
         .toolbar {
+            if drawsOwnLargeTitle {
+                HistoryLargeTitle(maxWidth: viewportSize.width - syncPillWidth - 48)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 HistorySyncPill { goToSettings() }
             }
@@ -314,6 +329,13 @@ private struct HistoryContent: View {
     private var isRegularLayout: Bool {
         horizontalSizeClass == .regular
             && (isSplitDetail || viewportSize.width >= CopyoTheme.Metrics.compactWidthThreshold)
+    }
+
+    /// iOS 27 起搜索框一常驻（`.navigationBarDrawer(displayMode: .always)`），系统就把大标题缩成小标题，
+    /// 还被同步胶囊挤偏；`.toolbarTitleDisplayMode` 救不回来。搜索框要留着，大标题就只能自己画
+    private var drawsOwnLargeTitle: Bool {
+        guard #available(iOS 27.0, *) else { return false }
+        return !isRegularLayout
     }
 
     /// 现在算不算接着硬件键盘。截图与验证用 `-demoKeyboard` 钉死时以它为准，插拔通知改不动它
@@ -732,6 +754,57 @@ private struct HistoryContent: View {
     private func demoItems() -> [ClipItem] {
         let descriptor = FetchDescriptor<ClipItem>(sortBy: [SortDescriptor(\ClipItem.createdAt, order: .reverse)])
         return (try? model.modelContext.fetch(descriptor)) ?? []
+    }
+}
+
+// MARK: - iOS 27 的大标题
+
+/// 画在导航栏左侧的「历史」（为什么要自己画见 `drawsOwnLargeTitle`）。
+///
+/// `navigationTitle` 照旧留着，详情页的返回按钮要用它的名字；系统那份小标题用空的 principal 顶掉。
+/// iPhone Duo 外屏上系统的大标题其实还在，也一并换成这一份，才不会出现两个。
+private struct HistoryLargeTitle: ToolbarContent {
+    /// 右边放下同步胶囊之后剩给标题的宽度
+    let maxWidth: CGFloat
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            HistoryLargeTitleText(maxWidth: maxWidth)
+                // 导航栏高度有限，与右边的同步胶囊封在同一档
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        }
+        .copyoOwnGlass()
+        ToolbarItem(placement: .principal) {
+            Color.clear
+                .frame(width: 1, height: 1)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// 字号自己算，不用 `minimumScaleFactor`：两边都能压缩时，工具栏并不看谁放得下，标题会被直接截成「G…」。
+/// 只有「Geschiedenis」配荷兰语胶囊这种一行放不下的才会缩，最多缩到六成
+private struct HistoryLargeTitleText: View {
+    let maxWidth: CGFloat
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        Text(CopyoTab.history.title)
+            .font(.system(size: fontSize, weight: .bold))
+            .foregroundStyle(CopyoTheme.label)
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var fontSize: CGFloat {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
+        let full = UIFont.preferredFont(forTextStyle: .largeTitle, compatibleWith: traits).pointSize
+        let font = UIFont.systemFont(ofSize: full, weight: .bold)
+        let width = (CopyoTab.history.title as NSString).size(withAttributes: [.font: font]).width
+        guard maxWidth > 0, width > maxWidth else { return full }
+        return full * max(0.6, maxWidth / width)
     }
 }
 
