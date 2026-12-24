@@ -586,7 +586,7 @@ final class AppModel {
     }
 
     /// 正在后台转格式、还没写进剪贴板的那张图
-    @ObservationIgnored private var imageCopy: (id: PersistentIdentifier, task: Task<Void, Never>)?
+    @ObservationIgnored private var imageCopy: (id: PersistentIdentifier, task: Task<Void, Never>, progress: Task<Void, Never>)?
 
     /// 现在存的都是 PNG，直接写。Mac 早期版本存的是 JPEG / TIFF，大图转一次要好几秒，放到后台做
     private func copyImage(_ item: ClipItem) {
@@ -604,14 +604,14 @@ final class AppModel {
         let changeCount = UIPasteboard.general.changeCount
         // 点完就切去别的 App 粘贴的，让它转完再睡
         let background = BackgroundTime()
-        imageCopy = (id, Task {
+        let progress = Task {
+            // 转得快的不闪提示
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            toast.showProgress(String(localized: "Preparing image…"))
+        }
+        let task = Task {
             defer { background.end() }
-            let progress = Task {
-                // 转得快的不闪提示
-                try? await Task.sleep(for: .milliseconds(300))
-                guard !Task.isCancelled else { return }
-                toast.showProgress(String(localized: "Preparing image…"))
-            }
             let png = await ClipImages.Converter.shared.png(from: data)
             progress.cancel()
             // 这期间又复制了别的：以后点的为准
@@ -620,7 +620,8 @@ final class AppModel {
             // 在别的 App 里复制过了，也不能盖掉
             guard UIPasteboard.general.changeCount == changeCount else { return toast.dismissProgress() }
             finishImageCopy(png)
-        })
+        }
+        imageCopy = (id, task, progress)
     }
 
     private func finishImageCopy(_ png: Data?) {
@@ -636,6 +637,8 @@ final class AppModel {
 
     private func cancelImageCopy() {
         imageCopy?.task.cancel()
+        // 它是另起的任务，不会跟着上面那个一起取消
+        imageCopy?.progress.cancel()
         imageCopy = nil
         toast.dismissProgress()
     }
