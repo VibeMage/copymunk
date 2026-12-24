@@ -10,6 +10,9 @@ enum DataEraser {
     static let pendingScrubKey = "pendingStoreScrub"
     /// 刚擦过一次，下次启动要给用户一句交代（应用会自己重启，不说的话像崩了）
     static let justErasedKey = "justErasedAll"
+    /// 刚才那次擦除没清干净同步文件夹。重启会丢掉进程里的结果，而同步这时已经关了，
+    /// 面板和设置页都不会再提，所以要带到重启后的弹窗里说
+    static let syncFolderUnreachableKey = "justErasedSyncFolderUnreachable"
     /// 擦除时这次会话正挂着 CloudKit 镜像：删除已经排进导出队列，但我们无从知道它
     /// 什么时候推完。置位期间设置页挂一行说明，从 iCloud 切走时也换一段更重的提示。
     static let cloudWipePendingKey = "cloudWipePending"
@@ -189,11 +192,14 @@ enum DataEraser {
         // justErased 只在真要重启的那条路上置位：另外两条路当场就弹了结果对话框，
         // 再置位的话下次启动会重复弹一遍「已全部删除」。
         defaults.set(true, forKey: justErasedKey)
+        defaults.set(result.syncFolderUnreachable, forKey: syncFolderUnreachableKey)
                 defaults.set(true, forKey: pendingScrubKey)
         guard PasteService.relaunch(arguments: ["-showSettings",
                                                 "-settingsTab", String(SettingsTab.history.rawValue)]) else {
             // 标记留着不清：下次启动——用户自己退出再打开也算——照样把库文件清掉。
             // 这一步幂等，清掉反而等于把唯一的文件级清除永久取消。
+            // 同步文件夹那句例外：这条路当场就弹结果对话框说了，下次启动不再重复。
+            defaults.set(false, forKey: syncFolderUnreachableKey)
             result.outcome = .relaunchFailed
             return result
         }
