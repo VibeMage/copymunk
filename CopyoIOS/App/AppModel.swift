@@ -1056,11 +1056,25 @@ final class AppModel {
         // 发一次注定画面不变的刷新，白占 WidgetKit 每天那四五十次的配额。
     }
 
-    /// 设置页的系统搜索开关。
+    /// 拨 iCloud 同步开关。没存成就不改，提示已经给过。
+    ///
+    /// 设置和历史在同一块盘上，盘满时设置写不进文件，也不报错：界面上看着关了，
+    /// 下次打开又是开的，以为只留在这台设备上的内容会接着上传。所以先确认写得进去
+    @discardableResult
+    func setCloudSync(_ enabled: Bool) -> Bool {
+        guard canSave() else { return false }
+        IOSSettings.cloudSyncEnabled = enabled
+        return true
+    }
+
+    /// 设置页的系统搜索开关。没存成就不改，也不动索引，理由同 `setCloudSync(_:)`：
+    /// 清空了索引、开关却没关上的话，下次打开又会把整个历史写回去。
     ///
     /// 开 → 把现有历史整库写进索引（对账那条路自己会判断出「账本是空的，该整库重建」）；
     /// 关 → **立刻**清空索引。「以后不再加」不等于「现在看不到」，用户按下这一下要的是后者。
-    func applySpotlightIndexing(_ enabled: Bool) {
+    func setSpotlightIndexing(_ enabled: Bool) {
+        guard canSave() else { return }
+        IOSSettings.spotlightIndexingEnabled = enabled
         spotlightTask?.cancel()
         spotlightTask = nil
         // 演示 / 截图模式一律不碰真实索引（`SpotlightIndexer.isSuspended` 也挡了一道，
@@ -1256,13 +1270,17 @@ final class AppModel {
 
     private func sayNotSaved(_ error: Error? = nil) {
         let full = (error as? CocoaError)?.code == .fileWriteOutOfSpace || isDiskFull
-        toast.show(full ? Self.outOfStorage : String(localized: "Couldn't save"),
+        toast.show(full ? Self.outOfStorage : Self.notSaved,
                    symbol: "exclamationmark.triangle.fill", kind: .warning, long: full)
     }
 
     /// 现在盘上还写不写得下。上面的 `isStorageFull` 是库打不开那一刻记下的
     private var isDiskFull: Bool { (try? CopyoStore.ensureNotFull(for: modelContext)) == nil }
 
+    /// 看不到轻提示的地方（引导页盖在上面）自己写出来的那句
+    var notSavedReason: String { isDiskFull ? Self.outOfStorage : Self.notSaved }
+
+    private static var notSaved: String { String(localized: "Couldn't save") }
     private static var outOfStorage: String {
         String(localized: "This device is out of storage. Free up some space, then try again.")
     }

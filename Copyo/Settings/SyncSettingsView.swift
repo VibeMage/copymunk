@@ -17,8 +17,8 @@ struct SyncSettingsView: View {
     @AppStorage(DataEraser.cloudWipePendingKey) private var cloudWipePending = false
     @AppStorage(DataEraser.icloudCopyMayRemainKey) private var icloudCopyMayRemain = false
 
-    /// 刚在菜单里选了 iCloud、还在等用户确认。确认之前不写下新的方式；
-    /// 取消时清回 nil，菜单才会退回原来那一项（同 HistorySettingsView.chosenLimit）
+    /// 刚在菜单里选的、还没写下的方式：选 iCloud 可能要先问，磁盘满时存不下。
+    /// 取消或没存下时清回 nil，菜单才会退回原来那一项（同 HistorySettingsView.chosenLimit）
     @State private var pendingMode: String?
 
     private var mode: SyncMode { SyncMode(rawValue: syncModeRaw) ?? .off }
@@ -85,7 +85,7 @@ struct SyncSettingsView: View {
             // 等菜单收完再问，也不占住主队列，理由同 HistorySettingsView
             RunLoop.main.perform(inModes: [.default]) {
                 MainActor.assumeIsolated {
-                    if HistoryLimit.confirmTurningOnICloud() { syncModeRaw = picked }
+                    apply(picked)
                     pendingMode = nil
                 }
             }
@@ -109,11 +109,17 @@ struct SyncSettingsView: View {
     }
 
     private func choose(_ picked: String) {
-        if picked == SyncMode.icloud.rawValue, syncModeRaw != picked, HistoryLimit.needsConfirmationForICloud {
-            pendingMode = picked
-        } else {
-            syncModeRaw = picked
-        }
+        guard picked != syncModeRaw else { return }
+        pendingMode = picked
+    }
+
+    /// 磁盘满时设置写不进文件，这次看着换了，下次打开又回到原来的方式：
+    /// 以为关掉了的同步会接着上传。所以存不下就不换，当场说明
+    private func apply(_ picked: String) {
+        if picked == SyncMode.icloud.rawValue, HistoryLimit.needsConfirmationForICloud,
+           !HistoryLimit.confirmTurningOnICloud() { return }
+        guard HistoryLimit.canSaveSetting() else { return }
+        syncModeRaw = picked
     }
 
     /// 擦除相关的两条告警与方式无关：不管当前选的是什么都得看得到

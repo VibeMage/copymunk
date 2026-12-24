@@ -76,7 +76,8 @@ struct SettingsScreen: View {
 
     private var syncSection: some View {
         Section {
-            Toggle(isOn: cloudSync) {
+            // 问的时候开关先停在「开」，取消后自己退回去：真正的设置要等用户选了才写下
+            SavedToggle(isOn: cloudSyncEnabled || asksAboutSync, save: changeCloudSync) {
                 HStack(spacing: 12) {
                     SettingsIconTile(symbol: "icloud.fill", color: SettingsTint.cloud)
                     Text(String(localized: "iCloud Sync"))
@@ -97,9 +98,9 @@ struct SettingsScreen: View {
                 Button(String(localized: "Keep Everything")) {
                     model.requestHistoryLimit(HistoryRetention.unlimited)
                     // 上限没改成（空间满了，提示已经给过）就不能打开同步：会按旧上限删，还会传到其他设备
-                    if IOSSettings.historyLimit == HistoryRetention.unlimited { cloudSyncEnabled = true }
+                    if IOSSettings.historyLimit == HistoryRetention.unlimited { model.setCloudSync(true) }
                 }
-                Button(String(localized: "Use This Limit")) { cloudSyncEnabled = true }
+                Button(String(localized: "Use This Limit")) { model.setCloudSync(true) }
                 Button(String(localized: "Cancel"), role: .cancel) {}
             } message: {
                 Text(syncLimitWarning)
@@ -143,17 +144,12 @@ struct SettingsScreen: View {
         }
     }
 
-    /// 问的时候开关先停在「开」，取消后自己退回去：真正的设置要等用户选了才写下
-    private var cloudSync: Binding<Bool> {
-        Binding {
-            cloudSyncEnabled || asksAboutSync
-        } set: { enabled in
-            if enabled, let limit = AppModel.limitToConfirmForSync(chosen: chosenHistoryLimit) {
-                limitInQuestion = limit
-                asksAboutSync = true
-            } else {
-                cloudSyncEnabled = enabled
-            }
+    private func changeCloudSync(_ enabled: Bool) {
+        if enabled, let limit = AppModel.limitToConfirmForSync(chosen: chosenHistoryLimit) {
+            limitInQuestion = limit
+            asksAboutSync = true
+        } else {
+            model.setCloudSync(enabled)
         }
     }
 
@@ -361,7 +357,7 @@ struct SettingsScreen: View {
     /// 写成「在系统搜索中显示条目以便更快找到内容」就是在回避它。
     private var searchSection: some View {
         Section {
-            Toggle(isOn: $spotlightIndexing) {
+            SavedToggle(isOn: spotlightIndexing, save: model.setSpotlightIndexing) {
                 HStack(spacing: 12) {
                     SettingsIconTile(symbol: "magnifyingglass", color: SettingsTint.spotlight)
                     Text(String(localized: "Show Clips in System Search"))
@@ -373,9 +369,6 @@ struct SettingsScreen: View {
             }
             .tint(CopyoTheme.switchOn)
             .settingsRow()
-            .onChange(of: spotlightIndexing) { _, enabled in
-                model.applySpotlightIndexing(enabled)
-            }
         } header: {
             Text(String(localized: "System Search"))
                 .settingsSectionHeader()

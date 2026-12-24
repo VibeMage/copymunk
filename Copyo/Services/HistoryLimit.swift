@@ -69,10 +69,14 @@ enum HistoryLimit {
         }
     }
 
-    /// 新上限存不存得下，存不下就说明。设置和历史在同一块盘上，盘满时设置也写不进文件，而且不报错：
+    /// 新上限、新的同步方式存不存得下，存不下就说明。设置和历史在同一块盘上，盘满时设置也写不进文件，而且不报错：
     /// 这次开着时读到的是新值，腾出空间也不会补写，下次打开又变回旧上限，第一次复制就把多出来的都删掉
-    private static func canSaveSetting() -> Bool {
+    static func canSaveSetting() -> Bool {
         do {
+            // 历史打不开时用的是内存库，看不出磁盘满没满，要去真正的库旁边试
+            if let app = AppDelegate.shared, app.storeUnavailable, let url = app.storeURL, CopyoStore.isStorageFull(at: url) {
+                throw HistoryStore.SaveFailure(isStorageFull: true)
+            }
             try AppDelegate.shared?.history.checkReady()
             return true
         } catch {
