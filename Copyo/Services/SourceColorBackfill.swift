@@ -11,7 +11,8 @@ import SwiftData
 enum SourceColorBackfill {
     /// bundle ID → 从什么时候起的条目在等颜色
     private static let key = "sourceColorPending"
-    private static var running: Set<String> = []
+    /// 正在补的，和这次启动里从什么时候开始补的
+    private static var running: [String: TimeInterval] = [:]
     /// 这次启动里补过的：⌘Z 找回一条当时还没有颜色的，照这个再补
     private static var finished: [String: (since: Date, hex: String?)] = [:]
 
@@ -24,8 +25,9 @@ enum SourceColorBackfill {
     /// 文件夹同步只发到这之前：别的 Mac 收过一次就不会再看，先发出去的那份永远没有颜色。
     /// 但最多等 `syncPatience`：颜色可能一直补不上（图标读不出来、磁盘一直满），不能让新内容跟着一直发不出去
     static var earliestPending: Date? {
-        let oldest = Date().timeIntervalSinceReferenceDate - syncPatience
-        return pending.values.filter { $0 > oldest }.min().map(Date.init(timeIntervalSinceReferenceDate:))
+        // 从开始补的那一刻算，不从复制那一刻算：没补完就退出、隔一阵再打开的，也要给它时间
+        let oldest = ProcessInfo.processInfo.systemUptime - syncPatience
+        return pending.filter { running[$0.key].map { $0 > oldest } ?? false }.values.min().map(Date.init(timeIntervalSinceReferenceDate:))
     }
     private static let syncPatience: TimeInterval = 60
 
@@ -54,10 +56,11 @@ enum SourceColorBackfill {
     }
 
     private static func run(_ bundleID: String, appURL: URL?, history: HistoryStore) {
-        guard running.insert(bundleID).inserted else { return }
+        guard running[bundleID] == nil else { return }
+        running[bundleID] = ProcessInfo.processInfo.systemUptime
         Task {
             let hex = await AppIconProvider.headerColor(forBundleID: bundleID, appURL: appURL)?.srgbHexString
-            defer { running.remove(bundleID) }
+            defer { running[bundleID] = nil }
             guard let since = pending[bundleID].map(Date.init(timeIntervalSinceReferenceDate:)) else { return }
             // 算不出颜色的照旧存空值
             if let hex {
