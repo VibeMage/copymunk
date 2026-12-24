@@ -188,6 +188,8 @@ final class PanelController: NSObject, NSWindowDelegate {
         // （实测清空搜索后再呼出，⌘Z 会把上一次打过的词填回搜索框）
         panel.undoManager?.removeAllActions()
         list.panelWillShow()
+        // 历史重新打开后面板是新建的，马上就显示：内容还没挂上，下面这条通知就没人收，搜索框拿不到焦点，打字和 Esc 都没反应
+        panel.contentView?.layoutSubtreeIfNeeded()
         NotificationCenter.default.post(name: .copyoPanelDidShow, object: nil)
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
