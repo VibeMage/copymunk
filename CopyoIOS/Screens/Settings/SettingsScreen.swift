@@ -23,6 +23,8 @@ struct SettingsScreen: View {
     @State private var route: SettingsRoute?
     @State private var showsClearConfirm = false
     @State private var asksAboutSync = false
+    /// 确认框里写的条数。弹框时记下：选「保留全部内容」会先把上限改成不限，框还没收完，直接读就会闪成 0
+    @State private var limitInQuestion = 0
     /// 截图参数只在第一次出现时生效，从二级页返回后不能再自动推一次
     @State private var didApplyDemoRoute = false
 
@@ -145,7 +147,8 @@ struct SettingsScreen: View {
         Binding {
             cloudSyncEnabled || asksAboutSync
         } set: { enabled in
-            if enabled, AppModel.limitToConfirmForSync(chosen: chosenHistoryLimit) != nil {
+            if enabled, let limit = AppModel.limitToConfirmForSync(chosen: chosenHistoryLimit) {
+                limitInQuestion = limit
                 asksAboutSync = true
             } else {
                 cloudSyncEnabled = enabled
@@ -154,7 +157,7 @@ struct SettingsScreen: View {
     }
 
     private var syncLimitWarning: String {
-        [String(localized: "This device keeps only the newest \(chosenHistoryLimit ?? 0) clips. Once iCloud Sync is on, older ones will also be deleted from your other devices. Pinned clips are kept. This can't be undone."),
+        [String(localized: "This device keeps only the newest \(limitInQuestion) clips. Once iCloud Sync is on, older ones will also be deleted from your other devices. Pinned clips are kept. This can't be undone."),
          String(localized: "If you choose Keep Everything, this device's limit changes to Unlimited.")].joinedSentences()
     }
 
