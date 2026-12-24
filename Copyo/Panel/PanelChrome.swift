@@ -205,10 +205,18 @@ final class PopupMenu: NSObject {
                     item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
                 }
                 // 链接 macOS 27 SDK 后 NSMenu 默认把菜单项图片全部藏起来（AppKit 头文件 preferredImageVisibility 一节），
-                // Pinboard 色点和「新建 Pinboard…」的加号都不见了。第 22 条要菜单项带图标，右键菜单也一直带着，这里显式要回来
+                // Pinboard 色点和「新建 Pinboard…」的加号都不见了。第 22 条要菜单项带图标，右键菜单也一直带着，这里显式要回来。
+                // Xcode 26 的 SDK 里没有这个属性，但用它编出来的 App 在 macOS 27 上照样会藏 SF Symbol 图标，只能按名字去设
+                #if compiler(>=6.4)
                 if #available(macOS 27, *), item.image != nil {
                     item.preferredImageVisibility = .visible
                 }
+                #else
+                if item.image != nil, item.responds(to: NSSelectorFromString("setPreferredImageVisibility:")) {
+                    // 1 = NSMenuItemImageVisibilityVisible（macOS 27 SDK 的 NSMenuItem.h）
+                    item.setValue(1, forKey: "preferredImageVisibility")
+                }
+                #endif
                 if destructive {
                     item.attributedTitle = NSAttributedString(string: title,
                                                               attributes: [.foregroundColor: NSColor.systemRed])
