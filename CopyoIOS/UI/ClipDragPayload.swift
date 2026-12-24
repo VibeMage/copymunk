@@ -5,7 +5,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// iPad 拖放的载荷。一条条目同时提供多种表示，接收方按自己的能力挑：
-/// 备忘录取富文本、Safari 取 URL、相册取 PNG、任何输入框都能取纯文本。
+/// 备忘录取富文本、Safari 取 URL、相册取 PNG、任何输入框都能取纯文本。图片除外，只给 PNG。
 ///
 /// 之所以不直接让 `ClipItem` 遵循 `Transferable`：SwiftData 的模型对象只能在自己的
 /// ModelContext 上访问，而拖放的导出闭包会在别的队列跑。这里先把需要的值抄成不可变结构体。
@@ -48,7 +48,10 @@ struct ClipTransferable: Transferable, Sendable {
         }
         .exportingCondition { $0.url != nil }
 
+        // 图片不附文字：它没有文字，给出去的是空的。可只要有「纯文本」这个类型，哪怕是空的，
+        // 分享面板里靠「打开文件」来接收的 App（系统的「预览」就是）就都不见了
         ProxyRepresentation(exporting: \.text)
+            .exportingCondition { $0.image == nil }
     }
 }
 

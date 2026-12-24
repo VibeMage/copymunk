@@ -310,6 +310,7 @@ private struct PinboardContent: View {
 
     /// 分享面板的载荷。优先级必须和 `ClipTransferable.transferRepresentation`
     /// （`CopyoIOS/UI/ClipDragPayload.swift`）逐条对上：**PNG → RTF → URL → 纯文本**。
+    /// 图片只给 PNG，不给文字。
     /// 长按菜单的「分享」走那份声明，转子的「分享」走这里。两边不一致的后果是
     /// 同一条富文本条目时而带格式、时而不带——而且只有旁白用户会踩到，没人会来报这个。
     ///
