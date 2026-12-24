@@ -495,7 +495,9 @@ final class SyncService {
             } catch CocoaError.fileReadNoSuchFile {
                 continue // 列目录之后对方刚好删掉了
             } catch {
-                failures.append(Self.log("snapshot read", error))
+                // 目录已经列出来了，读不了的只是这一份：没有权限也不算目录够不着，重选文件夹解决不了
+                _ = Self.log("snapshot read", error)
+                failures.append(.incomplete)
                 continue
             }
 
