@@ -1,7 +1,7 @@
 import Foundation
 
 /// 「删除所有数据」到真正清库之间要跨一次重启，中间记的几样东西都在这里：
-/// 要清哪份库、它当时的样子（见 `StoreScrub`），和重启之后该说哪句话。
+/// 要清哪份库（见 `StoreScrub`）、哪些备份没删掉，和重启之后该说哪句话。
 public struct ScrubRequest {
     /// 重启之后要给用户的交代。每次「删除所有数据」最多说一次
     public enum Notice: Equatable {
@@ -15,12 +15,12 @@ public struct ScrubRequest {
         case leftoversRemain
     }
 
-    /// 下次启动建容器之前要清的是哪一份库，存的是 `StoreScrub.mark`
+    /// 下次启动建容器之前要清的是哪一份库，存的是它的身份
     static let pendingKey = "pendingStoreScrubID"
     /// 1.3.1 及以前存的是「要不要删」
     static let legacyPendingKey = "pendingStoreScrub"
-    /// iCloud 开着时删的：要等用户点「完成擦除」才清，可能隔好几天。先记下删完那一刻的样子
-    static let erasedKey = "erasedStoreMark"
+    /// 点删除时没能删掉的备份的名字
+    static let backupsLeftKey = "erasedBackupsLeft"
     /// 重启之后还欠一句交代（应用会自己重启，不说的话像崩了）
     static let owesNoticeKey = "justErasedAll"
 
@@ -29,26 +29,39 @@ public struct ScrubRequest {
     public init(defaults: UserDefaults) { self.defaults = defaults }
 
     /// 刚删完，马上要重启去清
-    public func erased(storeAt url: URL?) {
-        defaults.set(url.flatMap(StoreScrub.mark(forStoreAt:)), forKey: Self.pendingKey)
-        defaults.set(true, forKey: Self.owesNoticeKey)
+    public func erased(storeAt url: URL?, backupsLeft: [URL]) {
+        note(backupsLeft)
+        finishErasing(storeAt: url)
     }
 
-    /// 刚删完，但要等删除传到 iCloud，用户点「完成擦除」才清。样子必须现在记：
-    /// 等到那时再记，这期间存的就成了「当时就有的」，会连库一起删掉
-    public func erasedWaitingForICloud(storeAt url: URL?) {
-        defaults.set(url.flatMap(StoreScrub.mark(forStoreAt:)), forKey: Self.erasedKey)
+    /// 刚删完，但库文件现在不能删：删除还没传到 iCloud，或者 iCloud 上那份够不着。
+    /// 以前没清成的请求也要撤掉，不然下次启动看到库是空的就整个删了，还没传出去的删除也跟着没了
+    public func erasedKeepingStore(backupsLeft: [URL]) {
+        note(backupsLeft)
+        defaults.removeObject(forKey: Self.pendingKey)
+        defaults.removeObject(forKey: Self.legacyPendingKey)
     }
 
     /// 用户点了「完成擦除」，马上要重启去清
     public func finishErasing(storeAt url: URL?) {
-        let current = url.flatMap(StoreScrub.markOfChangedStore(at:))
-        let erased = defaults.string(forKey: Self.erasedKey)
-        // 旧版删的没有记，或者这期间换过库：说不清哪些是之后存的，当作变过，一条都不删
-        let mark = erased.flatMap { StoreScrub.isSameStore($0, current) ? $0 : nil } ?? current
-        defaults.set(mark, forKey: Self.pendingKey)
-        defaults.removeObject(forKey: Self.erasedKey)
+        defaults.set(url.flatMap(StoreScrub.identity(ofStoreAt:)), forKey: Self.pendingKey)
         defaults.set(true, forKey: Self.owesNoticeKey)
+    }
+
+    private func note(_ backups: [URL]) {
+        defaults.set(backups.map(\.lastPathComponent), forKey: Self.backupsLeftKey)
+    }
+
+    /// 点删除时记过哪些备份没删掉。旧版没有记，这时分不清哪些是后来做的，不能请用户都删掉
+    public var knowsBackupsLeft: Bool { defaults.object(forKey: Self.backupsLeftKey) != nil }
+
+    /// 现有的备份里，哪些是点删除时没删掉的。之后用户自己「备份并重新开始」留下的不算：里面是之后存的内容。
+    /// 旧版没有记，说不清，全都算。
+    ///
+    /// 不比文件时间：备份是整个目录换过去的，创建和修改时间都是旧库的；删到一半没删成的，修改时间又成了删除那一刻
+    public func backupsLeft(among backups: [URL]) -> [URL] {
+        guard let names = defaults.stringArray(forKey: Self.backupsLeftKey) else { return backups }
+        return backups.filter { names.contains($0.lastPathComponent) }
     }
 
     /// 没重启成，当场已经说过了。要清哪份库的记录留着，用户自己退出再打开也照样清
@@ -56,7 +69,7 @@ public struct ScrubRequest {
 
     /// 启动时、建容器之前调用。
     ///
-    /// 磁盘写满时清掉的记录写不进文件，下次启动又会看到它，所以「删过没有」不靠它，只看库换了没有、变了没有
+    /// 磁盘写满时清掉的记录写不进文件，下次启动又会看到它，所以「删过没有」不靠它，只看库换了没有、是不是空的
     public func run(storeAt url: URL) -> StoreScrub.Outcome {
         let outcome = StoreScrub.run(at: url, target: defaults.string(forKey: Self.pendingKey),
                                      legacy: defaults.bool(forKey: Self.legacyPendingKey))

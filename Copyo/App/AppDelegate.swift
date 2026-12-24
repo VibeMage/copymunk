@@ -147,7 +147,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             done.messageText = String(localized: "Copymunk finished clearing the database file. Clips you saved after deleting are kept.")
             nothingLeft = false
         case .leftoversRemain:
-            done.messageText = finishesLater
+            done.messageText = String(localized: "Copymunk couldn’t finish clearing the database file.")
+            details = [String(localized: "Clips you saved after deleting are all still here. Free up some space on this Mac, then quit Copymunk from the menu bar icon and open it again to finish.")]
             nothingLeft = false
         }
         // 重启之前同步文件夹删得怎么样，和不重启时当场说的是同一句
@@ -685,15 +686,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// - Returns: 用户是不是点了「在访达中显示」。那时焦点归访达
     @discardableResult
     private func runEraseResult(_ alert: NSAlert, nothingElseLeft: Bool = true) -> Bool {
-        let left = DataEraser.backups
+        let left = DataEraser.backupsLeft
         if !left.isEmpty {
+            // 标题要换掉。原来那句说的是清理成没成、之后存的还在不在，不能丢，挪到正文里
+            let onlyOldHistoryLeft = nothingElseLeft && DataEraser.scrubRequest.knowsBackupsLeft
+            let result = onlyOldHistoryLeft ? "" : alert.messageText
             alert.alertStyle = .critical
             alert.messageText = String(localized: "Some history backups were not deleted")
             let paths = left.map { ($0.path as NSString).abbreviatingWithTildeInPath }.joined(separator: "\n")
-            let note = nothingElseLeft
+            let note = onlyOldHistoryLeft
                 ? String(localized: "Everything else on this Mac was deleted. These backups still contain your old history, so delete them yourself in Finder:\n\(paths)")
-                : paths
-            alert.informativeText = [note, alert.informativeText].filter { !$0.isEmpty }.joined(separator: "\n\n")
+                : String(localized: "These backups may still contain your old history. Decide for yourself whether to delete them:\n\(paths)")
+            let details = [result, alert.informativeText].filter { !$0.isEmpty }.joinedSentences()
+            alert.informativeText = (onlyOldHistoryLeft ? [note, details] : [details, note])
+                .filter { !$0.isEmpty }.joined(separator: "\n\n")
             alert.addButton(withTitle: String(localized: "Got It"))
             alert.addButton(withTitle: String(localized: "Show in Finder"))
         }
@@ -708,7 +714,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !storeUnavailable else { return explainStoreUnavailable() }
         let alert = NSAlert()
         alert.messageText = String(localized: "Finish erasing this Mac?")
-        alert.informativeText = String(localized: "Copymunk restarts and clears the database file, so the entries you deleted cannot be recovered from this Mac. Anything the deletion has not reached in your iCloud private database stays there and will come back to this Mac.")
+        alert.informativeText = String(localized: "Copymunk restarts and clears the database file. Clips you saved after deleting are kept. Anything the deletion has not reached in your iCloud private database stays there and will come back to this Mac.")
         alert.alertStyle = .critical
         alert.addButton(withTitle: String(localized: "Restart Copymunk"))
         alert.addButton(withTitle: String(localized: "Cancel"))

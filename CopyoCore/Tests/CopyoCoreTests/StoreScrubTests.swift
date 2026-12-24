@@ -8,13 +8,15 @@ final class StoreScrubTests: XCTestCase {
     private var root: URL!
     private var store: URL!
     private var suite: String!
+    private var defaults: UserDefaults!
     private var request: ScrubRequest!
 
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("copyo-\(UUID().uuidString)")
         store = try CopyoStore.storeURL(in: root)
         suite = "copyo-scrub-\(UUID().uuidString)"
-        request = ScrubRequest(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        request = ScrubRequest(defaults: defaults)
     }
 
     override func tearDown() {
@@ -68,7 +70,8 @@ final class StoreScrubTests: XCTestCase {
 
     func testScrubsOnlyOnceEvenIfTheMarkerSurvives() throws {
         try save("old")
-        let target = try XCTUnwrap(StoreScrub.mark(forStoreAt: store))
+        try deleteEverything()
+        let target = try XCTUnwrap(StoreScrub.identity(ofStoreAt: store))
         XCTAssertEqual(StoreScrub.run(at: store, target: target, legacy: false), .done)
         try save("new-1", "new-2")
         // 标记没能清掉，下一次启动又看到它
@@ -100,7 +103,7 @@ final class StoreScrubTests: XCTestCase {
             // 库还开着，删除只在 -wal 里
             let wal = URL(fileURLWithPath: store.path + "-wal")
             XCTAssertGreaterThan(try Data(contentsOf: wal).count, 0, "没有 -wal，这个测试就没测到东西")
-            let mark = try XCTUnwrap(StoreScrub.mark(forStoreAt: store))
+            let mark = try XCTUnwrap(StoreScrub.identity(ofStoreAt: store))
             try lock(store)
             XCTAssertEqual(StoreScrub.run(at: store, target: mark, legacy: false), .failed)
             XCTAssertGreaterThan((try? Data(contentsOf: wal).count) ?? 0, 0)
@@ -125,7 +128,7 @@ final class StoreScrubTests: XCTestCase {
         XCTAssertTrue(try leftovers(of: picture))
         try deleteEverything()
         XCTAssertTrue(try leftovers(of: secret), "本来就没有残留，这个测试就没测到东西")
-        let mark = try XCTUnwrap(StoreScrub.mark(forStoreAt: store))
+        let mark = try XCTUnwrap(StoreScrub.identity(ofStoreAt: store))
         try lock(store)
         XCTAssertEqual(StoreScrub.run(at: store, target: mark, legacy: false), .failed)
         try unlock(store)
@@ -135,29 +138,20 @@ final class StoreScrubTests: XCTestCase {
         XCTAssertEqual(try texts(), ["new-1", "new-2"])
         XCTAssertFalse(try leftovers(of: secret))
         XCTAssertFalse(try leftovers(of: picture))
-        // 记录没清掉也不要紧
+        // 记录没清掉，下次又看到它，也不要紧
         try save(["new-3"])
         XCTAssertEqual(StoreScrub.run(at: store, target: mark, legacy: false), .cleaned)
         XCTAssertEqual(try texts(), ["new-1", "new-2", "new-3"])
     }
 
-    /// 原有的一条又复制了一遍，条数没变，也算之后才存的
-    func testCopyingAnExistingClipAgainCountsAsNewContent() throws {
-        try save(["a", "b"])
-        let mark = try XCTUnwrap(StoreScrub.mark(forStoreAt: store))
-        try save(["a"])
-        XCTAssertEqual(StoreScrub.run(at: store, target: mark, legacy: false), .cleaned)
-        XCTAssertEqual(try texts(), ["a", "b"])
-    }
-
-    // MARK: 什么时候记样子
+    // MARK: iCloud 开着时删，过后才点「完成擦除」
 
     /// iCloud 开着时删完不重启，用户接着用了几天，再点「完成擦除」：这几天存的一条都不能少
     func testClipsSavedBeforeFinishingTheICloudEraseAreKept() throws {
         let secret = "SECRET-" + String(repeating: "q", count: 300)
         try save([secret])
         try deleteEverything()
-        request.erasedWaitingForICloud(storeAt: store)
+        request.erasedKeepingStore(backupsLeft: [])
         XCTAssertEqual(request.run(storeAt: store), .notNeeded, "还没点完成，重启也不能清")
         try save(["new-1", "new-2"])
         request.finishErasing(storeAt: store)
@@ -172,26 +166,56 @@ final class StoreScrubTests: XCTestCase {
     func testFinishingTheICloudEraseWithNothingNewDeletesTheFile() throws {
         try save(["old"])
         try deleteEverything()
-        request.erasedWaitingForICloud(storeAt: store)
+        request.erasedKeepingStore(backupsLeft: [])
         let before = StoreScrub.identity(ofStoreAt: store)
         request.finishErasing(storeAt: store)
         XCTAssertEqual(request.run(storeAt: store), .done)
         XCTAssertNil(StoreScrub.identity(ofStoreAt: store), "\(before ?? "") 还在")
     }
 
-    /// 旧版删的没有记样子；或者删完之后换过一份库。都说不清哪些是之后存的，不能删
-    func testFinishingWithoutAUsableRecordKeepsEverything() throws {
+    /// 旧版删的，升级后才点「完成擦除」，什么都没有记：空的就整个删，有内容就留着
+    func testFinishingAnEraseMadeByAnOlderVersion() throws {
+        try save(["old"])
+        try deleteEverything()
+        request.finishErasing(storeAt: store)
+        XCTAssertEqual(request.run(storeAt: store), .done)
+        XCTAssertEqual(request.takeNotice(after: .done), .everythingDeleted)
+
         try save(["a"])
         request.finishErasing(storeAt: store)
         XCTAssertEqual(request.run(storeAt: store), .cleaned)
         XCTAssertEqual(try texts(), ["a"])
+    }
 
-        request.erasedWaitingForICloud(storeAt: store)
-        XCTAssertTrue(CopyoStore.destroyStore(at: store))
-        try save(["b"])
-        request.finishErasing(storeAt: store)
-        XCTAssertEqual(request.run(storeAt: store), .cleaned)
-        XCTAssertEqual(try texts(), ["b"])
+    /// 上一次的请求没清成，还留着；这次删除要等 iCloud。普通重启时不能照旧请求把库删了：
+    /// 还没传到 iCloud 的删除就记在这个库里
+    func testWaitingForICloudWithdrawsAnEarlierRequest() throws {
+        try save(["old"])
+        try deleteEverything()
+        request.erased(storeAt: store, backupsLeft: [])
+        try lock(store)
+        XCTAssertEqual(request.run(storeAt: store), .failed)
+        try unlock(store)
+        defaults.set(true, forKey: "pendingStoreScrub")     // 1.3.1 留下的那种
+        request.erasedKeepingStore(backupsLeft: [])
+        let before = StoreScrub.identity(ofStoreAt: store)
+        XCTAssertEqual(request.run(storeAt: store), .notNeeded)
+        XCTAssertEqual(StoreScrub.identity(ofStoreAt: store), before)
+    }
+
+    // MARK: 没删掉的备份
+
+    /// 删除之后用户自己做的备份里是之后存的内容，不能列成「没删掉的」
+    func testBackupsMadeAfterErasingAreNotReported() throws {
+        let left = root.appendingPathComponent("Copyo Backup 2026-12-01 100000"), gone = root.appendingPathComponent("Copyo Backup 2026-12-02 100000")
+        let later = root.appendingPathComponent("Copyo Backup 2026-12-20 100000")
+        XCTAssertEqual(request.backupsLeft(among: [left, later]), [left, later], "旧版没记，说不清就都列")
+        XCTAssertFalse(request.knowsBackupsLeft)
+        request.erasedKeepingStore(backupsLeft: [left, gone])
+        XCTAssertEqual(request.backupsLeft(among: [left, later]), [left])
+        request.erased(storeAt: store, backupsLeft: [])
+        XCTAssertEqual(request.backupsLeft(among: [later]), [])
+        XCTAssertTrue(request.knowsBackupsLeft)
     }
 
     // MARK: 说哪句话
@@ -203,11 +227,11 @@ final class StoreScrubTests: XCTestCase {
         ]
         try save(["a"])
         for (outcome, notice) in expected {
-            request.erased(storeAt: store)
+            request.erased(storeAt: store, backupsLeft: [])
             XCTAssertEqual(request.takeNotice(after: outcome), notice)
             XCTAssertNil(request.takeNotice(after: outcome), "只说一次")
             // 没重启成，当场说过了
-            request.erased(storeAt: store)
+            request.erased(storeAt: store, backupsLeft: [])
             request.toldAlready()
             XCTAssertNil(request.takeNotice(after: outcome))
         }
@@ -217,7 +241,7 @@ final class StoreScrubTests: XCTestCase {
     func testFailureIsAnnouncedOnlyOnce() throws {
         try save(["old"])
         try deleteEverything()
-        request.erased(storeAt: store)
+        request.erased(storeAt: store, backupsLeft: [])
         try lock(store)
         XCTAssertEqual(request.run(storeAt: store), .failed)
         XCTAssertEqual(request.takeNotice(after: .failed), .everythingDeletedFileRemains)
@@ -245,7 +269,7 @@ final class StoreScrubTests: XCTestCase {
         let secret = "SECRET-" + String(repeating: "q", count: 300)
         try save([secret])
         try deleteEverything()
-        request.erased(storeAt: store)
+        request.erased(storeAt: store, backupsLeft: [])
         let kept = (0..<30).map { "\($0)-" + String(repeating: "k", count: 60_000) }.sorted()
         try save(kept)
 
@@ -278,7 +302,7 @@ final class StoreScrubTests: XCTestCase {
     func testNewContentIsRecognizedWithoutTrustingClocks() throws {
         try save(["old"])
         try deleteEverything()
-        let mark = try XCTUnwrap(StoreScrub.mark(forStoreAt: store))
+        let mark = try XCTUnwrap(StoreScrub.identity(ofStoreAt: store))
         try autoreleasepool {
             let context = ModelContext(try CopyoStore.makeContainer(url: store, cloudKit: false))
             let item = ClipItem(kind: .text, plainText: "synced")

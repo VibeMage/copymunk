@@ -102,12 +102,16 @@ enum DataEraser {
         return parts.joinedSentences()
     }
 
-    /// 「备份并重新开始」留在库旁边的旧历史。删完之后还在这里的，就是没删掉的
+    /// 「备份并重新开始」留在库旁边的旧历史
     @MainActor
     static var backups: [URL] {
         guard let url = AppDelegate.shared?.storeURL else { return [] }
         return (try? CopyoStore.backups(ofStoreAt: url)) ?? []
     }
+
+    /// 点「删除所有数据」时没删掉、现在还在的备份
+    @MainActor
+    static var backupsLeft: [URL] { scrubRequest.backupsLeft(among: backups) }
 
     /// 取出重启之前存下的同步文件夹结果。取一次就清掉，只说一次
     static func takeSyncFolderResult() -> SyncService.EraseResult {
@@ -174,7 +178,7 @@ enum DataEraser {
         // 永远没人去删了。宁可留下本地残留，也不能留下云端副本。
         if app.cloudKitActive {
             defaults.set(true, forKey: cloudWipePendingKey)
-            scrubRequest.erasedWaitingForICloud(storeAt: app.storeURL)
+            scrubRequest.erasedKeepingStore(backupsLeft: backups)
             result.outcome = .cloudWipePending
             return result
         }
@@ -183,12 +187,13 @@ enum DataEraser {
         // 原样导回来。本地残留是「取证手段才捞得到」的坏，整份历史复活是确定的坏。
         if hasEverMirrored {
             defaults.set(true, forKey: icloudCopyMayRemainKey)
+            scrubRequest.erasedKeepingStore(backupsLeft: backups)
             result.outcome = .icloudCopyRemains
             return result
         }
 
         // 只在真要重启的这条路上记「重启后要说一句」：另外两条路当场就弹了结果对话框
-        scrubRequest.erased(storeAt: app.storeURL)
+        scrubRequest.erased(storeAt: app.storeURL, backupsLeft: backups)
         defaults.set(result.syncFolder.rawValue, forKey: syncFolderResultKey)
         guard PasteService.relaunch(arguments: ["-showSettings",
                                                 "-settingsTab", String(SettingsTab.history.rawValue)]) else {

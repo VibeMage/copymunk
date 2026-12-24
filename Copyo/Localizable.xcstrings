@@ -7403,6 +7403,113 @@
         }
       }
     },
+    "Clips you saved after deleting are all still here. Free up some space on this Mac, then quit Copymunk from the menu bar icon and open it again to finish.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا تزال كل العناصر التي حفظتها بعد الحذف موجودة. وفّر بعض المساحة على هذا الـ Mac، ثم أنهِ Copymunk من أيقونة شريط القائمة وافتحه من جديد لإكمال المسح."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Einträge, die du nach dem Löschen gesichert hast, sind noch da. Gib auf diesem Mac etwas Speicherplatz frei, beende dann Copymunk über das Menüleistensymbol und öffne es erneut, um den Vorgang abzuschließen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los elementos que guardaste después de eliminar siguen aquí. Libera algo de espacio en este Mac, sal de Copymunk desde el icono de la barra de menús y vuelve a abrirlo para terminar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les éléments enregistrés après la suppression sont toujours là. Libérez de l’espace sur ce Mac, puis quittez Copymunk depuis l’icône de la barre des menus et relancez-le pour terminer."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semua item yang Anda simpan setelah penghapusan masih ada. Kosongkan sebagian ruang di Mac ini, lalu tutup Copymunk dari ikon bar menu dan buka lagi untuk menyelesaikannya."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutti gli elementi salvati dopo l’eliminazione sono ancora qui. Libera un po’ di spazio su questo Mac, poi esci da Copymunk dall’icona nella barra dei menu e riaprilo per completare l’operazione."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除後に保存した項目はすべて残っています。このMacの空き容量を増やしてから、メニューバーのアイコンからCopymunkを終了し、もう一度開くと完了します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제한 뒤에 저장한 항목은 모두 그대로 있습니다. 이 Mac의 공간을 확보한 다음 메뉴 막대 아이콘에서 Copymunk를 종료하고 다시 열어 완료하십시오."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle items die je na het verwijderen hebt bewaard, zijn er nog. Maak wat ruimte vrij op deze Mac, stop Copymunk via het menubalksymbool en open het opnieuw om het af te ronden."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wszystkie elementy zapisane po usunięciu danych nadal tu są. Zwolnij trochę miejsca na tym Macu, a następnie zakończ Copymunk za pomocą ikony na pasku menu i otwórz go ponownie, aby dokończyć."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos os itens salvos depois da exclusão continuam aqui. Libere espaço neste Mac, encerre o Copymunk pelo ícone da barra de menus e abra-o de novo para terminar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все элементы, сохраненные после удаления, на месте. Освободите немного места на этом Mac, затем завершите Copymunk через значок в строке меню и откройте его снова, чтобы закончить очистку."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รายการที่คุณบันทึกหลังจากการลบยังอยู่ครบ เพิ่มพื้นที่ว่างบน Mac เครื่องนี้ แล้วออกจาก Copymunk จากไอคอนในแถบเมนูและเปิดใหม่เพื่อล้างให้เสร็จ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silme işleminden sonra kaydettiğiniz tüm öğeler duruyor. Bu Mac’te biraz yer açın, ardından tamamlamak için menü çubuğu simgesinden Copymunk’tan çıkıp uygulamayı yeniden açın."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tất cả các mục bạn lưu sau khi xóa vẫn còn. Hãy giải phóng bớt dung lượng trên máy Mac này, sau đó thoát Copymunk từ biểu tượng trên thanh menu rồi mở lại để hoàn tất."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除之后保存的内容都还在。请在这台 Mac 上腾出一些空间，然后从菜单栏图标退出 Copymunk 再重新打开，它会接着清理。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除之後儲存的項目都還在。請在這台 Mac 上騰出一些空間，然後從選單列圖像結束 Copymunk 再重新打開，它會繼續清理。"
+          }
+        }
+      }
+    },
     "Close": {
       "extractionState": "manual",
       "localizations": {
@@ -9222,6 +9329,113 @@
         }
       }
     },
+    "Copymunk couldn’t finish clearing the database file.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر على Copymunk إكمال مسح ملف قاعدة البيانات."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk konnte das Leeren der Datenbankdatei nicht abschließen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk no ha podido terminar de borrar el archivo de la base de datos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk n’a pas pu terminer l’effacement du fichier de base de données."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk tidak dapat menyelesaikan pembersihan file database."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk non è riuscito a finire di cancellare il file del database."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunkはデータベースファイルの消去を完了できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk가 데이터베이스 파일 지우기를 완료하지 못했습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk kon het databasebestand niet volledig wissen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk nie mógł dokończyć czyszczenia pliku bazy danych."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Copymunk não conseguiu terminar de limpar o arquivo do banco de dados."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk не удалось завершить очистку файла базы данных."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk ล้างไฟล์ฐานข้อมูลไม่เสร็จสมบูรณ์"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk veritabanı dosyasını temizlemeyi tamamlayamadı."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk không thể hoàn tất việc xóa sạch tệp cơ sở dữ liệu."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk 没能清理完数据库文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copymunk 無法清理完資料庫檔案。"
+          }
+        }
+      }
+    },
     "Copymunk couldn’t read that image.": {
       "extractionState": "manual",
       "localizations": {
@@ -10399,109 +10613,109 @@
         }
       }
     },
-    "Copymunk restarts and clears the database file, so the entries you deleted cannot be recovered from this Mac. Anything the deletion has not reached in your iCloud private database stays there and will come back to this Mac.": {
+    "Copymunk restarts and clears the database file. Clips you saved after deleting are kept. Anything the deletion has not reached in your iCloud private database stays there and will come back to this Mac.": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "يُعيد Copymunk تشغيل نفسه ويمسح ملف قاعدة البيانات، فلا يمكن استعادة العناصر التي حذفتها من جهاز Mac هذا. أما ما لم يصل إليه الحذف في قاعدة بياناتك الخاصة على iCloud فيبقى هناك وسيعود إلى جهاز Mac هذا."
+            "value": "يُعيد Copymunk تشغيل نفسه ويمسح ملف قاعدة البيانات. سيتم الاحتفاظ بالعناصر التي حفظتها بعد الحذف. أما ما لم يصل إليه الحذف في قاعدة بياناتك الخاصة على iCloud فيبقى هناك وسيعود إلى جهاز Mac هذا."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk startet neu und leert die Datenbankdatei, damit sich die gelöschten Einträge auf diesem Mac nicht wiederherstellen lassen. Was die Löschung in deiner privaten iCloud-Datenbank noch nicht erreicht hat, bleibt dort und kommt auf diesen Mac zurück."
+            "value": "Copymunk startet neu und leert die Datenbankdatei. Einträge, die du nach dem Löschen gesichert hast, bleiben erhalten. Was die Löschung in deiner privaten iCloud-Datenbank noch nicht erreicht hat, bleibt dort und kommt auf diesen Mac zurück."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk se reinicia y borra el archivo de la base de datos, así que los elementos que eliminaste ya no se podrán recuperar desde este Mac. Lo que la eliminación aún no haya alcanzado en tu base de datos privada de iCloud se quedará allí y volverá a este Mac."
+            "value": "Copymunk se reinicia y borra el archivo de la base de datos. Los elementos que guardaste después de eliminar se conservan. Lo que la eliminación aún no haya alcanzado en tu base de datos privada de iCloud se quedará allí y volverá a este Mac."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk se relance et efface le fichier de base de données : les éléments supprimés ne pourront plus être récupérés depuis ce Mac. Ce que la suppression n’a pas atteint dans votre base de données privée iCloud y reste et reviendra sur ce Mac."
+            "value": "Copymunk se relance et efface le fichier de base de données. Les éléments enregistrés après la suppression sont conservés. Ce que la suppression n’a pas atteint dans votre base de données privée iCloud y reste et reviendra sur ce Mac."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk akan memulai ulang dan membersihkan file database, sehingga item yang Anda hapus tidak dapat dipulihkan dari Mac ini. Apa pun di database pribadi iCloud Anda yang belum terjangkau oleh penghapusan akan tetap ada di sana dan akan kembali ke Mac ini."
+            "value": "Copymunk akan memulai ulang dan membersihkan file database. Item yang Anda simpan setelah penghapusan tetap disimpan. Apa pun di database pribadi iCloud Anda yang belum terjangkau oleh penghapusan akan tetap ada di sana dan akan kembali ke Mac ini."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk si riavvia e cancella il file del database, così gli elementi eliminati non potranno più essere recuperati da questo Mac. Ciò che l’eliminazione non ha ancora raggiunto nel tuo database privato iCloud resta lì e tornerà su questo Mac."
+            "value": "Copymunk si riavvia e cancella il file del database. Gli elementi salvati dopo l’eliminazione vengono conservati. Ciò che l’eliminazione non ha ancora raggiunto nel tuo database privato iCloud resta lì e tornerà su questo Mac."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunkは再起動してデータベースファイルを消去するため、削除した項目はこのMacから復元できなくなります。iCloudのプライベートデータベースのうち、まだ削除が届いていない分はそこに残り、このMacに戻ってきます。"
+            "value": "Copymunkは再起動してデータベースファイルを消去します。削除後に保存した項目はそのまま残ります。iCloudのプライベートデータベースのうち、まだ削除が届いていない分はそこに残り、このMacに戻ってきます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk가 다시 시작되면서 데이터베이스 파일을 지우므로, 삭제한 항목을 이 Mac에서 복구할 수 없게 됩니다. iCloud 개인 데이터베이스에서 아직 삭제가 반영되지 않은 항목은 그대로 남아 있다가 이 Mac으로 다시 돌아옵니다."
+            "value": "Copymunk가 다시 시작되면서 데이터베이스 파일을 지웁니다. 삭제한 뒤에 저장한 항목은 그대로 유지됩니다. iCloud 개인 데이터베이스에서 아직 삭제가 반영되지 않은 항목은 그대로 남아 있다가 이 Mac으로 다시 돌아옵니다."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk start opnieuw en wist het databasebestand, zodat de items die je hebt verwijderd niet meer van deze Mac kunnen worden hersteld. Wat de verwijdering in je privédatabase in iCloud nog niet heeft bereikt, blijft daar staan en komt terug op deze Mac."
+            "value": "Copymunk start opnieuw en wist het databasebestand. Items die je na het verwijderen hebt bewaard, blijven behouden. Wat de verwijdering in je privédatabase in iCloud nog niet heeft bereikt, blijft daar staan en komt terug op deze Mac."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk uruchomi się ponownie i wyczyści plik bazy danych, więc usuniętych elementów nie da się odzyskać z tego Maca. To, do czego usuwanie nie dotarło w Twojej prywatnej bazie danych iCloud, pozostanie tam i wróci na tego Maca."
+            "value": "Copymunk uruchomi się ponownie i wyczyści plik bazy danych. Elementy zapisane po usunięciu danych zostaną zachowane. To, do czego usuwanie nie dotarło w Twojej prywatnej bazie danych iCloud, pozostanie tam i wróci na tego Maca."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Copymunk é reiniciado e limpa o arquivo do banco de dados, então os itens que você apagou não poderão ser recuperados neste Mac. O que a exclusão ainda não alcançou no seu banco de dados privado do iCloud continua lá e voltará para este Mac."
+            "value": "O Copymunk é reiniciado e limpa o arquivo do banco de dados. Os itens salvos depois da exclusão serão mantidos. O que a exclusão ainda não alcançou no seu banco de dados privado do iCloud continua lá e voltará para este Mac."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk перезапустится и очистит файл базы данных, чтобы удаленные элементы нельзя было восстановить с этого Mac. То, до чего удаление еще не дошло в Вашей частной базе данных iCloud, останется там и вернется на этот Mac."
+            "value": "Copymunk перезапустится и очистит файл базы данных. Элементы, сохраненные после удаления, останутся на месте. То, до чего удаление еще не дошло в Вашей частной базе данных iCloud, останется там и вернется на этот Mac."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk จะเริ่มการทำงานใหม่และล้างไฟล์ฐานข้อมูล เพื่อไม่ให้กู้คืนรายการที่คุณลบจาก Mac เครื่องนี้ได้ ส่วนข้อมูลในฐานข้อมูลส่วนตัวบน iCloud ที่การลบยังไปไม่ถึงจะยังคงอยู่ที่นั่นและจะกลับมายัง Mac เครื่องนี้"
+            "value": "Copymunk จะเริ่มการทำงานใหม่และล้างไฟล์ฐานข้อมูล รายการที่คุณบันทึกหลังจากการลบจะยังอยู่ ส่วนข้อมูลในฐานข้อมูลส่วนตัวบน iCloud ที่การลบยังไปไม่ถึงจะยังคงอยู่ที่นั่นและจะกลับมายัง Mac เครื่องนี้"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk yeniden başlar ve veritabanı dosyasını temizler; böylece sildiğiniz öğeler bu Mac’ten kurtarılamaz. iCloud özel veritabanınızda silme işleminin henüz ulaşmadığı içerikler orada kalır ve bu Mac’e geri gelir."
+            "value": "Copymunk yeniden başlar ve veritabanı dosyasını temizler. Silme işleminden sonra kaydettiğiniz öğeler korunur. iCloud özel veritabanınızda silme işleminin henüz ulaşmadığı içerikler orada kalır ve bu Mac’e geri gelir."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk sẽ khởi động lại và xóa sạch tệp cơ sở dữ liệu để các mục bạn đã xóa không thể khôi phục từ máy Mac này. Phần nào trong cơ sở dữ liệu riêng tư iCloud mà lệnh xóa chưa đến được sẽ vẫn ở đó và sẽ quay lại máy Mac này."
+            "value": "Copymunk sẽ khởi động lại và xóa sạch tệp cơ sở dữ liệu. Các mục bạn lưu sau khi xóa sẽ được giữ lại. Phần nào trong cơ sở dữ liệu riêng tư iCloud mà lệnh xóa chưa đến được sẽ vẫn ở đó và sẽ quay lại máy Mac này."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk 会重启并清除数据库文件，这样被删掉的条目就无法再从这台 Mac 上恢复。删除还没触及到的那部分会留在你的 iCloud 私有数据库里，并且会重新回到这台 Mac 上。"
+            "value": "Copymunk 会重启并清理数据库文件。删除之后保存的内容会保留。删除还没触及到的那部分会留在你的 iCloud 私有数据库里，并且会重新回到这台 Mac 上。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk 會重新啟動並清除資料庫檔案，讓你刪除的項目無法再從這台 Mac 復原。刪除尚未觸及的部分會留在你的 iCloud 私人資料庫中，並會再次回到這台 Mac。"
+            "value": "Copymunk 會重新啟動並清理資料庫檔案。刪除之後儲存的項目會保留。刪除尚未觸及的部分會留在你的 iCloud 私人資料庫中，並會再次回到這台 Mac。"
           }
         }
       }
@@ -25300,6 +25514,113 @@
           "stringUnit": {
             "state": "translated",
             "value": "同樣的刪除已排入佇列，將傳送到你的 iCloud 私人資料庫和你的其他 Mac。請讓 Copymunk 保持打開並維持登入 iCloud，直到傳送完畢——Copymunk 無法告訴你何時完成。"
+          }
+        }
+      }
+    },
+    "These backups may still contain your old history. Decide for yourself whether to delete them:\n%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قد لا تزال هذه النسخ الاحتياطية تحتوي على سجلّك القديم. قرّر بنفسك ما إذا كنت تريد حذفها:\n%@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Backups enthalten möglicherweise noch deinen alten Verlauf. Entscheide selbst, ob du sie löschen möchtest:\n%@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es posible que estas copias de seguridad aún contengan tu historial anterior. Decide tú si quieres eliminarlas:\n%@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces sauvegardes contiennent peut-être encore votre ancien historique. À vous de décider si vous voulez les supprimer :\n%@"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cadangan ini mungkin masih berisi riwayat lama Anda. Tentukan sendiri apakah Anda ingin menghapusnya:\n%@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questi backup potrebbero contenere ancora la vecchia cronologia. Decidi tu se eliminarli:\n%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次のバックアップには以前の履歴が残っている可能性があります。削除するかどうかはご自身で判断してください。\n%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 백업에는 이전 기록이 남아 있을 수 있습니다. 삭제할지는 직접 결정하십시오.\n%@"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze reservekopieën bevatten mogelijk nog je oude geschiedenis. Bepaal zelf of je ze wilt verwijderen:\n%@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te kopie zapasowe mogą nadal zawierać starą historię. Zdecyduj samodzielnie, czy chcesz je usunąć:\n%@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estes backups talvez ainda contenham seu histórico antigo. Decida você mesmo se quer apagá-los:\n%@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В этих резервных копиях могла остаться ваша старая история. Решите сами, удалять ли их:\n%@"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ข้อมูลสำรองเหล่านี้อาจยังมีประวัติเก่าของคุณอยู่ โปรดตัดสินใจเองว่าจะลบหรือไม่:\n%@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu yedekler hâlâ eski geçmişinizi içeriyor olabilir. Silip silmeyeceğinize kendiniz karar verin:\n%@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các bản sao lưu này có thể vẫn chứa lịch sử cũ của bạn. Hãy tự quyết định có xóa chúng hay không:\n%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些备份里可能还有旧历史，要不要删请自己决定：\n%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這些備份裡可能還有舊的歷史記錄，是否刪除請自行決定：\n%@"
           }
         }
       }
