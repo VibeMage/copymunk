@@ -18,11 +18,13 @@ public extension CopyoStore {
         _ = try context.fetchCount(FetchDescriptor<Pinboard>())
     }
 
-    /// 把每一条都真的取出来一次，溢出页坏了也查得出来。条目多时要花一会儿，
+    /// 把每一条和每个 Pinboard 都真的取出来一次，溢出页坏了也查得出来。条目多时要花一会儿，
     /// 所以不放在每次启动里，只在历史页取不出来、或者从「打不开」恢复时用
     static func checkEveryClipReadable(_ container: ModelContainer) throws {
         try checkReadable(container)
-        _ = try ModelContext(container).fetch(FetchDescriptor<ClipItem>())
+        let context = ModelContext(container)
+        _ = try context.fetch(FetchDescriptor<Pinboard>())
+        _ = try context.fetch(FetchDescriptor<ClipItem>())
     }
 
     /// 库所在的盘是不是写不下东西了。空间不足时好好的库也打不开，那时该做的是腾空间，不是换新库。

@@ -339,19 +339,23 @@ final class AppModel {
     /// 换一个就让各处的 `@Query` 重新取一遍，见 `LibraryReadCheck`
     private(set) var libraryEpoch = 0
     @ObservationIgnored private var lastLibraryCheck: Date?
+    @ObservationIgnored private var isCheckingLibrary = false
 
     /// 界面上的 `@Query` 报错了。它把失败显示成「一条都没有」，不管的话用户以为历史没了。
     ///
     /// 可能只是一时的（设备刚锁上、库正忙），所以过一秒用全新的 context 把每一条都读一遍再下结论。
-    /// 读得出来就让界面重取；十秒内又报错的不再重来，免得没完没了地重建界面
+    /// 读得出来就让界面重取。刚重取完又报错的，隔十秒再来，免得没完没了地重建界面
     func libraryReadFailed() async {
-        guard !isLibraryUnavailable, !launch.useDemoData, libraryFailure == nil,
-              lastLibraryCheck.map({ Date().timeIntervalSince($0) > 10 }) ?? true else { return }
-        lastLibraryCheck = Date()
+        // 正在复核时别处也报错的不用管：读得出来的话所有界面都会重取
+        guard !isLibraryUnavailable, !launch.useDemoData, libraryFailure == nil, !isCheckingLibrary else { return }
+        isCheckingLibrary = true
+        defer { isCheckingLibrary = false }
+        let isRepeat = lastLibraryCheck.map { Date().timeIntervalSince($0) < 10 } ?? false
         repeat {
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: .seconds(isRepeat ? 10 : 1))
             // 在后台时读不出来不能说明什么，等回到前台
         } while UIApplication.shared.applicationState == .background
+        lastLibraryCheck = Date()
         do {
             try CopyoStore.checkEveryClipReadable(container)
             libraryEpoch += 1

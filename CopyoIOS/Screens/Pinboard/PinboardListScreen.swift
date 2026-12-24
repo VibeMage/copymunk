@@ -49,6 +49,7 @@ struct PinboardListScreen: View {
             Text(String(localized: "Its clips go back to History and are not deleted."))
         }
         .task { applyDemoRouteOnce() }
+        .checksLibrary(after: _boards.fetchError)
     }
 
     // MARK: - 列表

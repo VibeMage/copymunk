@@ -121,6 +121,7 @@ struct SidebarView: View {
                 model.presentsNewPinboard = true
             }
         }
+        .checksLibrary(after: _boards.fetchError ?? _changeProbe.fetchError)
     }
 
     private var isHistoryAllSelected: Bool { selection == .history(nil) }

@@ -32,6 +32,8 @@ struct RootView: View {
                     splitLayout
                 }
             }
+            // 历史、Pinboard、侧栏的 `@Query` 都在里面，一起重取
+            .id(model.libraryEpoch)
             .overlay(alignment: .bottom) {
                 ToastOverlay(center: model.toast, isTyping: isTyping)
             }
