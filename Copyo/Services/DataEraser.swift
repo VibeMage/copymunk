@@ -10,6 +10,9 @@ enum DataEraser {
     static let pendingScrubKey = "pendingStoreScrub"
     /// 刚擦过一次，下次启动要给用户一句交代（应用会自己重启，不说的话像崩了）
     static let justErasedKey = "justErasedAll"
+    /// 刚才那次擦除没清干净同步文件夹。重启会丢掉进程里的结果，而同步这时已经关了，
+    /// 面板和设置页都不会再提，所以要带到重启后的弹窗里说
+    static let syncFolderUnreachableKey = "justErasedSyncFolderUnreachable"
     /// 擦除时这次会话正挂着 CloudKit 镜像：删除已经排进导出队列，但我们无从知道它
     /// 什么时候推完。置位期间设置页挂一行说明，从 iCloud 切走时也换一段更重的提示。
     static let cloudWipePendingKey = "cloudWipePending"
@@ -122,8 +125,6 @@ enum DataEraser {
             app.monitor.start()
             return Result(outcome: .failed)
         }
-        // 同步文件夹里的图片按内容哈希命名，条目一删就再也算不出来，先留一份
-        let imageHashes = Set(items.compactMap(\.imageHash))
         for item in items { context.delete(item) }
         // 这两次 save 绝不能用 try? 吞掉。既有的「清空历史记录」那样写没问题，那里
         // 最坏就是「没清掉」；这里失败的话行还原样在盘上、也还在用户的 iCloud 私有
@@ -152,7 +153,7 @@ enum DataEraser {
         var result = Result(outcome: .relaunching)
         // 同步文件夹要在关掉同步之前清：eraseExportedSnapshot 自己会判 mode
         if SyncMode.current == .folder {
-            let folder = app.syncService.eraseExportedSnapshot(extraImageHashes: imageHashes)
+            let folder = app.syncService.eraseExportedSnapshot()
             result.syncFolderUnreachable = folder == .noAccess
             // 快照协议没有删除动作：别的 Mac 下一轮会把它们的全部历史重新送过来，
             // 按完「删除所有数据」30 秒就被填回去。所以擦除同时把文件夹同步关掉。
@@ -191,11 +192,14 @@ enum DataEraser {
         // justErased 只在真要重启的那条路上置位：另外两条路当场就弹了结果对话框，
         // 再置位的话下次启动会重复弹一遍「已全部删除」。
         defaults.set(true, forKey: justErasedKey)
+        defaults.set(result.syncFolderUnreachable, forKey: syncFolderUnreachableKey)
                 defaults.set(true, forKey: pendingScrubKey)
         guard PasteService.relaunch(arguments: ["-showSettings",
                                                 "-settingsTab", String(SettingsTab.history.rawValue)]) else {
             // 标记留着不清：下次启动——用户自己退出再打开也算——照样把库文件清掉。
             // 这一步幂等，清掉反而等于把唯一的文件级清除永久取消。
+            // 同步文件夹那句例外：这条路当场就弹结果对话框说了，下次启动不再重复。
+            defaults.set(false, forKey: syncFolderUnreachableKey)
             result.outcome = .relaunchFailed
             return result
         }

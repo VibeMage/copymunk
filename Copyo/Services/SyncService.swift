@@ -1,5 +1,6 @@
 import AppKit
 import CopyoCore
+import os
 import SwiftData
 
 /// 通过 iCloud Drive 文件夹在多台 Mac 之间同步剪贴板历史。
@@ -14,11 +15,16 @@ final class SyncService {
 
     private static let deviceIDKey = "syncDeviceID"
     private static let cursorsKey = "syncCursors"
+    /// 每台设备「不早于游标、已经处理过」的条目，见 importSnapshots
+    private static let handledKey = "syncHandledAtCursor"
     private static let pastDeviceIDsKey = "syncPastDeviceIDs"
 
+    private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Copymunk", category: "FolderSync")
+
 #if APPSTORE
-    /// 当前计时器正在同步的目录，用于识别「用户中途换了文件夹」
-    private var activeRoot: URL?
+    /// 当前计时器正在用的书签，用于识别「用户中途换了文件夹」。比书签而不是比解析结果：
+    /// 解析可能会去挂载网络盘，连不上时要等很久
+    private var activeBookmark: Data?
 #endif
 
     init(context: ModelContext) {
@@ -59,40 +65,31 @@ final class SyncService {
     /// 上次同步成功的时间（timeIntervalSince1970），设置页用 @AppStorage 直接读。
     /// 两种构建都记：直接分发版的同步页也收敛成「路径 + 状态行」（第八节第 16 条），要显示「已同步 · 3 分钟前」
     static let lastSyncedAtKey = "syncLastSyncedAt"
-
-#if APPSTORE
-    /// 沙盒里进程只能访问用户亲自选过的目录，路径字符串一律无效。
-    /// 设置页用 NSOpenPanel 取得授权后存下安全作用域书签，这里再解析回 URL。
-    static let bookmarkKey = "syncFolderBookmark"
     /// 上次同步失败的原因，空串表示没有失败
     static let lastErrorKey = "syncLastError"
 
-    /// 沙盒同步的失败几乎只有一种：目录访问权没了（文件夹被删、外置卷未挂载、
-    /// iCloud 条目被清理、书签彻底失效）。这类失败完全静默，不记下来的话
-    /// 设置页会一直显示「同步正常」，而实际上一个字节都没写出去。
+    /// 同步失败是完全静默的，不记下来的话设置页会一直显示「同步正常」，
+    /// 而实际上可能一个字节都没写出去。
     enum SyncFailure: String {
+        /// 目录够不着或没有权限：文件夹被删、卷没挂载、目录只读、书签失效
         case noAccess
+        /// 目录够得着，但这一轮没做完：盘满、本机库存不进去、别的设备的快照读不出来
+        case incomplete
+
+        init(_ error: Error) {
+            switch (error as? CocoaError)?.code {
+            case .fileNoSuchFile?, .fileReadNoSuchFile?, .fileReadNoPermission?,
+                 .fileWriteNoPermission?, .fileWriteVolumeReadOnly?:
+                self = .noAccess
+            default:
+                self = .incomplete
+            }
+        }
     }
 
-    static var syncRoot: URL? {
-        guard let data = UserDefaults.standard.data(forKey: bookmarkKey) else { return nil }
-        var isStale = false
-        guard let url = try? URL(resolvingBookmarkData: data,
-                                 options: [.withSecurityScope],
-                                 relativeTo: nil,
-                                 bookmarkDataIsStale: &isStale) else { return nil }
-        // 书签能解析不代表还能访问：拿不到安全作用域时必须报告「没有同步目录」，
-        // 否则设置页会永远显示旧路径 + 开着的开关，而每一轮同步都在这里静默退出。
-        guard url.startAccessingSecurityScopedResource() else { return nil }
-        defer { url.stopAccessingSecurityScopedResource() }
-        // 目录被改名或移动后书签会变「陈旧」：趁现在还能解析，立刻换成新书签，
-        // 否则下次启动就彻底失去访问权，用户得重新选一遍文件夹。
-        if isStale, let refreshed = try? url.bookmarkData(options: .withSecurityScope,
-                                                          includingResourceValuesForKeys: nil,
-                                                          relativeTo: nil) {
-            UserDefaults.standard.set(refreshed, forKey: bookmarkKey)
-        }
-        return url
+    /// 最近一轮的失败原因，nil 表示成功（或还没同步过）
+    static var lastFailure: SyncFailure? {
+        UserDefaults.standard.string(forKey: lastErrorKey).flatMap(SyncFailure.init(rawValue:))
     }
 
     private static func recordSuccess() {
@@ -109,11 +106,48 @@ final class SyncService {
         guard defaults.string(forKey: lastErrorKey) != failure.rawValue else { return }
         defaults.set(failure.rawValue, forKey: lastErrorKey)
     }
-#else
-    private static func recordSuccess() {
-        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: lastSyncedAtKey)
+
+    /// 只记错误域和代码：userInfo 里可能带着路径，Core Data 的还可能带着条目正文
+    private static func log(_ step: StaticString, _ error: Error) -> SyncFailure {
+        let nsError = error as NSError
+        logger.error("Sync \(step, privacy: .public) failed: \(nsError.domain, privacy: .public) \(nsError.code, privacy: .public)")
+        return SyncFailure(error)
     }
 
+#if APPSTORE
+    /// 沙盒里进程只能访问用户亲自选过的目录，路径字符串一律无效。
+    /// 设置页用 NSOpenPanel 取得授权后存下安全作用域书签，这里再解析回 URL。
+    static let bookmarkKey = "syncFolderBookmark"
+
+    static var syncRoot: URL? { resolveRoot() }
+
+    /// 用户选过目录没有。选过但眼下解析不出来（卷没挂上）是「够不着」，不是「没选」
+    static var hasChosenFolder: Bool { UserDefaults.standard.data(forKey: bookmarkKey) != nil }
+
+    /// - Parameter unattended: 不是用户触发的。只看卷挂上没有，不替用户去挂载、也不弹登录框，
+    ///   否则连不上的网络盘会卡住主线程
+    static func resolveRoot(unattended: Bool = false) -> URL? {
+        guard let data = UserDefaults.standard.data(forKey: bookmarkKey) else { return nil }
+        var isStale = false
+        guard let url = try? URL(resolvingBookmarkData: data,
+                                 options: unattended ? [.withSecurityScope, .withoutMounting, .withoutUI]
+                                                     : [.withSecurityScope],
+                                 relativeTo: nil,
+                                 bookmarkDataIsStale: &isStale) else { return nil }
+        // 书签能解析不代表还能访问：拿不到安全作用域时必须报告「没有同步目录」，
+        // 否则设置页会永远显示旧路径 + 开着的开关，而每一轮同步都在这里静默退出。
+        guard url.startAccessingSecurityScopedResource() else { return nil }
+        defer { url.stopAccessingSecurityScopedResource() }
+        // 目录被改名或移动后书签会变「陈旧」：趁现在还能解析，立刻换成新书签，
+        // 否则下次启动就彻底失去访问权，用户得重新选一遍文件夹。
+        if isStale, let refreshed = try? url.bookmarkData(options: .withSecurityScope,
+                                                          includingResourceValuesForKeys: nil,
+                                                          relativeTo: nil) {
+            UserDefaults.standard.set(refreshed, forKey: bookmarkKey)
+        }
+        return url
+    }
+#else
     /// 同步目录的父目录：默认 iCloud Drive。设置里填了自定义路径时，那个路径本身
     /// 就是同步目录（不再往下加一层 `Copyo/`），这种情况返回 nil。
     static var syncContainer: URL? {
@@ -141,6 +175,11 @@ final class SyncService {
 
     static var isAvailable: Bool { syncRoot != nil }
 
+#if !APPSTORE
+    /// 直接分发版有默认目录，不存在「没选」
+    static let hasChosenFolder = true
+#endif
+
     /// 只有「文件夹」这一种同步方式会用到本服务；关闭与 iCloud 方式下计时器必须停住，
     /// 否则 iCloud 同步的删除刚生效就会被快照重新导入回来。
     ///
@@ -156,18 +195,17 @@ final class SyncService {
 
     func updateActivation() {
 #if APPSTORE
-        let root = Self.syncRoot
+        let bookmark = UserDefaults.standard.data(forKey: Self.bookmarkKey)
         // 用户换了同步文件夹时必须重启计时器：start() 在计时器已存在时直接返回，
         // 否则新目录要等到下一个 30s 周期才生效。
-        if timer != nil, root != activeRoot {
+        if timer != nil, bookmark != activeBookmark {
             stop()
         }
-        activeRoot = root
-        let available = root != nil
-#else
-        let available = Self.isAvailable
+        activeBookmark = bookmark
 #endif
-        if isEnabled && available {
+        // 目录眼下够不着也要起计时器：网络盘、外置盘常常比 App 晚挂上，每轮再看一眼，
+        // 挂上了自己恢复。够不着的那几轮由 syncNow 记成失败，不会显示正常
+        if isEnabled && Self.hasChosenFolder {
             start()
         } else {
             stop()
@@ -179,7 +217,7 @@ final class SyncService {
         syncNow()
         let t = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.syncNow()
+                self?.syncNow(unattended: true)
             }
         }
         RunLoop.main.add(t, forMode: .common)
@@ -191,10 +229,11 @@ final class SyncService {
         timer = nil
     }
 
-    func syncNow() {
-        guard isEnabled else { return }
+    /// - Parameter unattended: 计时器或设置页自动刷新触发，不去挂载卷，见 resolveRoot
+    func syncNow(unattended: Bool = false) {
+        guard isEnabled, Self.hasChosenFolder else { return }
 #if APPSTORE
-        guard let picked = Self.syncRoot else {
+        guard let picked = Self.resolveRoot(unattended: unattended) else {
             Self.recordFailure(.noAccess)
             return
         }
@@ -214,16 +253,24 @@ final class SyncService {
             root = SyncFolderLayout.prepareRoot(in: container)
         } else {
             // 设置里填了自定义目录：那个路径本身就是同步目录，名字由用户定，不改
-            guard let custom = Self.syncRoot else { return }
+            guard let custom = Self.syncRoot else {
+                Self.recordFailure(.noAccess)
+                return
+            }
             root = custom
             try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         }
 #endif
         let assets = root.appendingPathComponent("assets", isDirectory: true)
         try? FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
-        exportSnapshot(to: root, assets: assets)
-        importSnapshots(from: root, assets: assets)
-        Self.recordSuccess()
+        // 导出失败也照样导入：目录只读时别的设备的内容仍然进得来
+        let failures = exportSnapshot(to: root, assets: assets) + importSnapshots(from: root, assets: assets)
+        if failures.isEmpty {
+            Self.recordSuccess()
+        } else {
+            // 两种都有时先说目录够不着，那是用户能处理的
+            Self.recordFailure(failures.contains(.noAccess) ? .noAccess : .incomplete)
+        }
     }
 
     // MARK: - 快照格式
@@ -265,17 +312,28 @@ final class SyncService {
 
     // MARK: - 导出
 
-    private func exportSnapshot(to root: URL, assets: URL) {
+    /// - Returns: 这一轮没写成的原因，空数组表示全部写出
+    private func exportSnapshot(to root: URL, assets: URL) -> [SyncFailure] {
+        var failures: [SyncFailure] = []
         var descriptor = FetchDescriptor<ClipItem>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         descriptor.fetchLimit = 500
-        guard let items = try? context.fetch(descriptor) else { return }
+        let items: [ClipItem]
+        do { items = try context.fetch(descriptor) } catch { return [Self.log("export fetch", error)] }
         let pinboards = (try? context.fetch(FetchDescriptor<Pinboard>())) ?? []
 
-        let syncItems: [SyncItem] = items.map { item in
+        // 快照里的时间只到秒，旧版本又用「createdAt > 游标」过滤：导出之后同一秒里再复制的内容
+        // 会和 exportedAt 相等，永远被滤掉。所以只导出到上一整秒为止，这一秒里的留给下一轮。
+        // 时间比现在还晚的不动：那是从时钟偏快的设备导入来的，不是正在发生的这一秒
+        let now = Date()
+        let currentSecond = Date(timeIntervalSince1970: now.timeIntervalSince1970.rounded(.down))
+        let settled = items.filter { $0.createdAt < currentSecond || $0.createdAt > now }
+
+        let syncItems: [SyncItem] = settled.map { item in
             if item.kind == .image, let hash = item.imageHash {
                 let assetURL = assets.appendingPathComponent("\(hash).png")
                 if !FileManager.default.fileExists(atPath: assetURL.path), let data = item.imageData {
-                    try? data.write(to: assetURL)
+                    // 原子写：写到一半失败会留下半张图，下一轮看到文件已存在就不再重写
+                    do { try data.write(to: assetURL, options: .atomic) } catch { failures.append(Self.log("image write", error)) }
                 }
             }
             return SyncItem(identity: Self.identity(of: item),
@@ -292,14 +350,18 @@ final class SyncService {
         }
 
         let snapshot = SyncSnapshot(deviceID: Self.deviceID,
-                                    exportedAt: Date(),
+                                    exportedAt: currentSecond.addingTimeInterval(-1),
                                     pinboards: pinboards.map(\.name),
                                     items: syncItems)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        guard let data = try? encoder.encode(snapshot) else { return }
         let target = root.appendingPathComponent("device-\(Self.deviceID).json")
-        try? data.write(to: target, options: .atomic)
+        do {
+            try encoder.encode(snapshot).write(to: target, options: .atomic)
+        } catch {
+            failures.append(Self.log("snapshot write", error))
+        }
+        return failures
     }
 
     /// 「删除所有数据」对同步文件夹的收尾结果
@@ -313,18 +375,17 @@ final class SyncService {
         case noAccess
     }
 
-    /// 删掉本机写进同步文件夹的快照，以及这些快照引用到的图片。
+    /// 删掉本机写进同步文件夹的快照，以及没有别的设备在用的图片。
     ///
-    /// 只删本机自己的那几份（当前标识 + 用过的旧标识）：别的设备的 device-*.json 是
+    /// 只删本机自己的那几份快照（当前标识 + 用过的旧标识）：别的设备的 device-*.json 是
     /// 人家的数据，删了对方下一轮还会原样写回来。所以同步文件夹永远不可能被这个按钮
     /// 清干净，确认框必须照实说。
     ///
-    /// 图片哈希取自快照文件本身而不是本地行：被 trimHistory 清掉过的老图片在库里
-    /// 已经没有对应条目，只有快照里还记着它们的哈希——只按本地行算会漏掉绝大多数。
-    /// assets/ 是按内容哈希命名、多台设备共用的，所以这里可能删掉别的设备也引用着的
-    /// 那一份；对方下一轮 exportSnapshot 的 fileExists 判断会把它重新写出来，而导入端的
-    /// 游标已经改成「资产缺失就不前进」，所以不会有设备因此永久丢图。
-    func eraseExportedSnapshot(extraImageHashes: Set<String>) -> EraseResult {
+    /// 图片不能按「本机快照 + 本机库」里的哈希去删：早先删卡、清空、超过上限被清走的图，
+    /// 两边都没有记录了，文件却还在。所以反过来，凡是没有别的设备快照引用的都删。
+    /// 别的设备正要引用、快照却还没同步到这里的那一张可能被误删；对方下一轮 exportSnapshot
+    /// 的 fileExists 判断会重新写出来，导入端的游标也停在它之前，不会永久丢图。
+    func eraseExportedSnapshot() -> EraseResult {
         guard SyncMode.current == .folder else { return .notApplicable }
         let fileManager = FileManager.default
         let roots: [URL]
@@ -354,21 +415,32 @@ final class SyncService {
                 reachedAll = false
                 continue
             }
-            var hashes = extraImageHashes
-            let assets = root.appendingPathComponent("assets", isDirectory: true)
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
+            var inUse: Set<String> = []
+            var knowsInUse = true
             for file in files where file.lastPathComponent.hasPrefix("device-") && file.pathExtension == "json" {
                 let name = file.lastPathComponent
-                guard mine.contains(where: { name.contains($0) }) else { continue }
-                if let data = try? Data(contentsOf: file),
-                   let snapshot = try? decoder.decode(SyncSnapshot.self, from: data) {
-                    hashes.formUnion(snapshot.items.compactMap(\.imageHash))
+                if mine.contains(where: { name.contains($0) }) {
+                    do { try fileManager.removeItem(at: file) } catch { reachedAll = false }
+                } else if let data = try? Data(contentsOf: file),
+                          let snapshot = try? decoder.decode(SyncSnapshot.self, from: data) {
+                    inUse.formUnion(snapshot.items.compactMap(\.imageHash))
+                } else {
+                    knowsInUse = false
                 }
-                try? fileManager.removeItem(at: file)
             }
-            for hash in hashes {
-                try? fileManager.removeItem(at: assets.appendingPathComponent("\(hash).png"))
+            let assets = root.appendingPathComponent("assets", isDirectory: true)
+            guard fileManager.fileExists(atPath: assets.path) else { continue }
+            // 有一份别人的快照读不出来，就不知道哪些图还有人用：宁可留着并报出来，也不能误删
+            guard knowsInUse,
+                  let images = try? fileManager.contentsOfDirectory(at: assets, includingPropertiesForKeys: nil) else {
+                reachedAll = false
+                continue
+            }
+            for image in images where Self.isExportedImage(image)
+                && !inUse.contains(image.deletingPathExtension().lastPathComponent) {
+                do { try fileManager.removeItem(at: image) } catch { reachedAll = false }
             }
         }
         guard reachedAll else {
@@ -380,28 +452,61 @@ final class SyncService {
         return .erased
     }
 
+    /// `<SHA-256>.png`。用户自己放进 assets/ 的文件不归我们删
+    private static func isExportedImage(_ url: URL) -> Bool {
+        let hash = url.deletingPathExtension().lastPathComponent
+        return url.pathExtension == "png" && hash.count == 64 && hash.allSatisfy(\.isHexDigit)
+    }
+
     // MARK: - 导入合并
 
-    private func importSnapshots(from root: URL, assets: URL) {
-        guard let files = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return }
+    /// - Returns: 这一轮没导入成的原因，空数组表示没有出错（图片还没到、留给下一轮的不算）
+    private func importSnapshots(from root: URL, assets: URL) -> [SyncFailure] {
+        var failures: [SyncFailure] = []
+        let files: [URL]
+        do {
+            files = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+        } catch {
+            return [Self.log("folder read", error)]
+        }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
 
         var cursors = (UserDefaults.standard.dictionary(forKey: Self.cursorsKey) as? [String: Double]) ?? [:]
+        // 旧版本写的快照，exportedAt 那一秒可能没写全，所以等于游标的也要看。但光靠内容查重不够：
+        // 用户在本机删掉的条目会每轮都跑回来（对方离线、快照不再变时尤其如此），得记住哪些处理过。
+        // 刚升级、还没有这份记录时，那一秒里本机没有的条目会补进来一次
+        var handled = (UserDefaults.standard.dictionary(forKey: Self.handledKey) as? [String: [String: Double]]) ?? [:]
         var localIdentities: Set<String>? // 惰性构建，多数轮询没有新内容
+        // 导入写进一次性的 context，存不进去就整个丢掉，下一轮重来。不写进共用的 context：
+        // 失败后得撤掉插入的对象，而 rollback 会连带丢掉面板那边没存的改动。
+        // autosave 必须关：实测保存失败约 14 秒后它会自己重试，把每条写成两份
+        let importContext = ModelContext(context.container)
+        importContext.autosaveEnabled = false
         // 不只跳过当前标识：本机换过 UUID 时那份孤儿快照也是自己的
         let mine = Self.knownDeviceIDs
 
         for file in files where file.lastPathComponent.hasPrefix("device-") && file.pathExtension == "json" {
             let name = file.lastPathComponent
-            guard !mine.contains(where: { name.contains($0) }),
-                  let data = try? Data(contentsOf: file),
-                  let snapshot = try? decoder.decode(SyncSnapshot.self, from: data) else { continue }
+            guard !mine.contains(where: { name.contains($0) }) else { continue }
+            let snapshot: SyncSnapshot
+            do {
+                snapshot = try decoder.decode(SyncSnapshot.self, from: Data(contentsOf: file))
+            } catch CocoaError.fileReadNoSuchFile {
+                continue // 列目录之后对方刚好删掉了
+            } catch {
+                // 目录已经列出来了，读不了的只是这一份：没有权限也不算目录够不着，重选文件夹解决不了
+                _ = Self.log("snapshot read", error)
+                failures.append(.incomplete)
+                continue
+            }
 
             let cursor = cursors[snapshot.deviceID].map { Date(timeIntervalSince1970: $0) } ?? .distantPast
-            let fresh = snapshot.items.filter { $0.createdAt > cursor }
+            var seen = handled[snapshot.deviceID] ?? [:]
+            let fresh = snapshot.items.filter { $0.createdAt >= cursor && seen[Self.handledID(of: $0)] == nil }
             guard !fresh.isEmpty else {
                 advance(&cursors, snapshot)
+                handled[snapshot.deviceID] = seen.filter { $0.value >= cursors[snapshot.deviceID] ?? 0 }
                 continue
             }
 
@@ -411,9 +516,11 @@ final class SyncService {
             }
 
             var oldestSkipped: Date?
-            for remote in fresh where localIdentities?.contains(remote.identity) == false {
-                if insert(remote, assets: assets) {
+            for remote in fresh {
+                if localIdentities?.contains(remote.identity) == true
+                    || insert(remote, assets: assets, into: importContext) {
                     localIdentities?.insert(remote.identity)
+                    seen[Self.handledID(of: remote)] = remote.createdAt.timeIntervalSince1970
                 } else {
                     // 图片资产还没同步下来。以前这里写「等下一轮」，其实等不到：游标照样
                     // 被推到 exportedAt，下一轮 `createdAt > cursor` 就把它滤掉了，这张图
@@ -422,10 +529,23 @@ final class SyncService {
                 }
             }
             advance(&cursors, snapshot, notBeyond: oldestSkipped)
+            handled[snapshot.deviceID] = seen.filter { $0.value >= cursors[snapshot.deviceID] ?? 0 }
         }
 
-        UserDefaults.standard.set(cursors, forKey: Self.cursorsKey)
-        try? context.save()
+        // 先落盘再写游标：反过来的话保存一失败，这批条目就被当成导入过，再也进不来
+        do {
+            try importContext.save()
+            UserDefaults.standard.set(cursors, forKey: Self.cursorsKey)
+            UserDefaults.standard.set(handled, forKey: Self.handledKey)
+        } catch {
+            failures.append(Self.log("import save", error))
+        }
+        return failures
+    }
+
+    /// 带上时间：对方重新复制同一内容会更新 createdAt，那算新的一条
+    private static func handledID(of item: SyncItem) -> String {
+        "\(item.identity)@\(Int(item.createdAt.timeIntervalSince1970))"
     }
 
     /// 游标只许前进：旧快照的导出时间更早，直接覆盖会把游标拉回去，下一轮就得白扫一遍全表。
@@ -443,7 +563,7 @@ final class SyncService {
 
     /// - Returns: false 表示这条依赖的图片资产还不在，本轮没有插入
     @discardableResult
-    private func insert(_ remote: SyncItem, assets: URL) -> Bool {
+    private func insert(_ remote: SyncItem, assets: URL, into context: ModelContext) -> Bool {
         let kind = ClipKind(rawValue: remote.kindRaw) ?? .text
         var imageData: Data?
         if kind == .image, let hash = remote.imageHash {
@@ -462,13 +582,13 @@ final class SyncService {
         item.createdAt = remote.createdAt
         item.imageHash = remote.imageHash
         if let boardName = remote.pinboardName {
-            item.pinboard = findOrCreatePinboard(named: boardName)
+            item.pinboard = findOrCreatePinboard(named: boardName, in: context)
         }
         context.insert(item)
         return true
     }
 
-    private func findOrCreatePinboard(named name: String) -> Pinboard {
+    private func findOrCreatePinboard(named name: String, in context: ModelContext) -> Pinboard {
         let boards = (try? context.fetch(FetchDescriptor<Pinboard>())) ?? []
         if let existing = boards.first(where: { $0.name == name }) {
             return existing

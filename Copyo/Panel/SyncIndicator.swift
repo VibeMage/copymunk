@@ -14,6 +14,8 @@ enum SyncIndicator: Equatable {
     /// 同步开着但还没选目录：是「未配置」不是「出错」，用灰色，不用橙色
     case folderUnset
     case folderNeedsAttention
+    /// 目录够得着，但最近一轮没同步完（盘满、本机库存不进去等）
+    case folderIncomplete
 
     /// 读的是 UserDefaults 与文件系统（沙盒版要解析书签），只在面板呼出时算一次，不放进 body。
     @MainActor
@@ -31,14 +33,16 @@ enum SyncIndicator: Equatable {
             return active && containerError.isEmpty ? .icloudOK : .icloudNeedsAttention
         case .folder:
 #if APPSTORE
-            if SyncService.syncRoot != nil { return .folderOK }
-            let lostAccess = UserDefaults.standard.string(forKey: SyncService.lastErrorKey)
-                == SyncService.SyncFailure.noAccess.rawValue
-            return lostAccess ? .folderNeedsAttention : .folderUnset
-#else
-            // 直接分发版默认走 iCloud Drive，不存在「没选目录」；目录够不着就是需要处理
-            return SyncService.isAvailable ? .folderOK : .folderNeedsAttention
+            guard SyncService.hasChosenFolder else { return .folderUnset }
 #endif
+            // 目录在不等于写得进去（只读、盘满），所以先看最近一轮的结果；已知够不着时也不必再碰
+            // 文件系统——解析书签可能会去挂载连不上的网络盘，卡住面板呼出
+            switch SyncService.lastFailure {
+            case .noAccess?: return .folderNeedsAttention
+            case .incomplete?: return .folderIncomplete
+            // 直接分发版默认走 iCloud Drive，不存在「没选目录」；目录够不着就是需要处理
+            case nil: return SyncService.isAvailable ? .folderOK : .folderNeedsAttention
+            }
         }
     }
 
@@ -50,6 +54,7 @@ enum SyncIndicator: Equatable {
         case .folderOK: String(localized: "Shared folder is in sync")
         case .folderUnset: String(localized: "No sync folder selected")
         case .folderNeedsAttention: String(localized: "Choose the sync folder again")
+        case .folderIncomplete: String(localized: "Not synced yet")
         }
     }
 }
@@ -70,7 +75,7 @@ struct SyncIndicatorIcon: View {
             symbol("folder", CopyoTheme.success)
         case .folderUnset:
             symbol("folder.badge.questionmark", CopyoTheme.labelSecondary)
-        case .folderNeedsAttention:
+        case .folderNeedsAttention, .folderIncomplete:
             symbol("folder", CopyoTheme.warning)
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: "exclamationmark.circle.fill")

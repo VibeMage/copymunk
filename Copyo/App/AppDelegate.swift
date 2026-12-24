@@ -171,6 +171,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UserDefaults.standard.set(false, forKey: DataEraser.justErasedKey)
             let done = NSAlert()
             done.messageText = String(localized: "Everything on this Mac was deleted.")
+            if UserDefaults.standard.bool(forKey: DataEraser.syncFolderUnreachableKey) {
+                UserDefaults.standard.set(false, forKey: DataEraser.syncFolderUnreachableKey)
+                done.informativeText = String(localized: "Copymunk could not reach your sync folder, so the copy there was not deleted. Choose the folder again in Settings, or delete it yourself.")
+            }
             NSApp.activate(ignoringOtherApps: true)
             done.runModal()
         }
