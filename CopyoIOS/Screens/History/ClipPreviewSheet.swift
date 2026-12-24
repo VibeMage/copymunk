@@ -9,6 +9,7 @@ struct ClipPreviewSheet: View {
     let item: ClipItem
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         StoredClip(item: item, onGone: { dismiss() }) {
@@ -21,7 +22,11 @@ struct ClipPreviewSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack(spacing: 6) {
+                    // 大字号下角标占掉大半行，来源和时间换到下一行，否则会被挤得一个词断成几截
+                    let layout = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                        : AnyLayout(HStackLayout(spacing: 6))
+                    layout {
                         KindBadge(item: item)
                         Text(verbatim: "\(item.sourceDisplayName) · \(item.absoluteTime)")
                             .font(CopyoTheme.Fonts.meta)

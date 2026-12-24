@@ -7,6 +7,9 @@ import SwiftUI
 struct ClipDetailPreview: View {
     let item: ClipItem
 
+    /// 辅助功能字号下各处的「只排一行」都放开：详情页是看全文的地方，一行放不下几个字
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     /// 去过色的富文本。解码很贵，只在换条目、或这条被原地改过之后重做，见 `decodeRichText()`
     @State private var richText: AttributedString?
 
@@ -49,12 +52,16 @@ struct ClipDetailPreview: View {
     // MARK: - 头部
 
     private var header: some View {
-        HStack(spacing: 6) {
+        // 大字号下角标占掉大半行，来源和时间换到下一行，与卡片的头部一致
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 6))
+        return layout {
             KindBadge(item: item)
             Text(verbatim: "\(item.sourceDisplayName) · \(item.relativeTime)")
                 .font(CopyoTheme.Fonts.meta)
                 .foregroundStyle(CopyoTheme.labelSecondary)
-                .lineLimit(1)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 // 放大档位下这一行同样会顶出去，缩到 0.8 是全项目统一的下限（为法语定的）
                 .minimumScaleFactor(0.8)
                 .truncationMode(.tail)
@@ -155,7 +162,7 @@ struct ClipDetailPreview: View {
                 Text(domain)
                     .font(.subheadline)
                     .foregroundStyle(CopyoTheme.accent)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                     .minimumScaleFactor(0.8)
             }
             if let url = item.linkURL {
@@ -194,9 +201,9 @@ struct ClipDetailPreview: View {
                         .font(.system(.footnote, design: .monospaced))
                         .fontWeight(index == 0 ? .semibold : .regular)
                         .foregroundStyle(index == 0 ? CopyoTheme.label : CopyoTheme.labelSecondary)
-                        .lineLimit(1)
                         // `hsl(36 100% 52%)` 十七个等宽字符，放大档位下比整行还宽。
-                        // `WrappingHStack` 会把它夹到行宽，这里再让文字自己缩回去
+                        // `WrappingHStack` 会把它夹到行宽，缩到 0.8 还放不下就折行
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                         .minimumScaleFactor(0.8)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
@@ -242,7 +249,7 @@ struct ClipDetailPreview: View {
             Text(item.displayTitle)
                 .font(.system(.body, weight: .semibold))
                 .foregroundStyle(CopyoTheme.label)
-                .lineLimit(2)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 .truncationMode(.middle)
             HStack(spacing: 3) {
                 Image(systemName: "desktopcomputer")
@@ -480,7 +487,7 @@ private struct WrappingHStack: Layout {
         for row in rows {
             var x = bounds.minX
             for index in row.indices {
-                let size = Self.clamped(subviews[index].sizeThatFits(.unspecified), to: bounds.width)
+                let size = Self.size(of: subviews[index], in: bounds.width)
                 subviews[index].place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2),
                                       proposal: ProposedViewSize(size))
                 x += size.width + spacing
@@ -490,9 +497,12 @@ private struct WrappingHStack: Layout {
     }
 
     /// 放大档位下单个胶囊的理想宽度会超过整行。不夹一下的话它会按理想宽度摆出去、
-    /// 直接被裁到预览块外面；夹到行宽之后它独占一行，再由文字的 `minimumScaleFactor` 往回缩。
-    private static func clamped(_ size: CGSize, to maxWidth: CGFloat) -> CGSize {
-        CGSize(width: min(size.width, maxWidth), height: size.height)
+    /// 直接被裁到预览块外面；所以按行宽重新量一次，让它独占一行、折行后要多高给多高。
+    private static func size(of subview: LayoutSubview, in maxWidth: CGFloat) -> CGSize {
+        let ideal = subview.sizeThatFits(.unspecified)
+        guard ideal.width > maxWidth else { return ideal }
+        let fitted = subview.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil))
+        return CGSize(width: min(fitted.width, maxWidth), height: fitted.height)
     }
 
     private struct Row {
@@ -505,7 +515,7 @@ private struct WrappingHStack: Layout {
         var rows: [Row] = []
         var current = Row()
         for index in subviews.indices {
-            let size = Self.clamped(subviews[index].sizeThatFits(.unspecified), to: maxWidth)
+            let size = Self.size(of: subviews[index], in: maxWidth)
             let needed = current.indices.isEmpty ? size.width : current.width + spacing + size.width
             if !current.indices.isEmpty, needed > maxWidth {
                 rows.append(current)

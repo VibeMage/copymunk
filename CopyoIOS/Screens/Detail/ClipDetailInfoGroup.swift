@@ -180,7 +180,9 @@ private struct InfoRow<Value: View>: View {
                 // 不是只有放大档位才会碰到的事。
                 // 这两个值头尾都认得出来（「工作 · 需求文档」掐成「工作 …」就只剩前半句），
                 // 所以掐中间比掐尾巴留得多。
-                .lineLimit(1)
+                // 辅助功能字号下标题和值本来就上下排，行高也不再是 44，值就完整折行：
+                // 一行只放得下十来个字，掐掉的时间、板名别处看不到
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 .truncationMode(.middle)
                 // 先缩到 0.8 再截断：放大档位下宁可小一号，也好过少给几个字。
                 // 0.8 是全项目统一的下限
