@@ -34,7 +34,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     private let panel: SlidePanel
     private let pasteService: PasteService
     private let container: ModelContainer
-    /// 这一次打开面板期间删掉的卡，⌘Z 从最近的一张起逐张撤回；每次呼出时清空
+    /// 这一次打开面板期间删掉的卡，⌘Z 从最近的一张起逐张撤回。里面是完整的内容，面板一收起就清掉
     private var deletions: [DeletedClip] = []
     private let preview = PreviewWindowController()
     private let toast = CopyToast()
@@ -171,9 +171,8 @@ final class PanelController: NSObject, NSWindowDelegate {
         // 从下方 16pt 处上浮并淡入；减弱动态时只淡入
         panel.setFrame(reduceMotion ? finalFrame : finalFrame.offsetBy(dx: 0, dy: -16), display: false)
         panel.alphaValue = 0
-        // 撤销只管这一次呼出：上一次的删除、搜索词输入都不该被这次的 ⌘Z 翻出来
+        // 撤销只管这一次呼出：上一次输入的搜索词不该被这次的 ⌘Z 翻出来，上一次的删除在收起时已经清掉
         // （实测清空搜索后再呼出，⌘Z 会把上一次打过的词填回搜索框）
-        deletions.removeAll()
         panel.undoManager?.removeAllActions()
         NotificationCenter.default.post(name: .copyoPanelDidShow, object: nil)
         panel.makeKeyAndOrderFront(nil)
@@ -193,6 +192,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     func hide(reactivatePrevious: Bool = false) {
         guard panel.isVisible, !isAnimatingOut else { return }
         isAnimatingOut = true
+        deletions.removeAll()
         preview.hide()
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let downFrame = reduceMotion ? panel.frame : panel.frame.offsetBy(dx: 0, dy: -16)
@@ -220,6 +220,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     /// 所以调用方还要发一次 .copyoDidEraseAll 让面板自己把瞬时状态清掉。
     func hideImmediately() {
         isAnimatingOut = false
+        deletions.removeAll()
         preview.hide()
         panel.orderOut(nil)
     }
