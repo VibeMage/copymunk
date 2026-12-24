@@ -9,6 +9,8 @@ public struct ShareView: View {
 
     /// 要保存的内容。附件读取失败时为 nil，此时用 `loadErrorMessage` 说明原因。
     public var payload: SharePayload?
+    /// 失败卡片的标题，nil 时是「没有可保存的内容」。库打不开时内容是有的，不能这么说
+    public var loadErrorTitle: String?
     public var loadErrorMessage: String?
     public var boards: [ShareBoardOption]
     public var onCancel: () -> Void
@@ -54,11 +56,13 @@ public struct ShareView: View {
     }
 
     public init(payload: SharePayload?,
+                loadErrorTitle: String? = nil,
                 loadErrorMessage: String? = nil,
                 boards: [ShareBoardOption] = [],
                 onCancel: @escaping () -> Void,
                 onSave: @escaping (SharePayload, ShareBoardOption?) async throws -> Void) {
         self.payload = payload
+        self.loadErrorTitle = loadErrorTitle
         self.loadErrorMessage = loadErrorMessage
         self.boards = boards
         self.onCancel = onCancel
@@ -278,7 +282,7 @@ public struct ShareView: View {
 
     private func unavailableCard(message: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(String(localized: "Nothing to save"), systemImage: "exclamationmark.triangle.fill")
+            Label(loadErrorTitle ?? String(localized: "Nothing to save"), systemImage: "exclamationmark.triangle.fill")
                 .font(.system(.subheadline, weight: .semibold))
                 .foregroundStyle(CopyoTheme.label)
             Text(message)

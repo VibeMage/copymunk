@@ -1,3 +1,4 @@
+import AppIntents
 import Foundation
 import CopyoCore
 import SwiftData
@@ -32,7 +33,7 @@ public enum SharePayload: Sendable {
 /// 所以规则必须落在同一处：分散实现必然会在历史上限、去重、Pinboard 归属上走形。
 public enum ClipIngest {
 
-    public enum IngestError: LocalizedError {
+    public enum IngestError: LocalizedError, CustomLocalizedStringResourceConvertible {
         case nothingToSave
         /// App Group 里的共享库打不开（capability 没配好，或磁盘出问题）
         case storeUnavailable
@@ -43,6 +44,14 @@ public enum ClipIngest {
                 return String(localized: "There's nothing to save here.")
             case .storeUnavailable:
                 return String(localized: "Copymunk can't open its library right now.")
+            }
+        }
+
+        /// 快捷指令只认这个协议，不认 `LocalizedError`：少了它，用户看到的是一句笼统的「出错了」
+        public var localizedStringResource: LocalizedStringResource {
+            switch self {
+            case .nothingToSave: "There's nothing to save here."
+            case .storeUnavailable: "Copymunk can't open its library right now."
             }
         }
     }
@@ -60,8 +69,17 @@ public enum ClipIngest {
     /// 但这条链路至今**一次都没跑通过**（构建全是 CODE_SIGNING_ALLOWED=NO，App Group
     /// entitlement 没展开），开发者后台配好之后必须在真机上补一次
     /// 「扩展写 → 主应用读 → CloudKit 同步到 Mac」的端到端复验。
+    ///
+    /// 打不开、或打开了却读不出来，一律报 `storeUnavailable`：调用方会把错误原样给用户看，
+    /// 而系统那句 Core Data 报错没人看得懂。**不在这里修库**，那要用户在主应用里点头。
     public static func makeContainer() throws -> ModelContainer {
-        try CopyoStore.makeContainer(url: CopyoStore.appGroupStoreURL(), cloudKit: false)
+        do {
+            let container = try CopyoStore.makeContainer(url: CopyoStore.appGroupStoreURL(), cloudKit: false)
+            try CopyoStore.checkReadable(container)
+            return container
+        } catch {
+            throw IngestError.storeUnavailable
+        }
     }
 
     /// 共享库里的 Pinboard，按列表顺序。分享面板的「固定到 Pinboard」菜单用它。

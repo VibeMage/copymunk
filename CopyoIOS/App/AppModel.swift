@@ -52,6 +52,13 @@ final class AppModel {
 
     var modelContext: ModelContext { container.mainContext }
 
+    /// 库打不开，`container` 是空的占位。根视图据此换成 `LibraryUnavailableScreen`，采集全部暂停。
+    /// 本对象不会自己恢复：重新开库成功后由 `CopyoIOSApp` 换一个新的 `AppModel`
+    let isLibraryUnavailable: Bool
+    let brokenStoreURL: URL?
+    /// 打不开是因为空间不足。每次重试没成都会更新：原因可能已经变了
+    var isStorageFull: Bool
+
     // MARK: - 导航
 
     var selectedTab: CopyoTab = .history
@@ -160,6 +167,9 @@ final class AppModel {
 
     init(bootstrap: StoreBootstrap, launch: LaunchOptions = .current) {
         self.container = bootstrap.container
+        self.isLibraryUnavailable = bootstrap.isLibraryUnavailable
+        self.brokenStoreURL = bootstrap.brokenStoreURL
+        self.isStorageFull = bootstrap.isStorageFull
         self.launch = launch
         // 演示 / 截图模式不碰小组件：一轮截图会把应用拉起几十次，每次都发一遍刷新请求，
         // 当天真正需要刷新时配额就没了。合在这里就够——`DemoData.populate` 是直接往上下文里
@@ -180,7 +190,8 @@ final class AppModel {
             self.syncStatus = SyncStatusMonitor(cloudKitActive: bootstrap.cloudKitActive,
                                                 offReason: bootstrap.offReason)
         }
-        self.capture = PasteboardCapture(context: bootstrap.container.mainContext)
+        self.capture = PasteboardCapture(context: bootstrap.container.mainContext,
+                                         isPaused: bootstrap.isLibraryUnavailable)
 
         // history-empty 要的是「有样例库但一条都没有」，所以只建内存容器、不灌样例
         if launch.useDemoData, launch.demoRoute != .historyEmpty {
@@ -243,6 +254,12 @@ final class AppModel {
     /// 一键保存**排在演示模式的短路之前**：`-simulateQuickSave` 就是靠它在模拟器上走通整条链路，
     /// 这时数据落在内存容器里（见 StoreBootstrap），仍然不会碰真实库。
     func handleScenePhaseActive() {
+        // 库打不开：不读剪贴板，也不做任何对账——拿空的占位库去和 Spotlight 账本比，
+        // 会把整份索引当成「库里已经没有」撤掉。用户亲手按下的那两条仍要给个说法
+        guard !isLibraryUnavailable else {
+            if !consumePendingQuickSave() { consumePendingWidgetCopy() }
+            return
+        }
         // 账号状态与本次激活走哪条采集通道无关，放在最前面，
         // 免得被一键保存的提前 return 顺带跳过（那次激活的胶囊会停在上一次的状态）
         if !launch.useDemoData {
@@ -301,6 +318,11 @@ final class AppModel {
     func consumePendingWidgetCopy() -> Bool {
         guard !launch.useDemoData else { return false }
         guard let clipID = QuickSaveCoordinator.consumeCopyRequest() else { return false }
+        guard !isLibraryUnavailable else {
+            toast.show(String(localized: "Can't open your history"),
+                       symbol: "exclamationmark.triangle.fill", kind: .warning)
+            return true
+        }
         // 解不开或库里已经没有：都是「小组件上那一格已经过期了」，给一句话，不要静默什么都不做
         guard let id = SpotlightIndexer.modelID(from: clipID), let item = clip(with: id) else {
             toast.show(String(localized: "That clip is no longer in Copymunk."), symbol: "questionmark.circle", kind: .info)
@@ -308,6 +330,15 @@ final class AppModel {
         }
         copy(item)
         return true
+    }
+
+    // MARK: - 库打不开
+
+    /// 重新开库成功、本对象刚接手时调一次：补上一直没做的那次激活
+    /// （打不开期间没读过剪贴板，此刻手上那份正好补存），并让小组件重新取数
+    func resumeAfterReopening() {
+        WidgetRefresher.reloadRecentClips()
+        handleScenePhaseActive()
     }
 
     // MARK: - 搜索防抖
@@ -407,6 +438,9 @@ final class AppModel {
                 toast.show(String(localized: "Open History and tap Paste to save it"),
                            symbol: "doc.on.clipboard", kind: .info)
             }
+        case .libraryUnavailable:
+            toast.show(String(localized: "Not saved. Can't open your history."),
+                       symbol: "exclamationmark.triangle.fill", kind: .warning)
         case .failed:
             toast.show(String(localized: "Couldn't save"), symbol: "exclamationmark.triangle.fill", kind: .warning)
         case .empty:
@@ -649,11 +683,63 @@ final class AppModel {
         withAnimation(CopyoTheme.springAnimation) { showsOnboarding = false }
     }
 
-    /// 用户在设置里调小历史上限后立刻生效，不必等下一次采集
+    /// 改小历史上限前要用户点头的那一问。上限要等点了头才写下，取消就等于什么都没发生
+    struct HistoryLimitRequest: Equatable {
+        let limit: Int
+        /// 会被删掉多少条（固定的不算）
+        let clipsToDelete: Int
+    }
+    private(set) var historyLimitRequest: HistoryLimitRequest?
+    /// 确认框开着没有。与上面那一条分开：框收起的动画里标题还要用到条数，一起清掉会闪成「0 条」
+    var asksAboutHistoryLimit = false
+
+    /// 用户在设置里选了一个上限：删不到东西就直接生效，删得到先问
+    func requestHistoryLimit(_ limit: Int) {
+        do {
+            let count = try ClipSaver.overflowCount(forLimit: limit, in: modelContext)
+            guard count == 0 else {
+                historyLimitRequest = HistoryLimitRequest(limit: limit, clipsToDelete: count)
+                asksAboutHistoryLimit = true
+                return
+            }
+            applyHistoryLimit(limit)
+        } catch {
+            // 数不出会删几条就不能动手
+            toast.show(String(localized: "Couldn't save"), symbol: "exclamationmark.triangle.fill", kind: .warning)
+        }
+    }
+
+    /// 这台设备上的删除会不会传到别的设备。只看开关不够：刚关掉、还没重开时镜像仍挂着，
+    /// 照样传出去；刚打开、还没重开时，这次的删除会在下次启动后补传
+    var deletionsReachOtherDevices: Bool {
+        syncStatus.cloudKitActive || (IOSSettings.cloudSyncEnabled && CloudKitEntitlement.isPresent)
+    }
+
+    /// 用户在确认框里点了删除。框开着的时候 iCloud 可能又同步进来一批，所以再数一次：
+    /// 比框里写的多就用新的条数重新问，用户同意的不是这个数
+    func confirmHistoryLimit(_ request: HistoryLimitRequest) {
+        if let count = try? ClipSaver.overflowCount(forLimit: request.limit, in: modelContext),
+           count <= request.clipsToDelete {
+            return applyHistoryLimit(request.limit)
+        }
+        // 等这个框收起来再弹，点按钮的当下它还没关
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            requestHistoryLimit(request.limit)
+        }
+    }
+
+    /// 立刻生效，不必等下一次采集。会删东西，界面走 `requestHistoryLimit(_:)`
     func applyHistoryLimit(_ limit: Int) {
+        do {
+            SpotlightIndexer.remove(try ClipSaver.enforceHistoryLimit(limit, in: modelContext))
+        } catch {
+            // 没删成就不能把上限也改了：设置写着 100、库里还是 600 条
+            modelContext.rollback()
+            toast.show(String(localized: "Couldn't save"), symbol: "exclamationmark.triangle.fill", kind: .warning)
+            return
+        }
         IOSSettings.historyLimit = limit
-        let evicted = (try? ClipSaver.enforceHistoryLimit(limit, in: modelContext)) ?? []
-        SpotlightIndexer.remove(evicted)
         // 这里**故意不刷新小组件**：上限清理删的永远是最旧的那一批，而上限的可选值最小是 100
         //（见 `IOSSettings.historyLimitOptions`），小组件显示的最近 1 / 4 条一条都动不到。
         // 发一次注定画面不变的刷新，白占 WidgetKit 每天那四五十次的配额。

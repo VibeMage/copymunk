@@ -79,6 +79,8 @@ final class KeyboardClipStore {
             // 最后这一条正是我们要的：宁可在这里失败，也不要在键盘那点内存和看门狗时限里
             // 迁移到一半被杀。三种成因对用户是同一句话：先去打开一次 Copyo。
             state = .libraryUnreadable
+            // 读失败的容器不留：用户去主应用修好之后，下次出现要打开新的那份
+            container = nil
         }
     }
 
