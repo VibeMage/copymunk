@@ -715,6 +715,20 @@ final class AppModel {
         syncStatus.cloudKitActive || (IOSSettings.cloudSyncEnabled && CloudKitEntitlement.isPresent)
     }
 
+    /// 用户在确认框里点了删除。框开着的时候 iCloud 可能又同步进来一批，所以再数一次：
+    /// 比框里写的多就用新的条数重新问，用户同意的不是这个数
+    func confirmHistoryLimit(_ request: HistoryLimitRequest) {
+        if let count = try? ClipSaver.overflowCount(forLimit: request.limit, in: modelContext),
+           count <= request.clipsToDelete {
+            return applyHistoryLimit(request.limit)
+        }
+        // 等这个框收起来再弹，点按钮的当下它还没关
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            requestHistoryLimit(request.limit)
+        }
+    }
+
     /// 立刻生效，不必等下一次采集。会删东西，界面走 `requestHistoryLimit(_:)`
     func applyHistoryLimit(_ limit: Int) {
         do {
