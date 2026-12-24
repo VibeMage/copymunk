@@ -10,9 +10,18 @@ final class ClipboardMonitor {
     /// 处理完了的那次变化。只在 `settle` 里改：看见计数变了不等于处理完了，见 `Pending`
     private var settledChangeCount: Int
     private var pending: Pending?
-    /// 采集代次。TIFF 转 PNG 在后台线程跑，回到主线程时「删除所有数据」可能早就做完了，
-    /// 那一条插进来就成了空库里唯一的一条——而且正是用户最想抹掉的那条。
-    private var captureGeneration = 0
+    /// 正在后台转成 PNG、还没入库的图片，按复制的先后排。转完回到主线程时不在这里面了，就不再入库：
+    /// 要么退出时已经存过，要么「删除所有数据」已经把它作废——那时插进来就成了空库里唯一的一条，
+    /// 而且正是用户最想抹掉的那条。
+    private var transcoding: [Transcoding] = []
+
+    private struct Transcoding {
+        let id = UUID()
+        let tiff: Data
+        let bundleID: String?
+        let appName: String?
+        let colorHex: String?
+    }
 
     /// 看见计数变了、还没处理完的一次变化。
     ///
@@ -76,7 +85,7 @@ final class ClipboardMonitor {
     /// 擦除前调用：让所有还在后台转码、尚未落库的采集作废，剪贴板上现有的那份也算处理过，
     /// 否则删完一开始轮询，又把删除前刚复制的那条记进来
     func invalidatePendingCaptures() {
-        captureGeneration &+= 1
+        transcoding.removeAll()
         settle(NSPasteboard.general.changeCount)
     }
 
@@ -109,6 +118,19 @@ final class ClipboardMonitor {
         // 没在记录（演示模式、历史打不开）时不读剪贴板
         guard timer != nil else { return }
         checkPasteboard(waitsForQuiet: false)
+    }
+
+    /// 退出之前调用：刚复制的，和还在后台转码的图片，都当场存下。后台那份转完也来不及入库了，所以在这里重转
+    func saveBeforeQuitting() {
+        saveTranscoding()       // 先存早复制的
+        captureNow()
+        saveTranscoding()
+    }
+
+    private func saveTranscoding() {
+        let images = transcoding
+        transcoding.removeAll()
+        for image in images { insertImage(image, png: Self.png(fromTIFF: image.tiff)) }
     }
 
     private func checkPasteboard(waitsForQuiet: Bool = true) {
@@ -205,17 +227,27 @@ final class ClipboardMonitor {
             insertImage(png, bundleID: bundleID, appName: appName, colorHex: colorHex)
         case .tiff(let tiff):
             // 在后台线程转码，避免阻塞主线程。monitor 与应用同生命周期，强捕获 self 安全
-            let generation = captureGeneration
+            let image = Transcoding(tiff: tiff, bundleID: bundleID, appName: appName, colorHex: colorHex)
+            transcoding.append(image)
             Task.detached(priority: .utility) {
-                guard let rep = NSBitmapImageRep(data: tiff),
-                      let png = rep.representation(using: .png, properties: [:]) else { return }
+                let png = Self.png(fromTIFF: tiff)
                 await MainActor.run {
-                    // 转码期间擦过一次库，这一条就作废
-                    guard generation == self.captureGeneration else { return }
-                    self.insertImage(png, bundleID: bundleID, appName: appName, colorHex: colorHex)
+                    guard let index = self.transcoding.firstIndex(where: { $0.id == image.id }) else { return }
+                    self.transcoding.remove(at: index)
+                    self.insertImage(image, png: png)
                 }
             }
         }
+    }
+
+    private nonisolated static func png(fromTIFF tiff: Data) -> Data? {
+        NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+    }
+
+    /// png 为 nil 是图片坏了、转不出来
+    private func insertImage(_ image: Transcoding, png: Data?) {
+        guard let png else { return }
+        insertImage(png, bundleID: image.bundleID, appName: image.appName, colorHex: image.colorHex)
     }
 
     private func insertImage(_ png: Data, bundleID: String?, appName: String?, colorHex: String?) {
