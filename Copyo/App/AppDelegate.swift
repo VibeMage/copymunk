@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 这次启动解析出来的数据库位置。defaultStoreURL() 会建目录、还会跑一次旧库搬迁，
     /// 不适合在「删除所有数据」的对话框里反复调用，所以启动时存下来。
     private(set) var storeURL: URL?
+    let cloudSyncHealth = CloudSyncHealth()
     /// 这次启动清没清「删除所有数据」留下的库文件
     private var scrubOutcome = StoreScrub.Outcome.notNeeded
     /// 磁盘上的历史打不开，container 只是撑住界面的空内存库。这期间不记录、不同步，
@@ -62,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // 上一次启动留下的 iCloud 错误到此为止，这一轮的真实结果在下面重新记录；
             // 不清的话用户换回 iCloud 时会看到一条早就修好的旧错误
             CloudSyncStatus.clearErrors()
+            cloudSyncHealth.start()
         }
 
         do {

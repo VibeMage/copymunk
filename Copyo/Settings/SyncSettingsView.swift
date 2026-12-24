@@ -228,6 +228,10 @@ private struct CloudKitSyncSections: View {
                     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                         Task { accountStatus = await CloudSyncStatus.accountStatus() }
                     }
+                if let fault, accountIsUsable {
+                    SettingsSeparator()
+                    faultRow(fault)
+                }
             } else if containerError.isEmpty {
                 // 这份构建没有 iCloud entitlement：账号状态查不得（查了会直接终止进程），
                 // 启动时也没走 iCloud 那条路，所以在这里直接把原因说出来
@@ -257,6 +261,37 @@ private struct CloudKitSyncSections: View {
         if containerError.isEmpty && !pushError.isEmpty {
             SettingsFooter("Push notifications are unavailable on this Mac, so changes made on your other devices only arrive when Copymunk starts.")
         }
+    }
+
+    // MARK: 传不上去
+
+    private var fault: CloudSyncFaults.Kind? { AppDelegate.shared?.cloudSyncHealth.faults.worst?.kind }
+
+    /// 没登录、受限、暂时不可用时上一行已经说清楚了，不用再说一遍
+    private var accountIsUsable: Bool {
+        switch accountStatus {
+        case .noAccount, .restricted, .temporarilyUnavailable: false
+        default: true
+        }
+    }
+
+    @ViewBuilder
+    private func faultRow(_ kind: CloudSyncFaults.Kind) -> some View {
+        switch kind {
+        case .storageFull:
+            SettingsRow(title: Text("Your iCloud storage is full"),
+                        subtitle: Text("New clips won’t reach your other devices until you free up some iCloud storage."),
+                        lead: { faultIcon },
+                        trailing: { Button("Open System Settings") { openAppleAccountSettings() } })
+        case .incomplete:
+            SettingsRow(title: Text("Some clips haven’t synced with iCloud yet. Copymunk will keep trying.")) { faultIcon }
+        case .temporary:
+            SettingsRow(title: Text("iCloud is temporarily unavailable. Copymunk will try again.")) { faultIcon }
+        }
+    }
+
+    private var faultIcon: some View {
+        SettingsStatusIcon(symbol: "exclamationmark.icloud", color: CopyoTheme.warning)
     }
 
     /// 查询结果还没回来时用中性图标，别一进页面就先亮一个橙色警告吓人
