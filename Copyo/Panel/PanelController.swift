@@ -24,7 +24,10 @@ final class PanelController: NSObject, NSWindowDelegate {
 
     init(container: ModelContainer, pasteService: PasteService) {
         self.pasteService = pasteService
-        panel = SlidePanel(contentRect: .zero,
+        // 一开始就给真实大小，第一次打开之前的排版才和打开时一样
+        let screen = NSScreen.main ?? NSScreen.screens.first
+        panel = SlidePanel(contentRect: screen.map(Self.frame(on:))
+                               ?? NSRect(x: 0, y: 0, width: Self.maxWidth, height: CopyoTheme.Dense.panelHeight),
                            styleMask: [.borderless, .nonactivatingPanel],
                            backing: .buffered,
                            defer: false)
@@ -66,6 +69,9 @@ final class PanelController: NSObject, NSWindowDelegate {
         .modelContainer(container)
 
         let hostingView = NSHostingView(rootView: AnyView(rootView))
+        // 面板多大由 `frame(on:)` 定，不让 SwiftUI 按内容改窗口。默认会改：还没打开过的面板被缩到内容的最小宽度，
+        // 德语和繁体中文「历史为空」那一屏在那个宽度附近来回变，排版停不下来，系统抛异常，一启动就闪退
+        hostingView.sizingOptions = []
         panel.contentView = hostingView
     }
 
