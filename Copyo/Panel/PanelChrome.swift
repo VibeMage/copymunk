@@ -205,10 +205,13 @@ final class PopupMenu: NSObject {
                     item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
                 }
                 // 链接 macOS 27 SDK 后 NSMenu 默认把菜单项图片全部藏起来（AppKit 头文件 preferredImageVisibility 一节），
-                // Pinboard 色点和「新建 Pinboard…」的加号都不见了。第 22 条要菜单项带图标，右键菜单也一直带着，这里显式要回来
+                // Pinboard 色点和「新建 Pinboard…」的加号都不见了。第 22 条要菜单项带图标，右键菜单也一直带着，这里显式要回来。
+                // `#available` 只管运行时：Xcode 26 的 SDK 里没有这个属性，编不过；用它编出来的图标本来就显示，不需要这一句
+                #if compiler(>=6.4)
                 if #available(macOS 27, *), item.image != nil {
                     item.preferredImageVisibility = .visible
                 }
+                #endif
                 if destructive {
                     item.attributedTitle = NSAttributedString(string: title,
                                                               attributes: [.foregroundColor: NSColor.systemRed])
