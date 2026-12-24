@@ -65,9 +65,18 @@ public extension CopyoStore {
             guard let blob, blob.count >= largeBlobSize else { return sum }
             return sum + blob.count
         }
-        guard needed > 0,
-              let store = context.container.configurations.first(where: { !$0.isStoredInMemoryOnly }) else { return }
-        // 空间明显够就不试写，免得每存一张图都多写一遍
+        if needed > 0 { try requireSpace(for: needed, in: context) }
+    }
+
+    /// 盘上连一点零碎都写不下时在这里报错。要排在动 `ModelContext` **之前**：那时不光存不进去，
+    /// 连取数都会失败（SQLite 4618），改过的东西撤不干净，下一次存成时会被一起写进去。
+    static func ensureNotFull(for context: ModelContext) throws {
+        try requireSpace(for: 0, in: context)
+    }
+
+    private static func requireSpace(for needed: Int, in context: ModelContext) throws {
+        guard let store = context.container.configurations.first(where: { !$0.isStoredInMemoryOnly }) else { return }
+        // 空间明显够就不试写，免得每次保存都多写一遍
         var volume = statfs()
         if statfs(store.url.deletingLastPathComponent().path, &volume) == 0,
            UInt64(volume.f_bavail) * UInt64(volume.f_bsize) > UInt64(needed) * 2 + 64 * 1_048_576 { return }

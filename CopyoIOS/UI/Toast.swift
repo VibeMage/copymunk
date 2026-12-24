@@ -48,6 +48,7 @@ final class ToastCenter {
     /// 这一条收起、被顶掉或按过按钮之后调一次
     @ObservationIgnored private var onEnd: (() -> Void)?
     @ObservationIgnored private var isHeld = false
+    @ObservationIgnored private var isLong = false
 
     init(duration: Duration = .milliseconds(1200), actionDuration: Duration = .seconds(5)) {
         self.duration = duration
@@ -56,9 +57,10 @@ final class ToastCenter {
 
     /// - Parameter sticky: 不自动收起。只给截图路由用（设计 01d 要拍的就是「已保存」这一帧，
     ///   1.2s 后才截图的话提示早没了），真实链路一律走默认值。
+    /// - Parameter long: 有两句话的提示，1.2s 读不完，停得和带按钮的一样久
     /// - Parameter onEnd: 这一条不管以什么方式消失都会调一次，用来放掉为按钮留着的数据
     func show(_ text: String, symbol: String = "checkmark.circle.fill",
-              kind: ToastMessage.Kind = .success, sticky: Bool = false,
+              kind: ToastMessage.Kind = .success, sticky: Bool = false, long: Bool = false,
               action: ToastMessage.Action? = nil, onEnd: (() -> Void)? = nil) {
         // 带按钮的接着带按钮的（连着删）：沿用同一条，只换文案。换一条的话按钮会跟着动画跳一下，
         // 旁白的焦点也会从按钮上掉下来
@@ -68,6 +70,7 @@ final class ToastCenter {
         current = ToastMessage(id: id ?? UUID(), text: text, symbol: symbol, kind: kind, action: action)
         self.onEnd = onEnd
         isHeld = id != nil && wasHeld
+        isLong = long
         announce(text)
         if !sticky, !isHeld { scheduleDismiss() }
     }
@@ -96,7 +99,7 @@ final class ToastCenter {
 
     private func scheduleDismiss() {
         dismissTask?.cancel()
-        let duration = current?.action == nil ? duration : actionDuration * (UIAccessibility.isVoiceOverRunning ? 3 : 1)
+        let duration = current?.action == nil && !isLong ? duration : actionDuration * (UIAccessibility.isVoiceOverRunning ? 3 : 1)
         dismissTask = Task {
             try? await Task.sleep(for: duration)
             guard !Task.isCancelled else { return }

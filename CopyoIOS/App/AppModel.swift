@@ -375,7 +375,9 @@ final class AppModel {
 
     /// 用户点了什么，但库一时读不出来：不能说成「这条不在了」。这次的动作没做，说一声，再去复核
     private func sayLibraryIsUnreadable(_ error: Error) {
-        toast.show(String(localized: "Can't open your history"), symbol: "exclamationmark.triangle.fill", kind: .warning)
+        let full = isDiskFull
+        toast.show(full ? Self.outOfStorage : String(localized: "Can't open your history"),
+                   symbol: "exclamationmark.triangle.fill", kind: .warning, long: full)
         Task { await libraryReadFailed(error) }
     }
 
@@ -480,8 +482,8 @@ final class AppModel {
         case .libraryUnavailable:
             toast.show(String(localized: "Not saved. Can't open your history."),
                        symbol: "exclamationmark.triangle.fill", kind: .warning)
-        case .failed:
-            toast.show(String(localized: "Couldn't save"), symbol: "exclamationmark.triangle.fill", kind: .warning)
+        case .failed(let error):
+            sayNotSaved(error)
         case .empty:
             // 通道 A 的例行采集不吭声；用户亲手按下的必须有反馈
             if source.isExplicit {
@@ -717,7 +719,7 @@ final class AppModel {
     }
 
     func pin(_ item: ClipItem, to board: Pinboard) {
-        guard confirmExists(item), confirmExists(board) else { return }
+        guard canSave(), confirmExists(item), confirmExists(board) else { return }
         item.pinboard = board
         guard save() else { return }
         didPin(item)
@@ -725,7 +727,7 @@ final class AppModel {
 
     /// 新建一个板并把条目放进去。一次保存：存不进去时不会留下一个空板
     func pin(_ item: ClipItem, toNewPinboardNamed name: String) {
-        guard confirmExists(item) else { return }
+        guard canSave(), confirmExists(item) else { return }
         item.pinboard = insertPinboard(named: name)
         guard save() else { return }
         didPin(item)
@@ -752,7 +754,7 @@ final class AppModel {
     }
 
     func unpin(_ item: ClipItem) {
-        guard confirmExists(item) else { return }
+        guard canSave(), confirmExists(item) else { return }
         item.pinboard = nil
         guard save() else { return }
         SpotlightIndexer.index(item)
@@ -763,6 +765,7 @@ final class AppModel {
     /// 返回这一条是不是没有了（本来就已经不在也算）。没删成时条目还在，提示也已经给过了
     @discardableResult
     func delete(_ item: ClipItem) -> Bool {
+        guard canSave() else { return false }
         guard confirmExists(item) else { return true }
         // 标识符要在 delete 之前取：save 之后 `persistentModelID` 再也拿不回来，
         // 系统索引里那一条就成了孤儿，点开只剩一句「这条不在了」
@@ -810,6 +813,7 @@ final class AppModel {
     private func undoDelete() {
         let clips = removedClips
         guard !clips.isEmpty else { return }
+        do { try modelContext.prepareToSave() } catch { return offerUndo(clips, failed: true) }
         let items: [ClipItem]
         do {
             items = try RemovedClip.restore(clips, into: modelContext)
@@ -828,11 +832,9 @@ final class AppModel {
 
     /// 清空历史。只删没固定进 Pinboard 的条目，与 Mac 端「清空历史」的口径一致
     func clearHistory() {
+        guard canSave() else { return }
         let descriptor = FetchDescriptor<ClipItem>(predicate: #Predicate { $0.pinboard == nil })
-        guard let items = try? modelContext.fetch(descriptor) else {
-            toast.show(String(localized: "Couldn't save"), symbol: "exclamationmark.triangle.fill", kind: .warning)
-            return
-        }
+        guard let items = try? modelContext.fetch(descriptor) else { return sayNotSaved() }
         // 标识符要在 delete 之前收好：save 之后 `persistentModelID` 取不回来，
         // 系统索引里这一整批就成了点不开的孤儿，要等 30 天的过期兜底才消失
         let indexed = items.map(\.persistentModelID)
@@ -868,6 +870,7 @@ final class AppModel {
 
     /// 没存成时返回 nil，提示已经给过了
     func createPinboard(named name: String, iconName: String? = nil, colorHex: String? = nil) -> Pinboard? {
+        guard canSave() else { return nil }
         let board = insertPinboard(named: name, iconName: iconName, colorHex: colorHex)
         guard save() else { return nil }
         toast.show(String(localized: "Pinboard created"), symbol: "pin.fill")
@@ -876,14 +879,14 @@ final class AppModel {
 
     /// 改图标与颜色。这两样没有成功提示，改完当场就看得到
     func setAppearance(of board: Pinboard, iconName: String? = nil, colorHex: String? = nil) {
-        guard confirmExists(board) else { return }
+        guard canSave(), confirmExists(board) else { return }
         if let iconName { board.iconName = iconName }
         if let colorHex { board.colorHex = colorHex }
         save()
     }
 
     func rename(_ board: Pinboard, to newName: String) {
-        guard confirmExists(board) else { return }
+        guard canSave(), confirmExists(board) else { return }
         let oldName = board.name
         board.name = newName
         guard save() else { return }
@@ -916,7 +919,7 @@ final class AppModel {
     /// 返回有没有删成。没删成时板和里面的条目都原样还在
     @discardableResult
     func delete(_ board: Pinboard) -> Bool {
-        guard confirmExists(board) else { return false }
+        guard canSave(), confirmExists(board) else { return false }
         let id = board.persistentModelID
         let name = board.name
         // 关系是 nullify：删板不删条目，条目回到历史。
@@ -983,7 +986,7 @@ final class AppModel {
             applyHistoryLimit(limit)
         } catch {
             // 数不出会删几条就不能动手
-            toast.show(String(localized: "Couldn't save"), symbol: "exclamationmark.triangle.fill", kind: .warning)
+            sayNotSaved(error)
         }
     }
 
@@ -1029,12 +1032,13 @@ final class AppModel {
 
     /// 立刻生效，不必等下一次采集。会删东西，界面走 `requestHistoryLimit(_:)`
     func applyHistoryLimit(_ limit: Int) {
+        guard canSave() else { return }
         do {
             SpotlightIndexer.remove(try ClipSaver.enforceHistoryLimit(limit, restored: CopyoAppGroup.restoredClips, in: modelContext))
         } catch {
             // 没删成就不能把上限也改了：设置写着 100、库里还是 600 条
             modelContext.undoUnsavedChanges()
-            toast.show(String(localized: "Couldn't save"), symbol: "exclamationmark.triangle.fill", kind: .warning)
+            sayNotSaved(error)
             return
         }
         IOSSettings.historyLimit = limit
@@ -1224,9 +1228,34 @@ final class AppModel {
             return true
         } catch {
             modelContext.undoUnsavedChanges()
-            toast.show(String(localized: "Couldn't save"), symbol: "exclamationmark.triangle.fill", kind: .warning)
+            sayNotSaved(error)
             return false
         }
+    }
+
+    /// 要改库里的东西，先过这一关，不行就提示并返回 false。必须排在最前面，
+    /// 见 `ModelContext.prepareToSave()`
+    private func canSave() -> Bool {
+        do {
+            try modelContext.prepareToSave()
+            return true
+        } catch {
+            sayNotSaved(error)
+            return false
+        }
+    }
+
+    private func sayNotSaved(_ error: Error? = nil) {
+        let full = (error as? CocoaError)?.code == .fileWriteOutOfSpace || isDiskFull
+        toast.show(full ? Self.outOfStorage : String(localized: "Couldn't save"),
+                   symbol: "exclamationmark.triangle.fill", kind: .warning, long: full)
+    }
+
+    /// 现在盘上还写不写得下。上面的 `isStorageFull` 是库打不开那一刻记下的
+    private var isDiskFull: Bool { (try? CopyoStore.ensureNotFull(for: modelContext)) == nil }
+
+    private static var outOfStorage: String {
+        String(localized: "This device is out of storage. Free up some space, then try again.")
     }
 
     private func feedback(_ type: UINotificationFeedbackGenerator.FeedbackType) {

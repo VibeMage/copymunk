@@ -249,6 +249,8 @@ final class PasteboardCapture {
     /// `CopyoCore` 是跨平台代码，Mac 端不做系统索引。
     /// `.refreshed`（命中去重）也照样重索引——那一支原地改了 `createdAt` 与富文本表示。
     private func save(text: String, rtfData: Data?) -> Outcome {
+        // 放在下面那个 do 外面：这一步没过就什么都还没动，不用撤
+        do { try context.prepareToSave() } catch { return .failed(error) }
         do {
             let result = try ClipSaver.save(text: text,
                                             rtfData: rtfData,
@@ -269,6 +271,8 @@ final class PasteboardCapture {
     }
 
     private func save(imagePNG: Data) -> Outcome {
+        // 放在下面那个 do 外面：这一步没过就什么都还没动，不用撤
+        do { try context.prepareToSave() } catch { return .failed(error) }
         do {
             let result = try ClipSaver.save(imagePNG: imagePNG,
                                             source: .local,
