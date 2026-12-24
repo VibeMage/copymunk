@@ -22,8 +22,9 @@ final class SyncService {
     private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Copymunk", category: "FolderSync")
 
 #if APPSTORE
-    /// 当前计时器正在同步的目录，用于识别「用户中途换了文件夹」
-    private var activeRoot: URL?
+    /// 当前计时器正在用的书签，用于识别「用户中途换了文件夹」。比书签而不是比解析结果：
+    /// 解析可能会去挂载网络盘，连不上时要等很久
+    private var activeBookmark: Data?
 #endif
 
     init(context: ModelContext) {
@@ -125,16 +126,19 @@ final class SyncService {
     /// 设置页用 NSOpenPanel 取得授权后存下安全作用域书签，这里再解析回 URL。
     static let bookmarkKey = "syncFolderBookmark"
 
-    static var syncRoot: URL? { resolveRoot(options: [.withSecurityScope]) }
+    static var syncRoot: URL? { resolveRoot() }
 
     /// 用户选过目录没有。选过但眼下解析不出来（卷没挂上）是「够不着」，不是「没选」
     static var hasChosenFolder: Bool { UserDefaults.standard.data(forKey: bookmarkKey) != nil }
 
-    private static func resolveRoot(options: URL.BookmarkResolutionOptions) -> URL? {
+    /// - Parameter unattended: 不是用户触发的。只看卷挂上没有，不替用户去挂载、也不弹登录框，
+    ///   否则连不上的网络盘会卡住主线程
+    static func resolveRoot(unattended: Bool = false) -> URL? {
         guard let data = UserDefaults.standard.data(forKey: bookmarkKey) else { return nil }
         var isStale = false
         guard let url = try? URL(resolvingBookmarkData: data,
-                                 options: options,
+                                 options: unattended ? [.withSecurityScope, .withoutMounting, .withoutUI]
+                                                     : [.withSecurityScope],
                                  relativeTo: nil,
                                  bookmarkDataIsStale: &isStale) else { return nil }
         // 书签能解析不代表还能访问：拿不到安全作用域时必须报告「没有同步目录」，
@@ -200,13 +204,13 @@ final class SyncService {
 
     func updateActivation() {
 #if APPSTORE
-        let root = Self.syncRoot
+        let bookmark = UserDefaults.standard.data(forKey: Self.bookmarkKey)
         // 用户换了同步文件夹时必须重启计时器：start() 在计时器已存在时直接返回，
         // 否则新目录要等到下一个 30s 周期才生效。
-        if timer != nil, root != activeRoot {
+        if timer != nil, bookmark != activeBookmark {
             stop()
         }
-        activeRoot = root
+        activeBookmark = bookmark
 #endif
         // 目录眼下够不着也要起计时器：网络盘、外置盘常常比 App 晚挂上，每轮再看一眼，
         // 挂上了自己恢复。够不着的那几轮由 syncNow 记成失败，不会显示正常
@@ -234,13 +238,11 @@ final class SyncService {
         timer = nil
     }
 
-    /// - Parameter unattended: 计时器触发。只看卷挂上没有，不替用户去挂载、也不弹登录框，
-    ///   否则连不上的网络盘会每 30 秒卡住主线程一次
+    /// - Parameter unattended: 计时器或设置页自动刷新触发，不去挂载卷，见 resolveRoot
     func syncNow(unattended: Bool = false) {
         guard isEnabled, Self.hasChosenFolder else { return }
 #if APPSTORE
-        guard let picked = Self.resolveRoot(options: unattended ? [.withSecurityScope, .withoutMounting, .withoutUI]
-                                                                : [.withSecurityScope]) else {
+        guard let picked = Self.resolveRoot(unattended: unattended) else {
             Self.recordFailure(.noAccess)
             return
         }
@@ -372,7 +374,7 @@ final class SyncService {
     }
 
     /// 「删除所有数据」对同步文件夹的收尾结果
-    enum EraseResult {
+    enum EraseResult: String {
         /// 当前不是文件夹同步，没有要清的东西
         case notApplicable
         /// 本机写进去的快照和图片都删掉了
@@ -505,7 +507,9 @@ final class SyncService {
             } catch CocoaError.fileReadNoSuchFile {
                 continue // 列目录之后对方刚好删掉了
             } catch {
-                failures.append(Self.log("snapshot read", error))
+                // 目录已经列出来了，读不了的只是这一份：没有权限也不算目录够不着，重选文件夹解决不了
+                _ = Self.log("snapshot read", error)
+                failures.append(.incomplete)
                 continue
             }
 

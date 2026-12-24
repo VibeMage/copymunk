@@ -119,6 +119,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UserDefaults.standard.set(false, forKey: DataEraser.justErasedKey)
             let done = NSAlert()
             done.messageText = String(localized: "Everything on this Mac was deleted.")
+            // 重启之前同步文件夹删得怎么样，和不重启时当场说的是同一句
+            done.informativeText = Self.eraseNote(DataEraser.takeSyncFolderResult()) ?? ""
             runEraseResult(done)
         }
     }
@@ -496,19 +498,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.messageText = String(localized: "Everything on this Mac was deleted.")
             alert.informativeText = String(localized: "Quit Copymunk from the menu bar icon and open it again — it finishes clearing the database file on the next launch.")
         }
-        switch result.syncFolder {
-        case .notApplicable, .erased:
-            break
-        case .imagesRemain:
-            alert.informativeText = [alert.informativeText, String(localized: "Some images were left in your sync folder. Copymunk could not delete them, or could not tell whether your other Macs still use them.")].joinedSentences()
-        case .noAccess:
-            alert.informativeText = [alert.informativeText, String(localized: "Copymunk could not reach your sync folder, so the copy there was not deleted. Choose the folder again in Settings, or delete it yourself.")].joinedSentences()
+        if let note = Self.eraseNote(result.syncFolder) {
+            alert.informativeText = [alert.informativeText, note].joinedSentences()
         }
         if result.outcome == .failed {
             NSApp.activate(ignoringOtherApps: true)
             alert.runModal()
         } else {
             runEraseResult(alert)
+        }
+    }
+
+    /// 同步文件夹里还留着东西时要补的那一句，没有就是 nil
+    private static func eraseNote(_ result: SyncService.EraseResult) -> String? {
+        switch result {
+        case .notApplicable, .erased:
+            nil
+        case .imagesRemain:
+            String(localized: "Some images were left in your sync folder. Copymunk could not delete them, or could not tell whether your other Macs still use them.")
+        case .noAccess:
+            String(localized: "Copymunk could not reach your sync folder, so the copy there was not deleted. Choose the folder again in Settings, or delete it yourself.")
         }
     }
 

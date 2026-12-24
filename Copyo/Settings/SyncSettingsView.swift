@@ -397,8 +397,9 @@ private struct FolderSyncSections: View {
         }
         SettingsFooter("Any folder all of your devices share works — for example a folder inside iCloud Drive, or a company drive. Copymunk keeps its files in its own subfolder and can only reach the folder you pick here.")
             .task { refreshFolderPath() }
-            // 页面开着时卷挂上了、计时器自己恢复：路径也要跟着重读
-            .onChange(of: lastError) { refreshFolderPath() }
+            // 页面开着时卷挂上了、计时器自己恢复：路径也要跟着重读。这不是用户触发的
+            // （窗口关掉后也会走到这里），不能去挂载刚断开的网络盘
+            .onChange(of: lastError) { refreshFolderPath(unattended: true) }
             // 同步目录可能在应用不活跃时被删除/卸载，回到前台时重新确认一次，
             // 否则这一页会一直显示早已失效的旧路径。
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -406,13 +407,13 @@ private struct FolderSyncSections: View {
             }
     }
 
-    private func refreshFolderPath() {
-        folderPath = SyncService.syncRoot.map { ($0.path as NSString).abbreviatingWithTildeInPath }
+    private func refreshFolderPath(unattended: Bool = false) {
+        folderPath = SyncService.resolveRoot(unattended: unattended).map { ($0.path as NSString).abbreviatingWithTildeInPath }
         // 记着「没权限」但书签又解析得通了（外置卷 / 网络盘重新挂上）：当场重试一轮。
         // 成功时 recordSuccess() 会清掉错误，这一行自己变回「已同步」；失败就维持原样，
         // 用户仍可「重新选择…」。只在失联状态下重试，稳态不会因为切回前台多同步一轮。
         if lostAccess, folderPath != nil {
-            AppDelegate.shared?.syncService.syncNow()
+            AppDelegate.shared?.syncService.syncNow(unattended: unattended)
         }
     }
 
