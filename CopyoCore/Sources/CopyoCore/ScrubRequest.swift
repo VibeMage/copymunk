@@ -23,6 +23,8 @@ public struct ScrubRequest {
     static let backupsLeftKey = "erasedBackupsLeft"
     /// 重启之后还欠一句交代（应用会自己重启，不说的话像崩了）
     static let owesNoticeKey = "justErasedAll"
+    /// 删掉的内容 iCloud 上可能还有，设置页要提醒
+    public static let icloudCopyMayRemainKey = "icloudCopyMayRemain"
 
     private let defaults: UserDefaults
 
@@ -31,19 +33,27 @@ public struct ScrubRequest {
     /// 刚删完，马上要重启去清
     public func erased(storeAt url: URL?) {
         noteBackupsLeft(besideStoreAt: url)
-        finishErasing(storeAt: url)
+        requestScrub(ofStoreAt: url)
     }
 
     /// 刚删完，但库文件现在不能删：删除还没传到 iCloud，或者 iCloud 上那份够不着。
     /// 以前没清成的请求也要撤掉，不然下次启动看到库是空的就整个删了，还没传出去的删除也跟着没了
-    public func erasedKeepingStore(at url: URL?) {
+    /// - Parameter sendingToICloud: iCloud 正挂着，这次删除会传过去。以前留在 iCloud 上的也一起删，不用再提醒了
+    public func erasedKeepingStore(at url: URL?, sendingToICloud: Bool) {
         noteBackupsLeft(besideStoreAt: url)
+        defaults.set(!sendingToICloud, forKey: Self.icloudCopyMayRemainKey)
         defaults.removeObject(forKey: Self.pendingKey)
         defaults.removeObject(forKey: Self.legacyPendingKey)
     }
 
     /// 用户点了「完成擦除」，马上要重启去清
-    public func finishErasing(storeAt url: URL?) {
+    /// - Parameter sendingToICloud: iCloud 还挂着。已经关掉的话，没传完的删除再也传不出去，iCloud 上还有，要接着提醒
+    public func finishErasing(storeAt url: URL?, sendingToICloud: Bool) {
+        if !sendingToICloud { defaults.set(true, forKey: Self.icloudCopyMayRemainKey) }
+        requestScrub(ofStoreAt: url)
+    }
+
+    private func requestScrub(ofStoreAt url: URL?) {
         defaults.set(url.flatMap(StoreScrub.identity(ofStoreAt:)), forKey: Self.pendingKey)
         defaults.set(true, forKey: Self.owesNoticeKey)
     }

@@ -62,8 +62,7 @@ extension AppDelegate {
         rememberAppBehind()
         if reopenStore() {
             // 打不开时欠着的那句，现在能说了
-            announceEraseIfOwed()
-            panelController.show(returningTo: appBehind)
+            if !announceEraseIfOwed() { panelController.show(returningTo: appBehind) }
         } else {
             explainStoreUnavailable(retried: true)
         }
@@ -82,8 +81,8 @@ extension AppDelegate {
         guard confirm.runModal() == .alertFirstButtonReturn else { return returnToAppBehind() }
         // 确认框开着的时候可能已经能打开了（比如磁盘刚腾出空间），那就不要把好好的历史移走
         if reopenStore() {
-            announceEraseIfOwed()
-            return panelController.show(returningTo: appBehind)
+            if !announceEraseIfOwed() { panelController.show(returningTo: appBehind) }
+            return
         }
         // 也可能这时才写满：同样什么都不能换
         if storeTrouble.isStorageFull { return explainStoreUnavailable() }

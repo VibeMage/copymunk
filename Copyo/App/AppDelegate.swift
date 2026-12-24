@@ -130,8 +130,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !demo { announceEraseIfOwed() }
     }
 
-    func announceEraseIfOwed() {
-        guard let notice = DataEraser.scrubRequest.takeNotice(after: scrubOutcome, historyOpened: !storeUnavailable) else { return }
+    /// - Returns: 用户是不是点了「在访达中显示」。那时焦点归访达
+    @discardableResult
+    func announceEraseIfOwed() -> Bool {
+        guard let notice = DataEraser.scrubRequest.takeNotice(after: scrubOutcome, historyOpened: !storeUnavailable) else { return false }
         let finishesLater = String(localized: "Quit Copymunk from the menu bar icon and open it again — it finishes clearing the database file on the next launch.")
         let done = NSAlert()
         var details: [String?] = []
@@ -153,7 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 重启之前同步文件夹删得怎么样，和不重启时当场说的是同一句
         details.append(Self.eraseNote(DataEraser.takeSyncFolderResult()))
         done.informativeText = details.compactMap { $0 }.joinedSentences()
-        runEraseResult(done, nothingElseLeft: nothingLeft)
+        return runEraseResult(done, nothingElseLeft: nothingLeft)
     }
 
     // MARK: - 数据库与依赖它的服务
@@ -207,6 +209,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 历史打不开之后再试一次。成功就把界面和服务整套换到真正的历史上，不用重启 App
     func reopenStore() -> Bool {
+        // 说明框能叠着弹，后点的那个「重试」不能把正在用的库再清一遍，也不能再建一份容器
+        guard storeUnavailable else { return true }
         CloudSyncStatus.clearErrors()
         guard let opened = try? openStore(syncMode: SyncMode.current) else {
             checkStorage()

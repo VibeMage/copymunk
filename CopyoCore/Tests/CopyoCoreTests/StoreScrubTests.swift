@@ -156,10 +156,10 @@ final class StoreScrubTests: XCTestCase {
         let secret = "SECRET-" + String(repeating: "q", count: 300)
         try save([secret])
         try deleteEverything()
-        request.erasedKeepingStore(at: store)
+        request.erasedKeepingStore(at: store, sendingToICloud: true)
         XCTAssertEqual(launch(restarted: true), .notNeeded, "还没点完成，重启也不能清")
         try save(["new-1", "new-2"])
-        request.finishErasing(storeAt: store)
+        request.finishErasing(storeAt: store, sendingToICloud: true)
         XCTAssertEqual(launch(restarted: true), .cleaned)
         XCTAssertEqual(try texts(), ["new-1", "new-2"])
         XCTAssertFalse(try leftovers(of: secret))
@@ -171,9 +171,9 @@ final class StoreScrubTests: XCTestCase {
     func testFinishingTheICloudEraseWithNothingNewDeletesTheFile() throws {
         try save(["old"])
         try deleteEverything()
-        request.erasedKeepingStore(at: store)
+        request.erasedKeepingStore(at: store, sendingToICloud: true)
         let before = StoreScrub.identity(ofStoreAt: store)
-        request.finishErasing(storeAt: store)
+        request.finishErasing(storeAt: store, sendingToICloud: true)
         XCTAssertEqual(launch(restarted: true), .done)
         XCTAssertNil(StoreScrub.identity(ofStoreAt: store), "\(before ?? "") 还在")
     }
@@ -182,12 +182,12 @@ final class StoreScrubTests: XCTestCase {
     func testFinishingAnEraseMadeByAnOlderVersion() throws {
         try save(["old"])
         try deleteEverything()
-        request.finishErasing(storeAt: store)
+        request.finishErasing(storeAt: store, sendingToICloud: true)
         XCTAssertEqual(launch(restarted: true), .done)
         XCTAssertEqual(request.takeNotice(after: .done, historyOpened: true), .everythingDeleted)
 
         try save(["a"])
-        request.finishErasing(storeAt: store)
+        request.finishErasing(storeAt: store, sendingToICloud: true)
         XCTAssertEqual(launch(restarted: true), .cleaned)
         XCTAssertEqual(try texts(), ["a"])
     }
@@ -202,7 +202,7 @@ final class StoreScrubTests: XCTestCase {
         XCTAssertEqual(launch(restarted: true), .failed)
         try unlock(store)
         defaults.set(true, forKey: "pendingStoreScrub")     // 1.3.1 留下的那种
-        request.erasedKeepingStore(at: store)
+        request.erasedKeepingStore(at: store, sendingToICloud: true)
         let before = StoreScrub.identity(ofStoreAt: store)
         XCTAssertEqual(launch(restarted: true), .notNeeded)
         XCTAssertEqual(StoreScrub.identity(ofStoreAt: store), before)
@@ -220,7 +220,7 @@ final class StoreScrubTests: XCTestCase {
     /// 删除之后用户自己做的备份里是之后存的内容，不能列成「没删掉的」
     func testBackupsMadeAfterErasingAreNotReported() throws {
         let left = try makeBackup("2026-12-01 100000")
-        request.erasedKeepingStore(at: store)
+        request.erasedKeepingStore(at: store, sendingToICloud: true)
         let later = try makeBackup("2026-12-20 100000")
         XCTAssertEqual(request.backupsLeft(among: [left, later]).map(\.lastPathComponent), [left.lastPathComponent])
         XCTAssertTrue(request.knowsBackupsLeft)
@@ -230,13 +230,26 @@ final class StoreScrubTests: XCTestCase {
     func testUnreadableBackupFolderIsNotRememberedAsEmpty() throws {
         let left = try makeBackup("2026-12-01 100000")
         XCTAssertFalse(request.knowsBackupsLeft)
-        request.erasedKeepingStore(at: store)
+        request.erasedKeepingStore(at: store, sendingToICloud: true)
         XCTAssertTrue(request.knowsBackupsLeft)
         try FileManager.default.setAttributes([.posixPermissions: 0o311], ofItemAtPath: root.path)
         request.erased(storeAt: store)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.path)
         XCTAssertFalse(request.knowsBackupsLeft)
         XCTAssertEqual(request.backupsLeft(among: [left]), [left])
+    }
+
+    /// iCloud 关着时删的、没传完就关掉的都要提醒；照提示打开 iCloud 再删一遍，提醒就该消失
+    func testICloudReminderGoesAwayAfterDeletingAgainWithICloudOn() {
+        var reminds: Bool { defaults.bool(forKey: ScrubRequest.icloudCopyMayRemainKey) }
+        request.erasedKeepingStore(at: store, sendingToICloud: false)
+        XCTAssertTrue(reminds)
+        request.erasedKeepingStore(at: store, sendingToICloud: true)
+        XCTAssertFalse(reminds)
+        request.finishErasing(storeAt: store, sendingToICloud: true)
+        XCTAssertFalse(reminds)
+        request.finishErasing(storeAt: store, sendingToICloud: false)
+        XCTAssertTrue(reminds)
     }
 
     // MARK: 什么时候可以整个删
@@ -260,9 +273,9 @@ final class StoreScrubTests: XCTestCase {
     func testStoreEmptiedByTheUserLaterIsKeptIfItUsedICloud() throws {
         try save(["old"])
         try deleteEverything()
-        request.erasedKeepingStore(at: store)
+        request.erasedKeepingStore(at: store, sendingToICloud: true)
         try save(["new"])
-        request.finishErasing(storeAt: store)
+        request.finishErasing(storeAt: store, sendingToICloud: true)
         try lock(store)
         XCTAssertEqual(launch(restarted: true, usedICloud: true), .notCleaned)
         try unlock(store)
@@ -278,7 +291,7 @@ final class StoreScrubTests: XCTestCase {
         for (restarted, usedICloud) in [(false, false), (true, true)] {
             try save(["old"])
             try deleteEverything()
-            request.finishErasing(storeAt: store)
+            request.finishErasing(storeAt: store, sendingToICloud: true)
             XCTAssertEqual(launch(restarted: restarted, usedICloud: usedICloud), .done)
         }
     }

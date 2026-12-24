@@ -12,9 +12,8 @@ enum DataEraser {
     /// 擦除时这次会话正挂着 CloudKit 镜像：删除已经排进导出队列，但我们无从知道它
     /// 什么时候推完。置位期间设置页挂一行说明，从 iCloud 切走时也换一段更重的提示。
     static let cloudWipePendingKey = "cloudWipePending"
-    /// 这台 Mac 在 iCloud 同步关着的时候擦过一次：云端那份没动过，
-    /// 用户再打开 iCloud 同步有可能把删掉的条目整份导回来。
-    static let icloudCopyMayRemainKey = "icloudCopyMayRemain"
+    /// 删掉的内容 iCloud 上可能还有，用户再打开 iCloud 同步有可能整份导回来。什么时候置上、清掉见 `ScrubRequest`
+    static let icloudCopyMayRemainKey = ScrubRequest.icloudCopyMayRemainKey
     /// 这份库被 CloudKit 镜像打开过。1.0 (2) 之后的启动才记得下，
     /// 老用户靠 CopyoStore.hasCloudKitArtifacts 认。
     static let everMirroredKey = "hasEverMirroredToCloudKit"
@@ -178,7 +177,7 @@ enum DataEraser {
         // 永远没人去删了。宁可留下本地残留，也不能留下云端副本。
         if app.cloudKitActive {
             defaults.set(true, forKey: cloudWipePendingKey)
-            scrubRequest.erasedKeepingStore(at: app.storeURL)
+            scrubRequest.erasedKeepingStore(at: app.storeURL, sendingToICloud: true)
             result.outcome = .cloudWipePending
             return result
         }
@@ -186,8 +185,7 @@ enum DataEraser {
         // 令牌——删掉它，用户下次打开 iCloud 同步时容器会当成全新的库，把整个 zone
         // 原样导回来。本地残留是「取证手段才捞得到」的坏，整份历史复活是确定的坏。
         if hasEverMirrored {
-            defaults.set(true, forKey: icloudCopyMayRemainKey)
-            scrubRequest.erasedKeepingStore(at: app.storeURL)
+            scrubRequest.erasedKeepingStore(at: app.storeURL, sendingToICloud: false)
             result.outcome = .icloudCopyRemains
             return result
         }
@@ -228,11 +226,7 @@ enum DataEraser {
     @MainActor
     static func finishScrub() -> Bool {
         UserDefaults.standard.set(false, forKey: cloudWipePendingKey)
-        scrubRequest.finishErasing(storeAt: AppDelegate.shared?.storeURL)
-        // 这时 iCloud 已经关掉的话，没传完的删除再也传不出去，云端还有一份，设置页要接着提醒
-        if AppDelegate.shared?.cloudKitActive != true {
-            UserDefaults.standard.set(true, forKey: icloudCopyMayRemainKey)
-        }
+        scrubRequest.finishErasing(storeAt: AppDelegate.shared?.storeURL, sendingToICloud: AppDelegate.shared?.cloudKitActive == true)
         let relaunching = PasteService.relaunch(arguments: [restartedArgument, "-showSettings",
                                                             "-settingsTab", String(SettingsTab.sync.rawValue)])
         // 没重启成时当场就说了，理由同 eraseAll

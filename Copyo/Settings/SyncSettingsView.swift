@@ -136,9 +136,9 @@ struct SyncSettingsView: View {
                 SettingsSeparator()
             }
             if icloudCopyMayRemain {
-                // 在 iCloud 同步关着的时候擦过一次：云端那份没动。用户一旦把 iCloud
-                // 打开，整份历史有可能被导回来——这句话必须在选 iCloud 之前就看得到。
-                SettingsRow(title: Text("Copymunk erased this Mac while iCloud sync was off, so the iCloud copy was never removed. Turning iCloud sync on can bring those entries back.")) {
+                // 删的时候 iCloud 同步关着，或者没传完就关了。用户一旦把 iCloud 打开，整份历史有可能
+                // 被导回来——这句话必须在选 iCloud 之前就看得到。先等它同步是因为没导回来的删不到。
+                SettingsRow(title: Text("iCloud may still have some of the clips you deleted, and turning iCloud sync on can bring them back. To remove them, turn iCloud sync on, give it a few minutes to sync, then delete all data again.")) {
                     SettingsStatusIcon(symbol: "exclamationmark.triangle.fill", color: CopyoTheme.warning)
                 }
             }
