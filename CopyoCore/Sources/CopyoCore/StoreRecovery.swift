@@ -57,11 +57,16 @@ public extension CopyoStore {
         }
         guard needed > 0,
               let store = context.container.configurations.first(where: { !$0.isStoredInMemoryOnly }) else { return }
-        // 空间明显够就不试写，免得每存一张图都多写一遍
+        let probe = needed + 1_048_576
+        // 空间明显够就不试写，免得每存一张图都多写一遍。明显不够也不试写：存不下的会隔一阵再试，
+        // 每次都把剩下的空间写满再删掉太费硬盘。只有量出来够、但不宽裕，或者量不到时才试
         var volume = statfs()
-        if statfs(store.url.deletingLastPathComponent().path, &volume) == 0,
-           UInt64(volume.f_bavail) * UInt64(volume.f_bsize) > UInt64(needed) * 2 + 64 * 1_048_576 { return }
-        if isStorageFull(at: store.url, needing: needed + 1_048_576) { throw CocoaError(.fileWriteOutOfSpace) }
+        if statfs(store.url.deletingLastPathComponent().path, &volume) == 0 {
+            let free = UInt64(volume.f_bavail) * UInt64(volume.f_bsize)
+            if free > UInt64(needed) * 2 + 64 * 1_048_576 { return }
+            if free < UInt64(probe) { throw CocoaError(.fileWriteOutOfSpace) }
+        }
+        if isStorageFull(at: store.url, needing: probe) { throw CocoaError(.fileWriteOutOfSpace) }
     }
 
     /// Core Data 多大才往库外面放没有公开，实测 100 KB 上下。取小一些，宁可多查一次
