@@ -353,12 +353,21 @@ extension ClipCard {
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
         let fontSize = UIFontMetrics(forTextStyle: .caption2).scaledValue(for: 11, compatibleWith: traits)
         let font = UIFont.systemFont(ofSize: fontSize, weight: .semibold)
-        let label = [ClipKind.text, .richText, .link, .color, .image, .file]
-            .map { (KindPresentation.label($0) as NSString).size(withAttributes: [.font: font]).width }
+        // 与 `KindBadge` 同一个字形：格式类符号带中日韩变体，宽度不一样
+        let symbol = UIImage.SymbolConfiguration(pointSize: fontSize, weight: .semibold)
+            .applying(UIImage.SymbolConfiguration(locale: Locale(identifier: "en")))
+        // 6 + 3 + 7 是角标自己的内距与间距
+        let badge = [ClipKind.text, .richText, .link, .color, .image, .file]
+            .map { kind in
+                let icon = UIImage(systemName: KindPresentation.symbol(kind), withConfiguration: symbol)?.size.width ?? 0
+                return icon + (KindPresentation.label(kind) as NSString).size(withAttributes: [.font: font]).width + 16
+            }
             .max() ?? 0
-        let pin = UIFont.preferredFont(forTextStyle: .caption1, compatibleWith: traits).pointSize
-        // 图标最宽的约 1.4 倍字号；3 + 6 + 7 是角标里的间距，6 是角标与图钉之间的
-        let needed = label + fontSize * 1.4 + 16 + 6 + pin + CopyoTheme.Metrics.cardPad * 2
+        let pinFont = UIFont.preferredFont(forTextStyle: .caption1, compatibleWith: traits)
+        let pin = UIImage(systemName: "pin.fill",
+                          withConfiguration: UIImage.SymbolConfiguration(font: pinFont))?.size.width ?? 0
+        // 角标与图钉之间隔着一个 `Spacer`，两侧各有一份 6。末尾的 2 留给取整
+        let needed = badge + 6 * 2 + pin + CopyoTheme.Metrics.cardPad * 2 + 2
         var count = most
         while count > 1, (width - spacing * CGFloat(count - 1)) / CGFloat(count) < needed { count -= 1 }
         return count
