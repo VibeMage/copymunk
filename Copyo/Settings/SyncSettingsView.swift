@@ -228,7 +228,7 @@ private struct CloudKitSyncSections: View {
                     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                         Task { accountStatus = await CloudSyncStatus.accountStatus() }
                     }
-                if let fault, accountIsUsable {
+                if let fault, isSyncing, accountIsUsable {
                     SettingsSeparator()
                     faultRow(fault)
                 }
@@ -266,6 +266,9 @@ private struct CloudKitSyncSections: View {
     // MARK: 传不上去
 
     private var fault: CloudSyncFaults.Kind? { AppDelegate.shared?.cloudSyncHealth.faults.worst?.kind }
+
+    /// 这次启动没挂上 iCloud 就不会再试，不能说「会再试」。原因由下面「没能启动」那一行说
+    private var isSyncing: Bool { AppDelegate.shared?.cloudKitActive == true }
 
     /// 没登录、受限、暂时不可用时上一行已经说清楚了，不用再说一遍
     private var accountIsUsable: Bool {
