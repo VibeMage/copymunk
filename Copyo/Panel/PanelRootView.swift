@@ -58,8 +58,8 @@ struct PanelRootView: View {
     @State private var syncIndicator: SyncIndicator = .hidden
     @State private var pinboardChipFrame: CGRect = .zero
     @State private var currentCardFrame: CGRect = .zero
-    /// 正在进行的这一串连点里，已经有一下点垃圾桶删了卡（见 deleteClicked）
-    @State private var clickRunDeleted = false
+    /// 正在进行的这一串连点里，已经有一下让卡离开了列表：点垃圾桶删掉，或在 Pinboard 里点图钉取消固定（见 deleteClicked）
+    @State private var clickRunRemoved = false
     @State private var searchHovering = false
     /// 换了一批卡（换筛选、改搜索词、再次呼出）就加一：卡片据此清掉悬停态。卡片在静止的指针底下换走时
     /// SwiftUI 不补发离开事件，悬停的动作簇会留在一张根本不在指针下的卡上（2026-10-23 实测）
@@ -475,7 +475,7 @@ struct PanelRootView: View {
         let neighbors = ClipPrefetcher.neighbors(of: index, in: items)
         return ClipCardView(item: item,
                      state: state,
-                     onPinButton: { togglePin(item, at: nil) },
+                     onPinButton: { pinClicked(item) },
                      onDelete: { deleteClicked(item) },
                      now: now,
                      highlight: search,
@@ -672,8 +672,8 @@ struct PanelRootView: View {
     /// 第二下只在落到当前卡上时收起：第一下若把半露的卡滚开，第二下落到邻卡，就按单击处理这张邻卡
     private func cardClicked(_ item: ClipItem, at index: Int) {
         let clicks = Self.clickCount
-        if clicks >= 2, clickRunDeleted { return }
-        clickRunDeleted = false
+        if clicks >= 2, clickRunRemoved { return }
+        clickRunRemoved = false
         if clicks >= 2, index == selectedIndex {
             actions.copy(item, false)
         } else {
@@ -684,11 +684,19 @@ struct PanelRootView: View {
 
     /// 垃圾桶按钮。连点两下只删一张：第一下删完，后一张补到静止的指针底下，第二下会落在它身上——
     /// 点在卡上就被当成双击，复制它并收起面板；动作簇已经跟着出来的话，又会把它也删掉。
-    /// 所以这一串连点里已经删过一张，后面的几下都不算
+    /// 所以这一串连点里已经有一张离开了列表，后面的几下都不算
     private func deleteClicked(_ item: ClipItem) {
-        if Self.clickCount >= 2, clickRunDeleted { return }
-        clickRunDeleted = true
+        if Self.clickCount >= 2, clickRunRemoved { return }
+        clickRunRemoved = true
         delete(item)
+    }
+
+    /// 图钉按钮。停在某个 Pinboard 时，取消固定的卡也会离开列表，连点两下的后果和垃圾桶一样，
+    /// 见 deleteClicked。其余情况卡还在原处，不拦
+    private func pinClicked(_ item: ClipItem) {
+        if Self.clickCount >= 2, clickRunRemoved { return }
+        clickRunRemoved = item.pinboard != nil && selectedPinboard != nil
+        togglePin(item, at: nil)
     }
 
     /// 当前这一下是连点里的第几下。不是鼠标触发的（旁白、键盘）算 1：别的事件读 `clickCount` 会抛异常
