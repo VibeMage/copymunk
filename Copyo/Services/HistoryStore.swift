@@ -111,18 +111,19 @@ final class HistoryStore {
         if hasUnsaved { retry() } else { settle() }
     }
 
-    /// 把手里的逐条再试一遍，从最早复制的开始
+    /// 把手里的逐条再试一遍，从小的开始：大的先试会把刚腾出的空间占掉。存进去的时间不变，列表次序不受影响
     func retry() {
         // 试之前量：试写用掉的空间，删了之后要过一会儿才还回来，试完再量会以为空间又变多了
         freeWhenTried = freeSpace
         lastTried = ProcessInfo.processInfo.systemUptime
         var full = false
-        for entry in held {
+        for entry in held.sorted(by: { Self.size($0.item) < Self.size($1.item) }) {
             do {
                 try keep(entry)
             } catch {
-                // 这一条存不下，后面的也许存得下
-                if failure(error).isStorageFull { full = true }
+                // 空间不足：后面的只会更大，这一轮不用再试。别的原因：后面的也许存得下
+                full = failure(error).isStorageFull
+                if full { break }
             }
         }
         if hasUnsaved, full != isStorageFull { isStorageFull = full }
@@ -263,6 +264,10 @@ final class HistoryStore {
         default:
             a.kind != .image && a.kind != .file && a.plainText == b.plainText
         }
+    }
+
+    private static func size(_ item: ClipItem) -> Int {
+        (item.plainText?.utf8.count ?? 0) + (item.rtfData?.count ?? 0) + (item.imageData?.count ?? 0)
     }
 
     private static func isText(_ item: ClipItem) -> Bool { item.kind != .image && item.kind != .file }
