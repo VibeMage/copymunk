@@ -47,7 +47,15 @@ final class HistoryStore {
     @ObservationIgnored private var retryTimer: Timer?
     /// 刚从手里存进库的几条。界面换上库里那条之前，用户可能已经对着手里那份点了下去（见 `stored`）
     @ObservationIgnored private var justSaved: [(item: ClipItem, id: PersistentIdentifier)] = []
-    private static let retryInterval: TimeInterval = 5
+    /// 每隔这么久看一眼剩余空间，比上次没存成时多了才试写
+    private static let checkInterval: TimeInterval = 5
+    /// 空间没变多也隔这么久试一次：存不下的原因不一定是空间
+    private static let retryInterval: TimeInterval = 60
+    /// 剩余空间平时就有零碎的起伏，多出这么多才算
+    private static let spaceGained: UInt64 = 1_048_576
+    /// 上次试的时候的剩余空间，和是什么时候试的
+    @ObservationIgnored private var freeWhenTried: UInt64 = 0
+    @ObservationIgnored private var lastTried: TimeInterval = 0
 
     init(context: ModelContext) {
         self.context = context
@@ -87,10 +95,11 @@ final class HistoryStore {
     func record(_ item: ClipItem) {
         // 同样的内容手里已经有一份：换成新的这份，和库里的去重一个道理
         held.removeAll { Self.isSameContent(.init($0.item), .init(item)) }
+        let free = freeSpace
         do {
             try save(item)
         } catch {
-            return hold(item, because: error)
+            return hold(item, because: error, free: free)
         }
         // 刚存成一条，手里别的多半也能存了
         if hasUnsaved { retry() } else { settle() }
@@ -98,6 +107,9 @@ final class HistoryStore {
 
     /// 把手里的逐条再试一遍，从最早复制的开始
     func retry() {
+        // 试之前量：试写用掉的空间，删了之后要过一会儿才还回来，试完再量会以为空间又变多了
+        freeWhenTried = freeSpace
+        lastTried = ProcessInfo.processInfo.systemUptime
         var full = false
         for entry in held {
             do {
@@ -109,6 +121,13 @@ final class HistoryStore {
         }
         if hasUnsaved, full != isStorageFull { isStorageFull = full }
         settle()
+    }
+
+    /// 每次试写都可能把剩下的空间写满再删掉，大图尤其费硬盘，所以平时只看一眼
+    private func retryIfWorthwhile() {
+        guard freeSpace > freeWhenTried + Self.spaceGained
+            || ProcessInfo.processInfo.systemUptime - lastTried >= Self.retryInterval else { return }
+        retry()
     }
 
     /// 补上来源色（SourceColorBackfill）。只写颜色这一个字段，条目别的变化不动
@@ -150,7 +169,10 @@ final class HistoryStore {
         return row
     }
 
-    private func hold(_ item: ClipItem, because error: Error) {
+    private func hold(_ item: ClipItem, because error: Error, free: UInt64) {
+        // 手里本来就有的，还从它们上次试的时候算起
+        freeWhenTried = hasUnsaved ? min(freeWhenTried, free) : free
+        if !hasUnsaved { lastTried = ProcessInfo.processInfo.systemUptime }
         let full = Self.failure(error).isStorageFull
         if full != isStorageFull { isStorageFull = full }
         let index = held.firstIndex { $0.item.createdAt > item.createdAt } ?? held.endIndex
@@ -160,8 +182,8 @@ final class HistoryStore {
 
     private func settle() {
         if hasUnsaved, retryTimer == nil {
-            let timer = Timer(timeInterval: Self.retryInterval, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.retry() }
+            let timer = Timer(timeInterval: Self.checkInterval, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.retryIfWorthwhile() }
             }
             RunLoop.main.add(timer, forMode: .common)
             retryTimer = timer
@@ -286,6 +308,7 @@ final class HistoryStore {
         var deleted = deleted
         deleted.sourceColorHex = SourceColorBackfill.color(forRestored: deleted)
         let item = deleted.makeItem()
+        let free = freeSpace
         do {
             try write(adding: [item.rtfData, item.imageData]) {
                 if let id = deleted.pinboardID {
@@ -296,7 +319,7 @@ final class HistoryStore {
         } catch where deleted.wasHeld {
             // 删之前就没存下，回到手里就是恢复原样
             let again = deleted.makeItem()
-            hold(again, because: error)
+            hold(again, because: error, free: free)
             return again
         }
         // 保存之后标识才定下来
@@ -390,6 +413,12 @@ final class HistoryStore {
 
     private var storeURL: URL? {
         context.container.configurations.first { !$0.isStoredInMemoryOnly }?.url
+    }
+
+    private var freeSpace: UInt64 {
+        var volume = statfs()
+        guard let storeURL, statfs(storeURL.deletingLastPathComponent().path, &volume) == 0 else { return 0 }
+        return UInt64(volume.f_bavail) * UInt64(volume.f_bsize)
     }
 
     private static func failure(_ error: Error, at url: URL? = nil) -> SaveFailure {
