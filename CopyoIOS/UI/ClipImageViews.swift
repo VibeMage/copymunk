@@ -92,12 +92,11 @@ struct OriginalClipImage<Content: View, Placeholder: View>: View {
     var body: some View {
         let key = ClipImages.key(for: item)
         let image = original?.key == key ? original?.image : nil
-        let standIn = ClipImages.cached(key)
+        let standIn = ClipImages.cached(key).flatMap { $0.isCropped ? nil : $0 }
         ZStack {
-            if let image {
-                content(image, image.size)
-            } else if let standIn, !standIn.isCropped {
-                content(standIn.image, standIn.info.size)
+            // 两种图必须走同一个分支：分开写就是两个视图，原图换上来时正在放大的那一下会复位
+            if let shown = image ?? standIn?.image, let size = image?.size ?? standIn?.info.size {
+                content(shown, size)
             } else {
                 placeholder()
             }
