@@ -112,7 +112,7 @@ final class PanelController: NSObject, NSWindowDelegate {
 
         let hostingView = NSHostingView(rootView: AnyView(rootView))
         // 面板多大由 `frame(on:)` 定，不让 SwiftUI 按内容改窗口。默认会改：还没打开过的面板被缩到内容的最小宽度，
-        // 德语「历史为空」那一屏在那个宽度附近来回变，排版停不下来，系统抛异常，一启动就闪退
+        // 德语和繁体中文「历史为空」那一屏在那个宽度附近来回变，排版停不下来，系统抛异常，一启动就闪退
         hostingView.sizingOptions = []
         panel.contentView = hostingView
         panel.undoDelete = { [weak self] in self?.undoLastDelete() ?? false }
