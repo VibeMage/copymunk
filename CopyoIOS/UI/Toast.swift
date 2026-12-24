@@ -35,7 +35,7 @@ struct ToastMessage: Identifiable, Equatable {
     var isBusy = false
 }
 
-/// 轻提示的调度中心：同一时间只有一条，1.2s 后自动收起；带按钮的留 5s，来得及看清再点。
+/// 轻提示的调度中心：同一时间只有一条，1.2s 后自动收起；带按钮的、说明原因的（`long`）留 5s。
 /// 连续操作（连点几张卡片）时后一条直接顶掉前一条，不排队——排队会让提示比动作慢好几拍。
 @MainActor
 @Observable
@@ -57,7 +57,8 @@ final class ToastCenter {
 
     /// - Parameter sticky: 不自动收起。只给截图路由用（设计 01d 要拍的就是「已保存」这一帧，
     ///   1.2s 后才截图的话提示早没了），真实链路一律走默认值。
-    /// - Parameter long: 有两句话的提示，1.2s 读不完，停得和带按钮的一样久
+    /// - Parameter long: 说明为什么没成、或接下来要做什么的一律用它，停得和带按钮的一样久；只是确认做完了的不用。
+    ///   页面自己收起时（正看着的条目被别处删掉），提示在底下已经走了一秒，短的那种等页面收完就没了
     /// - Parameter onEnd: 这一条不管以什么方式消失都会调一次，用来放掉为按钮留着的数据
     func show(_ text: String, symbol: String = "checkmark.circle.fill",
               kind: ToastMessage.Kind = .success, sticky: Bool = false, long: Bool = false,
