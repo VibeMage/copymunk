@@ -50,7 +50,7 @@ struct SidebarView: View {
     /// 计数走的是库内聚合，不实例化任何模型对象。
     private func count(for kind: ClipKind?) -> Int {
         let descriptor = FetchDescriptor<ClipItem>(predicate: ClipQuery.predicate(kind: kind, query: ""))
-        return (try? model.modelContext.fetchCount(descriptor)) ?? 0
+        return (try? model.modelContext.count(descriptor)) ?? 0
     }
 
     var body: some View {

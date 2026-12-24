@@ -109,7 +109,7 @@ public enum ClipSaver {
         guard limit > 0 else { return 0 }
         guard restored.isEmpty else { return try overflow(beyond: limit, restored: restored, in: context).count }
         let unpinned = #Predicate<ClipItem> { $0.pinboard == nil }
-        return max(0, try context.fetchCount(FetchDescriptor<ClipItem>(predicate: unpinned)) - limit)
+        return max(0, try context.count(FetchDescriptor<ClipItem>(predicate: unpinned)) - limit)
     }
 
     /// 上限为 `limit` 时该清掉的条目。
@@ -121,7 +121,7 @@ public enum ClipSaver {
                                  in context: ModelContext) throws -> [ClipItem] {
         guard limit > 0 else { return [] }
         let unpinned = #Predicate<ClipItem> { $0.pinboard == nil }
-        guard try context.fetchCount(FetchDescriptor<ClipItem>(predicate: unpinned)) > limit else { return [] }
+        guard try context.count(FetchDescriptor<ClipItem>(predicate: unpinned)) > limit else { return [] }
         var descriptor = FetchDescriptor<ClipItem>(predicate: unpinned,
                                                    sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         guard !restored.isEmpty else {
