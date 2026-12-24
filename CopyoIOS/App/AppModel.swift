@@ -599,9 +599,9 @@ final class AppModel {
 
         let changeCount = UIPasteboard.general.changeCount
         // 点完就切去别的 App 粘贴的，让它转完再睡
-        let background = UIApplication.shared.beginBackgroundTask()
+        let background = BackgroundTime()
         imageCopy = (id, Task {
-            defer { UIApplication.shared.endBackgroundTask(background) }
+            defer { background.end() }
             let progress = Task {
                 // 转得快的不闪提示
                 try? await Task.sleep(for: .milliseconds(300))
