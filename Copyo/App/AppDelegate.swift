@@ -24,6 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var storeUnavailable = false
     /// 打不开是不是因为空间不足。每次重试没成都重新判断：原因可能已经变了
     let storeTrouble = StoreTrouble()
+    /// 系统让不让读剪贴板。菜单栏、面板和设置都看它
+    let clipboardAccess = ClipboardAccess()
     /// 「历史打不开」那几个框是从哪个 App 上弹出来的，走完之后焦点还给它（StoreRecovery）
     var appBehindRecovery: NSRunningApplication?
     private let hotkey = HotkeyManager()
@@ -207,7 +209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 按当前的 container 建好依赖它的服务并开始工作。启动时一次，历史重新打开之后再一次
     private func startServices() {
         let demo = MacDemoData.isEnabled
-        monitor = ClipboardMonitor(context: container.mainContext)
+        monitor = ClipboardMonitor(context: container.mainContext, access: clipboardAccess)
         pasteService = PasteService(monitor: monitor)
         panelController = PanelController(container: container, pasteService: pasteService)
         syncService = SyncService(context: container.mainContext)
@@ -356,7 +358,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.target = self
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
+        clipboardAccess.onChange = { [weak self] in self?.updateStatusItemAppearance() }
+        updateStatusItemAppearance()
         updateStatusItemVisibility()
+    }
+
+    /// 没法记录时图标变淡，不打开面板也看得出来。只是看着淡，照样能点
+    private func updateStatusItemAppearance() {
+        statusItem.button?.appearsDisabled = clipboardAccess.stopsRecording
     }
 
     @objc private func statusItemClicked() {
@@ -370,6 +379,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showStatusMenu() {
         let menu = NSMenu()
+
+        if clipboardAccess.stopsRecording {
+            let accessItem = NSMenuItem(title: String(localized: "Not Recording – Open System Settings…"),
+                                        action: #selector(openClipboardAccessSettings), keyEquivalent: "")
+            accessItem.target = self
+            menu.addItem(accessItem)
+            menu.addItem(.separator())
+        }
 
         let openItem = NSMenuItem(title: String(localized: "Open Copymunk"), action: #selector(openPanel), keyEquivalent: "")
         // 探测出当前组合按下去 Copyo 收不到（被系统快捷键或别的 App 独占占用），就不再标注它（7.5.1）。
@@ -409,6 +426,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
         statusItem.menu = nil
+    }
+
+    @objc private func openClipboardAccessSettings() {
+        ClipboardAccess.openSystemSettings()
     }
 
     @objc private func openPanel() {

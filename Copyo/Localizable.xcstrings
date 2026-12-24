@@ -4381,6 +4381,113 @@
         }
       }
     },
+    "Already allowed? Quit Copymunk and open it again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سمحت به بالفعل؟ أنهِ Copymunk ثم افتحه من جديد."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schon erlaubt? Beende Copymunk und öffne es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Ya lo has permitido? Sal de Copymunk y vuelve a abrirlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déjà autorisé ? Quittez Copymunk puis relancez-le."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sudah diizinkan? Tutup Copymunk lalu buka lagi."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’hai già consentito? Esci da Copymunk e riaprilo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "許可済みの場合は、Copymunkを終了してもう一度開いてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 허용했다면 Copymunk를 종료한 다음 다시 여십시오."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al toegestaan? Stop Copymunk en open het opnieuw."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masz już pozwolenie? Zakończ Copymunk i otwórz go ponownie."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Já permitiu? Encerre o Copymunk e abra-o de novo."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уже разрешили? Завершите Copymunk и откройте его снова."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "อนุญาตแล้วใช่ไหม ให้ออกจาก Copymunk แล้วเปิดใหม่"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaten izin verdiniz mi? Copymunk’tan çıkıp yeniden açın."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã cho phép rồi? Hãy thoát Copymunk rồi mở lại."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已经允许了还看到这个？退出 Copymunk 再重新打开。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已經允許了還看到這個？結束 Copymunk 再重新打開。"
+          }
+        }
+      }
+    },
     "Always copy as plain text": {
       "extractionState": "manual",
       "localizations": {
@@ -9624,109 +9731,109 @@
         }
       }
     },
-    "Copymunk records in the background and needs no permissions": {
+    "Copymunk records in the background": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "يسجّل Copymunk في الخلفية ولا يحتاج إلى أي أذونات"
+            "value": "يسجّل Copymunk في الخلفية"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk erfasst im Hintergrund und braucht keine Berechtigungen"
+            "value": "Copymunk erfasst im Hintergrund"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk registra en segundo plano y no necesita ningún permiso"
+            "value": "Copymunk registra en segundo plano"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk enregistre en arrière-plan, sans aucune autorisation"
+            "value": "Copymunk enregistre en arrière-plan"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk mencatat di latar belakang dan tidak memerlukan izin apa pun"
+            "value": "Copymunk mencatat di latar belakang"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk registra in background e non richiede alcuna autorizzazione"
+            "value": "Copymunk registra in background"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunkはバックグラウンドで記録し、アクセス権は必要ありません"
+            "value": "Copymunkはバックグラウンドで記録します"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk는 백그라운드에서 기록하며 별도의 권한이 필요하지 않음"
+            "value": "Copymunk는 백그라운드에서 기록함"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk legt op de achtergrond vast en heeft geen toestemmingen nodig"
+            "value": "Copymunk legt op de achtergrond vast"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk rejestruje w tle i nie potrzebuje żadnych uprawnień"
+            "value": "Copymunk rejestruje w tle"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Copymunk registra em segundo plano e não precisa de permissões"
+            "value": "O Copymunk registra em segundo plano"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk записывает в фоновом режиме и не требует разрешений"
+            "value": "Copymunk записывает в фоновом режиме"
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk บันทึกในเบื้องหลังและไม่ต้องใช้สิทธิ์ใดๆ"
+            "value": "Copymunk บันทึกในเบื้องหลัง"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk arka planda kaydeder ve hiçbir izin gerektirmez"
+            "value": "Copymunk arka planda kaydeder"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk ghi lại trong nền và không cần quyền nào"
+            "value": "Copymunk ghi lại trong nền"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk 在后台记录，不需要任何权限"
+            "value": "Copymunk 在后台记录"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copymunk 在背景記錄，不需要任何權限"
+            "value": "Copymunk 在背景記錄"
           }
         }
       }
@@ -14150,6 +14257,113 @@
         }
       }
     },
+    "In Privacy & Security, open Paste from Other Apps and choose Allow for Copymunk.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "في «الخصوصية والأمن»، افتح «اللصق من تطبيقات أخرى» واختر «سماح» لـ Copymunk."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne unter „Datenschutz & Sicherheit“ den Bereich „Aus anderen Apps einsetzen“ und wähle für Copymunk „Erlauben“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En “Privacidad y seguridad”, abre “Pegar desde otras apps” y elige “Permitir” para Copymunk."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dans « Confidentialité et sécurité », ouvrez « Coller depuis d’autres apps » et choisissez « Autoriser » pour Copymunk."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Di “Privasi & Keamanan”, buka “Tempelkan dari App Lainnya”, lalu pilih “Izinkan” untuk Copymunk."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In “Privacy e sicurezza”, apri “Incolla da altre app” e scegli “Consenti” per Copymunk."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「プライバシーとセキュリティ」で「ほかのアプリからペースト」を開き、Copymunkを「許可」にしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘개인정보 보호 및 보안’에서 ‘다른 앱에서 붙여넣기’를 열고 Copymunk에 대해 ‘허용’을 선택하십시오."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in ‘Privacy en beveiliging’ het onderdeel ‘Plak uit andere apps’ en kies ‘Sta toe’ voor Copymunk."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W sekcji „Prywatność i ochrona” otwórz „Wklejanie z innych aplikacji” i wybierz „Pozwól” dla Copymunk."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Em “Privacidade e Segurança”, abra “Colar de Outros Apps” e escolha “Permitir” para o Copymunk."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В разделе «Конфиденциальность и безопасность» откройте «Вставка из других приложений» и выберите «Разрешить» для Copymunk."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ใน “ความเป็นส่วนตัวและความปลอดภัย” ให้เปิด “วางจากแอปอื่น” แล้วเลือก “อนุญาต” สำหรับ Copymunk"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Gizlilik ve Güvenlik” bölümünde “Diğer Uygulamalardan Yapıştır”ı açın ve Copymunk için “İzin Ver”i seçin."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trong “Quyền riêng tư & Bảo mật”, hãy mở “Dán từ các ứng dụng khác” rồi chọn “Cho phép” cho Copymunk."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在「隐私与安全」里打开「从其他App粘贴」，把 Copymunk 改成「允许」。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在「隱私權與安全性」中打開「從其他App貼上」，將 Copymunk 改成「允許」。"
+          }
+        }
+      }
+    },
     "In the Panel": {
       "extractionState": "manual",
       "localizations": {
@@ -16393,6 +16607,113 @@
           "stringUnit": {
             "state": "translated",
             "value": "現在不要"
+          }
+        }
+      }
+    },
+    "Not Recording – Open System Settings…": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يتم التسجيل – فتح إعدادات النظام…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Erfassung – Systemeinstellungen öffnen …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se está registrando: abrir Ajustes del Sistema…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrement bloqué – Ouvrir Réglages Système…"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidak Mencatat – Buka Pengaturan Sistem…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrazione bloccata – Apri Impostazioni di Sistema…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記録されていません – システム設定を開く…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록되지 않음 – 시스템 설정 열기…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legt niets vast – Open Systeeminstellingen…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak rejestrowania – otwórz Ustawienia systemowe…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sem Registrar – Abrir Ajustes do Sistema…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запись не ведется – открыть Системные настройки…"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ไม่ได้บันทึก – เปิดการตั้งค่าระบบ…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaydedilmiyor – Sistem Ayarları’nı Aç…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không ghi lại – Mở Cài đặt hệ thống…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有在记录 – 打开系统设置…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有在記錄 – 打開系統設定…"
           }
         }
       }
@@ -27628,6 +27949,113 @@
           "stringUnit": {
             "state": "translated",
             "value": "iCloud 同步需要處理"
+          }
+        }
+      }
+    },
+    "macOS isn’t letting Copymunk read the clipboard, so new copies aren’t recorded.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يسمح macOS لـ Copymunk بقراءة الحافظة، لذلك لا يُسجَّل ما تنسخه الآن."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS lässt Copymunk die Zwischenablage nicht lesen, daher wird neu Kopiertes nicht erfasst."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS no permite que Copymunk lea el portapapeles, así que lo que copies ahora no se registra."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS n’autorise pas Copymunk à lire le presse-papiers : ce que vous copiez n’est plus enregistré."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS tidak mengizinkan Copymunk membaca papan klip, jadi salinan baru tidak dicatat."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS non consente a Copymunk di leggere gli appunti, quindi ciò che copi ora non viene registrato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOSがCopymunkによるクリップボードの読み取りを許可していないため、新しくコピーしたものは記録されません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS가 Copymunk의 클립보드 읽기를 허용하지 않아 새로 복사한 항목이 기록되지 않습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS laat Copymunk het klembord niet lezen, dus wat je nu kopieert wordt niet vastgelegd."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS nie pozwala Copymunk odczytywać schowka, więc nowo kopiowane rzeczy nie są rejestrowane."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O macOS não está permitindo que o Copymunk leia a área de transferência, então o que você copia não é registrado."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS не разрешает Copymunk читать буфер обмена, поэтому новое скопированное не записывается."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS ไม่อนุญาตให้ Copymunk อ่านคลิปบอร์ด สิ่งที่คัดลอกใหม่จึงไม่ถูกบันทึก"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS, Copymunk’ın panoyu okumasına izin vermiyor; bu yüzden yeni kopyaladıklarınız kaydedilmiyor."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS không cho phép Copymunk đọc bảng nhớ tạm nên nội dung mới sao chép không được ghi lại."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 不允许 Copymunk 读取剪贴板，新复制的内容没有在记录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 不允許 Copymunk 讀取剪貼板，新拷貝的內容沒有在記錄。"
           }
         }
       }
