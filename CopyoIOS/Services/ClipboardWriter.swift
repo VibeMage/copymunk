@@ -13,10 +13,6 @@ enum ClipboardWriter {
         case written
         case unsupported
         case empty
-        /// 图片还没从 iCloud 下载下来，手里只有一条空记录
-        case notDownloaded
-        /// 图片数据在，但解不出来
-        case unreadable
     }
 
     @discardableResult
@@ -27,14 +23,8 @@ enum ClipboardWriter {
             return .unsupported
 
         case .image:
-            guard let data = item.exportedPNG, let image = UIImage(data: data) else {
-                return item.imageData?.isEmpty == false ? .unreadable : .notDownloaded
-            }
-            // 同时给 image 与 PNG data：只给 image 的话，接收方拿到的是重新编码的位图
-            var representation: [String: Any] = ["public.png": data]
-            representation[UTTypeIdentifier.image] = image
-            pasteboard.items = [representation]
-            return .written
+            // 可能要先在后台转成 PNG，走 `AppModel.copyImage` 与下面的 `write(png:)`
+            return .empty
 
         case .link:
             let text = (item.plainText ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -63,6 +53,12 @@ enum ClipboardWriter {
         }
     }
 
+    /// 图片：两种写法给的都是同一份 PNG 数据。不给 `UIImage`：系统会当场把整张图解开再编码一遍，
+    /// 大图要卡住主线程好几秒，而接收方按 `UIImage` 取的时候，从 PNG 数据一样取得到
+    static func write(png: Data) {
+        UIPasteboard.general.items = [["public.png": png, UTTypeIdentifier.image: png]]
+    }
+
     /// 纯文本复制：只给字符串表示，粘贴到富文本编辑器时不会带样式
     @discardableResult
     static func writePlainText(_ item: ClipItem) -> Result {
@@ -70,8 +66,7 @@ enum ClipboardWriter {
         case .file:
             return .unsupported
         case .image:
-            // 图片没有纯文本表示，退回普通复制
-            return write(item)
+            return .empty
         default:
             let text = item.plainText ?? ""
             guard !text.isEmpty else { return .empty }

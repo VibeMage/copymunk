@@ -131,8 +131,21 @@ enum ClipImages {
         readData(id, in: container).flatMap(png(from:))
     }
 
+    nonisolated static func isPNG(_ data: Data) -> Bool { data.starts(with: [0x89, 0x50, 0x4E, 0x47]) }
+
+    /// 在后台转 PNG，一次只转一张：4800 万像素的图解开就是两百多 MB，叠几张会被系统杀掉。
+    /// 排队时已经被取消的（用户又点了别的）直接跳过
+    actor Converter {
+        static let shared = Converter()
+
+        func png(from data: Data) -> Data? {
+            guard !Task.isCancelled else { return nil }
+            return autoreleasepool { ClipImages.png(from: data) }
+        }
+    }
+
     nonisolated static func png(from data: Data) -> Data? {
-        guard !data.starts(with: [0x89, 0x50, 0x4E, 0x47]) else { return data }
+        guard !isPNG(data) else { return data }
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int,

@@ -31,6 +31,8 @@ struct ToastMessage: Identifiable, Equatable {
     var symbol: String = "checkmark.circle.fill"
     var kind: Kind = .success
     var action: Action?
+    /// 正在办，图标换成转圈，由办事的那一方负责收起
+    var isBusy = false
 }
 
 /// 轻提示的调度中心：同一时间只有一条，1.2s 后自动收起；带按钮的留 5s，来得及看清再点。
@@ -73,6 +75,16 @@ final class ToastCenter {
     func dismiss() {
         end()
         current = nil
+    }
+
+    /// 要等一会儿的事正在办。办完用 `show` 换成结果，不办了用 `dismissProgress`
+    func showProgress(_ text: String) {
+        show(text, kind: .info, sticky: true)
+        current?.isBusy = true
+    }
+
+    func dismissProgress() {
+        if current?.isBusy == true { dismiss() }
     }
 
     /// 旁白的焦点停在按钮上时别收：正要双击，东西没了。焦点移开后重新计时
@@ -180,11 +192,17 @@ struct ToastOverlay: View {
 
     private func message(_ toast: ToastMessage) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: toast.symbol)
-                .font(.title2)
-                .foregroundStyle(toast.kind.color)
-                // 图标与文案说的是同一件事，旁白读文案就够了
-                .accessibilityHidden(true)
+            Group {
+                if toast.isBusy {
+                    ProgressView()
+                } else {
+                    Image(systemName: toast.symbol)
+                        .font(.title2)
+                        .foregroundStyle(toast.kind.color)
+                }
+            }
+            // 图标与文案说的是同一件事，旁白读文案就够了
+            .accessibilityHidden(true)
             Text(toast.text)
                 .font(.system(.subheadline, weight: .semibold))
                 .foregroundStyle(CopyoTheme.label)

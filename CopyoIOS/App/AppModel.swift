@@ -541,6 +541,8 @@ final class AppModel {
 
     func copy(_ item: ClipItem) {
         guard confirmExists(item) else { return }
+        guard item.kind != .image else { return copyImage(item) }
+        cancelImageCopy()
         switch ClipboardWriter.write(item) {
         case .written:
             capture.markSeen()
@@ -548,19 +550,71 @@ final class AppModel {
             feedback(.success)
         case .unsupported:
             toast.show(String(localized: "Mac only"), symbol: "desktopcomputer", kind: .info)
-        case .notDownloaded:
-            toast.show(String(localized: "This image hasn't finished downloading from iCloud."), symbol: "icloud.and.arrow.down", kind: .info)
-        case .unreadable:
-            toast.show(String(localized: "Copymunk couldn't read that image."), symbol: "exclamationmark.triangle.fill", kind: .warning)
         case .empty:
             break
         }
     }
 
+    /// 正在后台转格式、还没写进剪贴板的那张图
+    @ObservationIgnored private var imageCopy: (id: PersistentIdentifier, task: Task<Void, Never>)?
+
+    /// 现在存的都是 PNG，直接写。Mac 早期版本存的是 JPEG / TIFF，大图转一次要好几秒，放到后台做
+    private func copyImage(_ item: ClipItem) {
+        let id = item.persistentModelID
+        // 还在转同一张时又点了一下：接着转，不从头再来
+        guard imageCopy?.id != id else { return }
+        cancelImageCopy()
+        // 还没落盘的条目别的 context 看不到，只能从它自己身上取
+        guard let data = ClipImages.readData(id, in: container) ?? item.imageData, !data.isEmpty else {
+            toast.show(String(localized: "This image hasn't finished downloading from iCloud."), symbol: "icloud.and.arrow.down", kind: .info)
+            return
+        }
+        guard !ClipImages.isPNG(data) else { return finishImageCopy(data) }
+
+        let changeCount = UIPasteboard.general.changeCount
+        // 点完就切去别的 App 粘贴的，让它转完再睡
+        let background = UIApplication.shared.beginBackgroundTask()
+        imageCopy = (id, Task {
+            defer { UIApplication.shared.endBackgroundTask(background) }
+            let progress = Task {
+                // 转得快的不闪提示
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
+                toast.showProgress(String(localized: "Preparing image…"))
+            }
+            let png = await ClipImages.Converter.shared.png(from: data)
+            progress.cancel()
+            // 这期间又复制了别的：以后点的为准
+            guard !Task.isCancelled else { return }
+            imageCopy = nil
+            // 在别的 App 里复制过了，也不能盖掉
+            guard UIPasteboard.general.changeCount == changeCount else { return toast.dismissProgress() }
+            finishImageCopy(png)
+        })
+    }
+
+    private func finishImageCopy(_ png: Data?) {
+        guard let png, UIImage(data: png) != nil else {
+            toast.show(String(localized: "Copymunk couldn't read that image."), symbol: "exclamationmark.triangle.fill", kind: .warning)
+            return
+        }
+        ClipboardWriter.write(png: png)
+        capture.markSeen()
+        toast.show(String(localized: "Copied"))
+        feedback(.success)
+    }
+
+    private func cancelImageCopy() {
+        imageCopy?.task.cancel()
+        imageCopy = nil
+        toast.dismissProgress()
+    }
+
     func copyPlainText(_ item: ClipItem) {
         guard confirmExists(item) else { return }
         // 图片没有纯文本，照普通复制走，说的也是「已复制」
-        guard item.kind != .image else { return copy(item) }
+        guard item.kind != .image else { return copyImage(item) }
+        cancelImageCopy()
         switch ClipboardWriter.writePlainText(item) {
         case .written:
             capture.markSeen()
@@ -568,7 +622,7 @@ final class AppModel {
             feedback(.success)
         case .unsupported:
             toast.show(String(localized: "Mac only"), symbol: "desktopcomputer", kind: .info)
-        case .empty, .notDownloaded, .unreadable:
+        case .empty:
             break
         }
     }
@@ -587,6 +641,7 @@ final class AppModel {
             }
             .joined(separator: "\n\n")
         guard !text.isEmpty else { return }
+        cancelImageCopy()
         UIPasteboard.general.string = text
         capture.markSeen()
         toast.show(String(localized: "Copied as plain text"))
