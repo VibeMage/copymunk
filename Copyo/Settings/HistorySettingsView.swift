@@ -8,7 +8,12 @@ import UniformTypeIdentifiers
 /// 历史页：上限、忽略名单、危险操作三组（v2 `Settings-history.dc.html` 左窗）。
 struct HistorySettingsView: View {
     @Environment(\.modelContext) private var modelContext
-    @AppStorage("historyLimit") private var historyLimit = 500
+    /// 用户选过的上限，没选过是 nil；显示的是实际生效的 `historyLimit`
+    @AppStorage(HistoryLimit.key) private var savedLimit: Int?
+    private var historyLimit: Int { HistoryLimit.effective(chosen: savedLimit) }
+    /// 刚在菜单里选的、还没定下来的上限。取消后要清回 nil 让选项退回原值：
+    /// 直接在绑定里拦下来的话值没有变过，菜单会停在用户点的那一项上
+    @State private var chosenLimit: Int?
     @State private var showClearConfirm = false
 
     var body: some View {
@@ -18,7 +23,7 @@ struct HistorySettingsView: View {
                 SettingsRow(title: Text("Keep up to"),
                             lead: { SettingsTile(hex: "#FF9F0A", symbol: "clock") },
                             trailing: {
-                                Picker(selection: $historyLimit) {
+                                Picker(selection: Binding { chosenLimit ?? historyLimit } set: { chosenLimit = $0 }) {
                                     Text("100 items").tag(100)
                                     Text("300 items").tag(300)
                                     Text("500 items").tag(500)
@@ -30,9 +35,20 @@ struct HistorySettingsView: View {
                                 .labelsHidden()
                                 .pickerStyle(.menu)
                                 .fixedSize()
+                                .onChange(of: chosenLimit) { _, limit in
+                                    guard let limit else { return }
+                                    // 等菜单收完再问：这时就弹的话，菜单收起时会把焦点还给设置窗口，
+                                    // 确认框收不到按键，Esc 没反应。不用主队列：弹框期间会把它整个占住
+                                    RunLoop.main.perform(inModes: [.default]) {
+                                        MainActor.assumeIsolated {
+                                            HistoryLimit.change(to: limit, in: modelContext)
+                                            chosenLimit = nil
+                                        }
+                                    }
+                                }
                             })
             }
-            SettingsFooter("When the limit is exceeded, the oldest unpinned entries are removed automatically. Anything pinned to a Pinboard is unaffected.")
+            SettingsFooter(text: Text(verbatim: limitNote))
 
             SettingsHeader("Don’t Record These Apps", subtitle: "Nothing you copy in them goes into your history")
             IgnoredAppsList()
@@ -41,7 +57,11 @@ struct HistorySettingsView: View {
                 dangerRow(title: Text("Clear History…"),
                           subtitle: Text("Only removes entries that aren’t pinned to a Pinboard"),
                           tile: SettingsTile(color: CopyoTheme.destructive, symbol: "trash")) {
-                    showClearConfirm = true
+                    if let app = AppDelegate.shared, app.storeUnavailable {
+                        app.explainStoreUnavailable()
+                    } else {
+                        showClearConfirm = true
+                    }
                 }
                 SettingsSeparator()
                 dangerRow(title: Text("Delete All Data…"),
@@ -63,6 +83,14 @@ struct HistorySettingsView: View {
         } message: {
             Text("This deletes every clipboard entry that isn’t pinned to a Pinboard. Pinned entries and Pinboards are kept — use Delete All Data to remove those too. This action cannot be undone.")
         }
+    }
+
+    private var limitNote: String {
+        var parts = [String(localized: "When the limit is exceeded, the oldest unpinned entries are removed automatically. Anything pinned to a Pinboard is unaffected.")]
+        if historyLimit > 0, HistoryLimit.deletionsReachOtherDevices {
+            parts.append(String(localized: "iCloud Sync is on, so they will be deleted from your other devices too."))
+        }
+        return parts.joinedSentences()
     }
 
     /// 危险操作行：整行是按钮，主文用 `destructive` 色（设计稿 `label_color=DESTRUCT_L`）

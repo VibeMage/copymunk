@@ -236,7 +236,11 @@ final class CopyoCoreTests: XCTestCase {
         items[0].pinboard = board // 最旧的一条被固定，不该被清理
         try context.save()
 
-        try ClipSaver.enforceHistoryLimit(3, in: context)
+        // 事先报给用户的条数，必须等于真删掉的条数
+        XCTAssertEqual(try ClipSaver.overflowCount(forLimit: 3, in: context), 2)
+        XCTAssertEqual(try ClipSaver.overflowCount(forLimit: 5, in: context), 0)
+        XCTAssertEqual(try ClipSaver.overflowCount(forLimit: 0, in: context), 0)
+        XCTAssertEqual(try ClipSaver.enforceHistoryLimit(3, in: context).count, 2)
 
         let remaining = try context.fetch(FetchDescriptor<ClipItem>(sortBy: [SortDescriptor(\.createdAt)]))
         XCTAssertEqual(remaining.map(\.plainText), ["entry 0", "entry 3", "entry 4", "entry 5"])
@@ -269,6 +273,44 @@ final class CopyoCoreTests: XCTestCase {
         let remaining = try context.fetch(FetchDescriptor<ClipItem>(sortBy: [SortDescriptor(\.createdAt)]))
         XCTAssertEqual(remaining.map(\.plainText), ["old 1", "old 2", "new"])
     }
+
+    // MARK: - 该裁到多少条
+
+    func testRetentionLimit() {
+        // 主动选过的照选的来，和同步过没有无关
+        for mirrored in [true, false, nil] as [Bool?] {
+            XCTAssertEqual(HistoryRetention.limit(chosen: 500, everMirrored: mirrored), 500)
+            XCTAssertEqual(HistoryRetention.limit(chosen: 0, everMirrored: mirrored), 0)
+        }
+        // 没选过：从没同步过才按 500；同步过、或还不知道，都不裁
+        XCTAssertEqual(HistoryRetention.limit(chosen: nil, everMirrored: false), 500)
+        XCTAssertEqual(HistoryRetention.limit(chosen: nil, everMirrored: true), 0)
+        XCTAssertEqual(HistoryRetention.limit(chosen: nil, everMirrored: nil), 0)
+    }
+
+    func testEverMirroredRecord() {
+        func record(_ recorded: Bool?, mounts: Bool = false, entitled: Bool = true, exists: Bool = false) -> Bool {
+            HistoryRetention.everMirrored(recorded: recorded, mountsCloudKit: mounts,
+                                          hasEntitlement: entitled, storeExists: exists)
+        }
+        // 这次要挂就算挂过；记下之后关掉同步、换成没权限的构建都不再变回去
+        XCTAssertTrue(record(nil, mounts: true))
+        XCTAssertTrue(record(false, mounts: true))
+        XCTAssertTrue(record(true))
+        XCTAssertTrue(record(true, entitled: false))
+        // 旧版升级上来：没有记录、库已经在了、现在关着同步
+        XCTAssertTrue(record(nil, exists: true))
+        // 全新安装且不挂，或构建没有 iCloud 权限
+        XCTAssertFalse(record(nil))
+        XCTAssertFalse(record(nil, entitled: false, exists: true))
+        // 记过「没有」之后，库文件存在不再是证据
+        XCTAssertFalse(record(false, exists: true))
+    }
+
+    // MARK: - 库打不开
+
+    /// 坏库整组移进备份、一个字节不差，原位置能重新建库；同一秒再移一次也不会撞名覆盖
+    @MainActor
 
     // MARK: - 代码识别与展示派生值
 

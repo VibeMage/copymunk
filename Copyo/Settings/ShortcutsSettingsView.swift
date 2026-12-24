@@ -226,7 +226,8 @@ struct ShortcutsSettingsView: View {
         PanelShortcut(title: "Focus Search", keys: [SettingsKeycap(verbatim: "⌘F")], id: 0),
         PanelShortcut(title: "Cycle Through Filters", keys: [SettingsKeycap(verbatim: "⇥")], id: 1),
         PanelShortcut(title: "Copy Card N Directly", keys: [SettingsKeycap(verbatim: "⌘1–9")], id: 2),
-        PanelShortcut(title: "Close Panel", keys: [SettingsKeycap(verbatim: "esc")], id: 3),
+        PanelShortcut(title: "Undo Delete", keys: [SettingsKeycap(verbatim: "⌘Z")], id: 3),
+        PanelShortcut(title: "Close Panel", keys: [SettingsKeycap(verbatim: "esc")], id: 4),
     ]
 
     /// 一列键位：每行高 34、`padding 0 12`、gap 6，非末行下边分隔线

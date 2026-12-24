@@ -22,9 +22,14 @@ final class PasteboardCapture {
         /// 剪贴板里没有能存的东西
         case empty
         case failed(Error)
+        /// 库打不开，采集暂停中：没读剪贴板，也没存
+        case libraryUnavailable
     }
 
     private let context: ModelContext
+    /// 库打不开时为真。`context` 那时是空的内存占位，存进去重启就没了，所以一律不读也不存。
+    /// 也**不记账** `changeCount`：库恢复之后，手上这份还能照常读进来
+    private let isPaused: Bool
 
     /// 系统粘贴按钮的点按序号，与最近一次由点按写下的记账（见 `save(itemProviders:)`）
     private var pasteTapSequence = 0
@@ -48,14 +53,17 @@ final class PasteboardCapture {
     /// 每次采集的结果都会回调一次，AppModel 据此给反馈 / 亮横幅
     var onOutcome: ((Outcome, Source) -> Void)?
 
-    init(context: ModelContext) {
+    init(context: ModelContext, isPaused: Bool = false) {
         self.context = context
+        self.isPaused = isPaused
     }
 
     // MARK: - 通道 A：回到前台
 
     @discardableResult
     func checkOnForeground() -> Outcome {
+        // 例行采集不吭声：整页都在说「历史打不开」，不必每次回来再弹一条
+        guard !isPaused else { return .libraryUnavailable }
         let changeCount = UIPasteboard.general.changeCount
         // 首次运行没有记账。这时**只记账不读取**——`nil != changeCount` 恒为真，
         // 照原样放行的话安装后第一次打开就会去读剪贴板（弹系统「想从 X 粘贴」，
@@ -81,7 +89,8 @@ final class PasteboardCapture {
     /// changeCount 相同也照读一遍，用户可能就是想把手上这份再存一次。
     @discardableResult
     func captureNow() -> Outcome {
-        capture(changeCount: UIPasteboard.general.changeCount, source: .quickSave)
+        guard !isPaused else { return finish(.libraryUnavailable, .quickSave) }
+        return capture(changeCount: UIPasteboard.general.changeCount, source: .quickSave)
     }
 
     // MARK: - 横幅上的系统粘贴按钮
@@ -89,6 +98,7 @@ final class PasteboardCapture {
     /// UIPasteControl 交回来的 itemProvider。走这条路不需要任何权限——
     /// 用户亲手点了系统按钮，等于一次性授权。
     func save(itemProviders: [NSItemProvider]) async -> Outcome {
+        guard !isPaused else { return finish(.libraryUnavailable, .pasteControl) }
         // 无论存没存成，这一份剪贴板都算「已经处理过」：
         // UIPasteControl 走的是 itemProvider 通道，UIPasteboard 的 changeCount 一点没变，
         // 不记账的话下次回前台还会当成新内容再弹一次横幅（或再弹一次系统授权框）。

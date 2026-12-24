@@ -15,8 +15,12 @@ public enum CopyoAppGroup {
     public static let defaults: UserDefaults = UserDefaults(suiteName: identifier) ?? .standard
 
     public enum Key {
-        /// 未固定条目的上限，0 = 不限（与 Mac 端口径一致）
+        /// 未固定条目的上限，0 = 不限（与 Mac 端口径一致）。**只在用户主动选过时才有值**，
+        /// 任何进程都不要给它注册默认值：注册了就分不出「选了 500」和「没选过」
         public static let historyLimit = "historyLimit"
+        /// 这份库挂上过 iCloud 没有（键名与 Mac 端 `DataEraser.everMirroredKey` 一致）。
+        /// 主应用每次建库前落定；没有值 = 还不知道，见 `HistoryRetention`
+        public static let everMirrored = "hasEverMirroredToCloudKit"
         /// 一键保存请求的时间戳（timeIntervalSince1970），由控件 / 操作按钮写入，主应用激活时消费
         public static let pendingQuickSaveAt = "pendingQuickSaveAt"
         /// 右滑固定与「保存到默认 Pinboard」的目标板名（PersistentIdentifier 不能进 UserDefaults）
@@ -40,10 +44,13 @@ public enum CopyoAppGroup {
         public let requestedAt: Date
     }
 
-    /// 主应用在首启动时 register 了默认值 500；扩展进程有自己的一份 registration domain，
-    /// 拿不到那份默认值，所以这里显式回落到同一个 500，避免扩展保存时按「不限」处理。
-    public static var historyLimit: Int {
-        defaults.object(forKey: Key.historyLimit) as? Int ?? 500
+    /// 实际生效的历史上限，0 = 不限。主应用（`IOSSettings.historyLimit`）与扩展读的是同一个函数，
+    /// 规则本身在 `HistoryRetention`。
+    public static var historyLimit: Int { historyLimit(in: defaults) }
+
+    public static func historyLimit(in defaults: UserDefaults) -> Int {
+        HistoryRetention.limit(chosen: defaults.object(forKey: Key.historyLimit) as? Int,
+                               everMirrored: defaults.object(forKey: Key.everMirrored) as? Bool)
     }
 
     public static var defaultPinboardName: String? {
@@ -51,7 +58,7 @@ public enum CopyoAppGroup {
         return (name?.isEmpty ?? true) ? nil : name
     }
 
-    /// 与 `historyLimit` 同理：扩展进程有自己的 registration domain，拿不到主应用注册的默认值，
+    /// 扩展进程有自己的 registration domain，拿不到主应用注册的默认值，
     /// 所以这里显式重述一遍 false。**方向不能搞反**——读错的表现是扩展在用户压根没开开关的
     /// 情况下，把验证码和密码写进系统搜索索引，而且没有任何报错。
     public static var spotlightIndexingEnabled: Bool {

@@ -24,7 +24,7 @@ struct CopyoIOSApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            RootView(reopenLibrary: reopenLibrary)
                 .environment(model)
                 .modelContainer(model.container)
                 .preferredColorScheme(launch.demoColorScheme)
@@ -38,10 +38,27 @@ struct CopyoIOSApp: App {
         .onChange(of: scenePhase) { _, phase in
             // 通道 A：只有回到前台才有机会读剪贴板，iOS 不给后台监听
             if phase == .active {
+                // 打不开的原因可能已经过去（设备刚解锁、腾出了空间），先静默再试一次
+                if model.isLibraryUnavailable, reopenLibrary() { return }
                 model.handleScenePhaseActive()
                 // 通道 C 的补读：控件的 perform 可能晚于这次激活才把请求写进 App Group
                 model.retryPendingQuickSaveShortly()
             }
         }
+    }
+
+    /// 重新开库。成功就换一个全新的 `AppModel`——容器、采集、同步状态都绑在旧的那个上，
+    /// 逐个替换容易漏；打不开时旧的那个手上本来就没有值得留的东西
+    private func reopenLibrary() -> Bool {
+        let bootstrap = StoreBootstrap.make(launch: launch)
+        guard !bootstrap.isLibraryUnavailable else {
+            model.isStorageFull = bootstrap.isStorageFull
+            return false
+        }
+        let reopened = AppModel(bootstrap: bootstrap, launch: launch)
+        model = reopened
+        reopened.resumeAfterReopening()
+        reopened.retryPendingQuickSaveShortly()
+        return true
     }
 }

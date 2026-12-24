@@ -98,6 +98,14 @@ public enum ClipSaver {
         return try insert(item, historyLimit: historyLimit, in: context, onEvicted: onEvicted)
     }
 
+    /// 上限设成 `limit` 时会被清掉多少条。口径与 `enforceHistoryLimit` 同一处：固定的不算，0 = 不限。
+    /// 界面靠它在改小上限之前把条数告诉用户。
+    public static func overflowCount(forLimit limit: Int, in context: ModelContext) throws -> Int {
+        guard limit > 0 else { return 0 }
+        let unpinned = #Predicate<ClipItem> { $0.pinboard == nil }
+        return max(0, try context.fetchCount(FetchDescriptor<ClipItem>(predicate: unpinned)) - limit)
+    }
+
     /// 只删未固定条目、按 createdAt 从旧到新删；固定到 Pinboard 的内容不占历史配额。
     /// 真的删掉东西时会自己 save。
     ///
@@ -111,11 +119,9 @@ public enum ClipSaver {
     @discardableResult
     public static func enforceHistoryLimit(_ limit: Int,
                                            in context: ModelContext) throws -> [PersistentIdentifier] {
-        guard limit > 0 else { return [] }
-        let unpinned = #Predicate<ClipItem> { $0.pinboard == nil }
-        let count = try context.fetchCount(FetchDescriptor<ClipItem>(predicate: unpinned))
-        guard count > limit else { return [] }
+        guard try overflowCount(forLimit: limit, in: context) > 0 else { return [] }
 
+        let unpinned = #Predicate<ClipItem> { $0.pinboard == nil }
         var descriptor = FetchDescriptor<ClipItem>(predicate: unpinned,
                                                    sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         descriptor.fetchOffset = limit

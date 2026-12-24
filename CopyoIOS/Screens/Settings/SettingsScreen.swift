@@ -14,8 +14,9 @@ struct SettingsScreen: View {
     private var cloudSyncEnabled = true
     @AppStorage(IOSSettings.Key.autoReadOnForeground, store: IOSSettings.defaults)
     private var autoReadOnForeground = true
+    /// 用户主动选过的上限，没选过是 nil。显示的是 `historyLimit`（实际生效的那个），不能直接显示它
     @AppStorage(IOSSettings.Key.historyLimit, store: IOSSettings.defaults)
-    private var historyLimit = 500
+    private var chosenHistoryLimit: Int?
     @AppStorage(IOSSettings.Key.spotlightIndexing, store: IOSSettings.defaults)
     private var spotlightIndexing = false
 
@@ -166,7 +167,8 @@ struct SettingsScreen: View {
     // MARK: - 剪贴板
 
     private var clipboardSection: some View {
-        Section {
+        @Bindable var model = model
+        return Section {
             Button {
                 route = .howToSave
             } label: {
@@ -245,7 +247,7 @@ struct SettingsScreen: View {
                 .settingsRow()
             }
 
-            Picker(selection: $historyLimit) {
+            Picker(selection: historyLimit) {
                 ForEach(IOSSettings.historyLimitOptions, id: \.self) { limit in
                     if limit == 0 {
                         Text(String(localized: "Unlimited")).tag(limit)
@@ -260,16 +262,60 @@ struct SettingsScreen: View {
             }
             .pickerStyle(.navigationLink)
             .settingsRow()
-            // 调小上限要立刻裁掉多余的旧条目，不然用户看不出这次改动有没有生效
-            .onChange(of: historyLimit) { _, limit in
-                model.applyHistoryLimit(limit)
+            // 用 alert 不用 confirmationDialog：弹框时选项页刚退回来，
+            // iPad 上 confirmationDialog 是从这一行弹出的气泡，锚点会跟着转场跑
+            .alert(historyLimitQuestion, isPresented: $model.asksAboutHistoryLimit,
+                   presenting: model.historyLimitRequest) { request in
+                Button(String(localized: "Cancel"), role: .cancel) {}
+                Button(String(localized: "Delete"), role: .destructive) { model.confirmHistoryLimit(request) }
+            } message: { _ in
+                Text(historyLimitWarning)
             }
         } header: {
             Text(String(localized: "Clipboard"))
                 .settingsSectionHeader()
         } footer: {
-            Text(String(localized: "With this off, Copymunk won't read the clipboard when it opens — use the banner at the top of History to paste and save by hand."))
+            VStack(alignment: .leading, spacing: 8) {
+                Text(String(localized: "With this off, Copymunk won't read the clipboard when it opens — use the banner at the top of History to paste and save by hand."))
+                Text(historyLimitFootnote)
+            }
         }
+    }
+
+    /// 读的是实际生效的上限，不裁剪时就是「不限」。
+    /// 写入只是提出请求：会删到东西时先问，所以取消之后这里读回来的仍是原值。
+    /// 问的时候要先显示新选的那个：选项页看到值变了才会退回来，不退的话确认框被它盖着，弹不出来
+    private var historyLimit: Binding<Int> {
+        // 在 body 里读一次才登记得上观察，选完这一行会跟着刷新
+        _ = chosenHistoryLimit
+        _ = model.asksAboutHistoryLimit
+        return Binding {
+            if model.asksAboutHistoryLimit, let request = model.historyLimitRequest { return request.limit }
+            return IOSSettings.historyLimit
+        } set: { limit in
+            model.requestHistoryLimit(limit)
+        }
+    }
+
+    /// 「不限」时什么都不会删，就不提其他设备
+    private var historyLimitFootnote: String {
+        let base = String(localized: "Once history goes over the limit, the oldest clips are deleted automatically. Pinned clips don't count.")
+        guard IOSSettings.historyLimit != HistoryRetention.unlimited, model.deletionsReachOtherDevices else { return base }
+        // 中文和日文的句号自带空隙，句间再加空格就多了（与 Mac 版同一条规则）
+        let language = Bundle.main.preferredLocalizations.first ?? ""
+        let separator = ["zh", "ja"].contains { language.hasPrefix($0) } ? "" : " "
+        return base + separator + String(localized: "iCloud Sync is on, so they will be deleted from your other devices too.")
+    }
+
+    /// 用插值而不是 `String(format:)`：各语言的单复数在目录里，插值才会按条数挑
+    private var historyLimitQuestion: String {
+        String(localized: "Delete the oldest \(model.historyLimitRequest?.clipsToDelete ?? 0) clips?")
+    }
+
+    private var historyLimitWarning: String {
+        let base = String(localized: "Your history is over the new limit. Pinned clips are kept. This can't be undone.")
+        guard model.deletionsReachOtherDevices else { return base }
+        return base + "\n\n" + String(localized: "iCloud Sync is on, so they will be deleted from your other devices too.")
     }
 
     // MARK: - 系统搜索

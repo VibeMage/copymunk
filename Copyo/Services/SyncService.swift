@@ -52,6 +52,21 @@ final class SyncService {
         defaults.set(ids, forKey: pastDeviceIDsKey)
     }
 
+    /// 历史重建之后换一个设备标识，快照从此写进新文件。沿用旧标识的话，下一轮就会用空历史
+    /// 盖掉同步文件夹里那份好快照。旧标识仍算自己的（knownDeviceIDs）：不会被导回来，「删除所有数据」也会删它。
+    /// - Returns: 旧标识。历史最后没有重建的话交给 `resumeSnapshotFile`
+    static func startNewSnapshotFile() -> String {
+        registerCurrentDeviceID()
+        let previous = deviceID
+        UserDefaults.standard.removeObject(forKey: deviceIDKey)
+        return previous
+    }
+
+    /// 历史还是原来那份：接着用原来的标识
+    static func resumeSnapshotFile(_ previous: String) {
+        UserDefaults.standard.set(previous, forKey: deviceIDKey)
+    }
+
     // MARK: - 目录与设备标识
 
     static var deviceID: String {
@@ -188,7 +203,9 @@ final class SyncService {
     /// 上面那句要避免的。设置页现在会在这种切换时当场拦下并回退选择器，所以这个状态
     /// 正常走不到；这一条留着，因为它才是这个不变式本身。
     var isEnabled: Bool {
+        // 历史打不开时手里只有一个空的内存库：一导出就盖掉本机的好快照，一导入游标就前进
         SyncMode.current == .folder && AppDelegate.shared?.cloudKitActive != true
+            && AppDelegate.shared?.storeUnavailable != true
     }
 
     // MARK: - 生命周期
@@ -365,11 +382,13 @@ final class SyncService {
     }
 
     /// 「删除所有数据」对同步文件夹的收尾结果
-    enum EraseResult {
-        /// 当前不是文件夹同步，没有要清的东西
+    enum EraseResult: String {
+        /// 当前不是文件夹同步，或者从没选过文件夹：没有要清的东西
         case notApplicable
         /// 本机写进去的快照和图片都删掉了
         case erased
+        /// 快照删掉了，但有图片留着：删不掉，或者说不准别的设备还用不用
+        case imagesRemain
         /// 够不着同步目录（书签失效、卷没挂载、目录被删、iCloud Drive 没开）。
         /// 对话框已经说了「会删掉」，所以这个必须报出来，绝不能静默当成成功。
         case noAccess
@@ -386,7 +405,8 @@ final class SyncService {
     /// 别的设备正要引用、快照却还没同步到这里的那一张可能被误删；对方下一轮 exportSnapshot
     /// 的 fileExists 判断会重新写出来，导入端的游标也停在它之前，不会永久丢图。
     func eraseExportedSnapshot() -> EraseResult {
-        guard SyncMode.current == .folder else { return .notApplicable }
+        // 从没选过文件夹（只有 App Store 版会这样）：什么都没写出去过，也就没有「没删掉」的副本
+        guard SyncMode.current == .folder, Self.hasChosenFolder else { return .notApplicable }
         let fileManager = FileManager.default
         let roots: [URL]
 #if APPSTORE
@@ -408,6 +428,7 @@ final class SyncService {
 #endif
         let mine = Self.knownDeviceIDs
         var reachedAll = true
+        var imagesRemain = false
         for root in roots {
             // 目录压根不存在 = 没什么可删的，不算失败
             guard fileManager.fileExists(atPath: root.path) else { continue }
@@ -435,12 +456,12 @@ final class SyncService {
             // 有一份别人的快照读不出来，就不知道哪些图还有人用：宁可留着并报出来，也不能误删
             guard knowsInUse,
                   let images = try? fileManager.contentsOfDirectory(at: assets, includingPropertiesForKeys: nil) else {
-                reachedAll = false
+                imagesRemain = true
                 continue
             }
             for image in images where Self.isExportedImage(image)
                 && !inUse.contains(image.deletingPathExtension().lastPathComponent) {
-                do { try fileManager.removeItem(at: image) } catch { reachedAll = false }
+                do { try fileManager.removeItem(at: image) } catch { imagesRemain = true }
             }
         }
         guard reachedAll else {
@@ -449,7 +470,7 @@ final class SyncService {
 #endif
             return .noAccess
         }
-        return .erased
+        return imagesRemain ? .imagesRemain : .erased
     }
 
     /// `<SHA-256>.png`。用户自己放进 assets/ 的文件不归我们删

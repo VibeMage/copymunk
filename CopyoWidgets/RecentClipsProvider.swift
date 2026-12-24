@@ -30,9 +30,16 @@ struct RecentClipsProvider: AppIntentTimelineProvider {
     ///
     /// 建不起来时留 nil 而不是 `try!`：`CopyoStore.appGroupStoreURL()` 在 App Group 没配好时抛
     /// `appGroupUnavailable`，而那正是真机上 entitlement 真正展开之前的**预期状态**。
-    /// `static let` 只算一次，所以这一进程里会一直是 nil；小组件进程本来就短命，
-    /// 下次拉起时会重试一遍。
-    private static let container: ModelContainer? = try? ClipIngest.makeContainer()
+    /// 失败的结果不留：用户在主应用里修好库之后会发来一次刷新，那时必须重新打开，
+    /// 不能还说打不开。
+    private static var openedContainer: ModelContainer?
+    private static let containerLock = NSLock()
+    private static var container: ModelContainer? {
+        containerLock.withLock {
+            if openedContainer == nil { openedContainer = try? ClipIngest.makeContainer() }
+            return openedContainer
+        }
+    }
 
     // MARK: - AppIntentTimelineProvider
 
@@ -97,7 +104,11 @@ struct RecentClipsProvider: AppIntentTimelineProvider {
         guard let container else { return nil }
         var descriptor = FetchDescriptor<ClipItem>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         descriptor.fetchLimit = limit
-        guard let items = try? ModelContext(container).fetch(descriptor) else { return nil }
+        guard let items = try? ModelContext(container).fetch(descriptor) else {
+            // 读失败的容器不再用：库可能已经被移去备份，它手上还攥着旧文件
+            containerLock.withLock { openedContainer = nil }
+            return nil
+        }
         // `compactMap`：标识符编不出来的那一条没法路由复制请求，与其画一个按了没反应的格子不如不画
         return items.compactMap(ClipSnapshot.init(item:))
     }

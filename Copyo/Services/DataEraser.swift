@@ -10,9 +10,9 @@ enum DataEraser {
     static let pendingScrubKey = "pendingStoreScrub"
     /// 刚擦过一次，下次启动要给用户一句交代（应用会自己重启，不说的话像崩了）
     static let justErasedKey = "justErasedAll"
-    /// 刚才那次擦除没清干净同步文件夹。重启会丢掉进程里的结果，而同步这时已经关了，
-    /// 面板和设置页都不会再提，所以要带到重启后的弹窗里说
-    static let syncFolderUnreachableKey = "justErasedSyncFolderUnreachable"
+    /// 刚才那次擦除对同步文件夹的结果（SyncService.EraseResult）。重启会丢掉进程里的结果，
+    /// 而同步这时已经关了，面板和设置页都不会再提，所以要带到重启后的弹窗里说
+    private static let syncFolderResultKey = "justErasedSyncFolder"
     /// 擦除时这次会话正挂着 CloudKit 镜像：删除已经排进导出队列，但我们无从知道它
     /// 什么时候推完。置位期间设置页挂一行说明，从 iCloud 切走时也换一段更重的提示。
     static let cloudWipePendingKey = "cloudWipePending"
@@ -39,8 +39,8 @@ enum DataEraser {
 
     struct Result {
         var outcome: Outcome
-        /// 同步文件夹够不着，本机写进去的那份快照没能删掉
-        var syncFolderUnreachable = false
+        /// 本机写进同步文件夹的那份删得怎么样
+        var syncFolder = SyncService.EraseResult.notApplicable
     }
 
     /// 这份库有没有被 CloudKit 镜像打开过。
@@ -80,6 +80,9 @@ enum DataEraser {
     @MainActor
     static var confirmationMessage: String {
         var parts = [String(localized: "This deletes every clipboard entry and every Pinboard, including everything pinned to them. This action cannot be undone.")]
+        if !backups.isEmpty {
+            parts.append(String(localized: "It also deletes the backups Copymunk made when it could not open your history."))
+        }
         if AppDelegate.shared?.cloudKitActive == true {
             // 镜像活着 = 删除会进导出队列。但「容器建得起来」不等于「传得出去」：
             // hasCloudKitEntitlement 只是签名检查，没登录 iCloud 账号时队列会一直堆着，
@@ -98,7 +101,21 @@ enum DataEraser {
             // 事先不说一声，菜单栏图标一消失就是一份崩溃报告。
             parts.append(String(localized: "Copymunk will restart itself to finish clearing the database file."))
         }
-        return parts.joined(separator: " ")
+        return parts.joinedSentences()
+    }
+
+    /// 「备份并重新开始」留在库旁边的旧历史。删完之后还在这里的，就是没删掉的
+    @MainActor
+    static var backups: [URL] {
+        guard let url = AppDelegate.shared?.storeURL else { return [] }
+        return (try? CopyoStore.backups(ofStoreAt: url)) ?? []
+    }
+
+    /// 取出重启之前存下的同步文件夹结果。取一次就清掉，只说一次
+    static func takeSyncFolderResult() -> SyncService.EraseResult {
+        defer { UserDefaults.standard.removeObject(forKey: syncFolderResultKey) }
+        return UserDefaults.standard.string(forKey: syncFolderResultKey)
+            .flatMap(SyncService.EraseResult.init) ?? .notApplicable
     }
 
     @MainActor
@@ -147,14 +164,16 @@ enum DataEraser {
             return Result(outcome: .failed)
         }
 
+        // 旧历史的备份一起删。删不掉的不在这里报：说结果的地方（重启之后那句也是）自己再看一遍还剩哪些
+        for backup in backups { try? CopyoStore.removeBackup(at: backup) }
+
         // 缓存只在内存里，但键是 imageHash，相同字节的新条目会命中旧缩略图
         ThumbnailCache.removeAll()
 
         var result = Result(outcome: .relaunching)
         // 同步文件夹要在关掉同步之前清：eraseExportedSnapshot 自己会判 mode
         if SyncMode.current == .folder {
-            let folder = app.syncService.eraseExportedSnapshot()
-            result.syncFolderUnreachable = folder == .noAccess
+            result.syncFolder = app.syncService.eraseExportedSnapshot()
             // 快照协议没有删除动作：别的 Mac 下一轮会把它们的全部历史重新送过来，
             // 按完「删除所有数据」30 秒就被填回去。所以擦除同时把文件夹同步关掉。
             //
@@ -192,14 +211,14 @@ enum DataEraser {
         // justErased 只在真要重启的那条路上置位：另外两条路当场就弹了结果对话框，
         // 再置位的话下次启动会重复弹一遍「已全部删除」。
         defaults.set(true, forKey: justErasedKey)
-        defaults.set(result.syncFolderUnreachable, forKey: syncFolderUnreachableKey)
+        defaults.set(result.syncFolder.rawValue, forKey: syncFolderResultKey)
                 defaults.set(true, forKey: pendingScrubKey)
         guard PasteService.relaunch(arguments: ["-showSettings",
                                                 "-settingsTab", String(SettingsTab.history.rawValue)]) else {
             // 标记留着不清：下次启动——用户自己退出再打开也算——照样把库文件清掉。
             // 这一步幂等，清掉反而等于把唯一的文件级清除永久取消。
             // 同步文件夹那句例外：这条路当场就弹结果对话框说了，下次启动不再重复。
-            defaults.set(false, forKey: syncFolderUnreachableKey)
+            defaults.removeObject(forKey: syncFolderResultKey)
             result.outcome = .relaunchFailed
             return result
         }

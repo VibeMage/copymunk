@@ -53,12 +53,14 @@ private struct ShareRootView: View {
 
     @State private var payload: SharePayload?
     @State private var loadErrorMessage: String?
+    @State private var libraryUnavailable = false
     @State private var boards: [ShareBoardOption] = []
     @State private var session: ShareSession?
     @State private var sessionError: Error?
 
     var body: some View {
         ShareView(payload: payload,
+                  loadErrorTitle: libraryUnavailable ? String(localized: "Couldn't save") : nil,
                   loadErrorMessage: loadErrorMessage,
                   boards: boards,
                   onCancel: onCancel,
@@ -78,6 +80,9 @@ private struct ShareRootView: View {
             // 面板看起来完全正常，Pinboard 行还会退化成「还没有 Pinboard」——
             // 用户会以为自己真的一个板都没有。
             loadErrorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            libraryUnavailable = true
+            // 不再读附件：有了内容，面板就会盖掉这句话、亮起「保存」，等点下去才说存不了
+            return
         }
 
         switch await ShareAttachmentLoader.load(from: items) {

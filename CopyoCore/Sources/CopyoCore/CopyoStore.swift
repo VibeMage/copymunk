@@ -102,9 +102,15 @@ public enum CopyoStore {
     /// `Copyo.store.backup` 之类不该被顺手带走。
     public static func destroyStore(at url: URL, fileManager: FileManager = .default) {
         let directory = url.deletingLastPathComponent()
-        let storeName = url.lastPathComponent
+        for name in fileNames(ofStoreNamed: url.lastPathComponent) {
+            try? fileManager.removeItem(at: directory.appendingPathComponent(name))
+        }
+    }
+
+    /// 一份库在磁盘上的全部文件和目录，主文件排第一。删库（`destroyStore`）和删备份（`removeBackup`）用同一份
+    static func fileNames(ofStoreNamed storeName: String) -> [String] {
         let base = (storeName as NSString).deletingPathExtension
-        let names = [
+        return [
             storeName,                  // Copyo.store
             storeName + "-wal",
             storeName + "-shm",
@@ -112,8 +118,5 @@ public enum CopyoStore {
             ".\(base)_SUPPORT",         // externalStorage 的大块数据
             "\(base)_ckAssets",         // CloudKit 资产暂存
         ]
-        for name in names {
-            try? fileManager.removeItem(at: directory.appendingPathComponent(name))
-        }
     }
 }

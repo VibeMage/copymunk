@@ -28,7 +28,6 @@ struct EmptyState: View {
                 Text(message)
                     .font(CopyoTheme.Fonts.subheadline)
                     .foregroundStyle(CopyoTheme.labelSecondary)
-                    .multilineTextAlignment(.center)
                     .frame(maxWidth: 300)
             }
             if let actionTitle, let action {
@@ -44,6 +43,7 @@ struct EmptyState: View {
                     .foregroundStyle(CopyoTheme.accent)
             }
         }
+        .multilineTextAlignment(.center)
         .padding(.horizontal, CopyoTheme.Metrics.pageInset)
         .frame(maxWidth: .infinity)
     }
