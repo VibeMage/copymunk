@@ -127,12 +127,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 「删除所有数据」会让应用自己退出再起来。LSUIElement 没有 Dock 图标也没有窗口，
         // 不给一句交代的话用户只看到菜单栏图标消失又出现，会以为崩了、然后再按一次。
         // 每次删除最多说一次，说哪句看清库的结果（见 ScrubRequest.Notice）：历史里已经有新内容时不能说都删了
-        if !demo, let notice = DataEraser.scrubRequest.takeNotice(after: scrubOutcome) {
-            announceErase(notice)
-        }
+        if !demo { announceEraseIfOwed() }
     }
 
-    private func announceErase(_ notice: ScrubRequest.Notice) {
+    func announceEraseIfOwed() {
+        guard let notice = DataEraser.scrubRequest.takeNotice(after: scrubOutcome, historyOpened: !storeUnavailable) else { return }
         let finishesLater = String(localized: "Quit Copymunk from the menu bar icon and open it again — it finishes clearing the database file on the next launch.")
         let done = NSAlert()
         var details: [String?] = []
@@ -167,7 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 捞出来（实测 400 条擦除后还剩 83 条可读，-wal 里另有 240 条）。容器一建起来
         // 就没有关闭的 API，所以只能趁现在、在 makeContainer 之前把库文件整个删掉重建。
         // 重试打开历史时也会走到这里，那时没有要删的，不能盖掉启动时的结果
-        let scrubbed = DataEraser.scrubRequest.run(storeAt: storeURL)
+        let scrubbed = DataEraser.scrubIfRequested(storeAt: storeURL)
         if scrubbed != .notNeeded { scrubOutcome = scrubbed }
         // 没有 iCloud entitlement 时 SwiftData 照样能建出 CloudKit 容器，只是一个字节都传不出去，
         // 下面的 catch 永远抓不到，所以必须自己先判一次并把原因写给设置页。

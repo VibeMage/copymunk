@@ -178,7 +178,7 @@ enum DataEraser {
         // 永远没人去删了。宁可留下本地残留，也不能留下云端副本。
         if app.cloudKitActive {
             defaults.set(true, forKey: cloudWipePendingKey)
-            scrubRequest.erasedKeepingStore(backupsLeft: backups)
+            scrubRequest.erasedKeepingStore(at: app.storeURL)
             result.outcome = .cloudWipePending
             return result
         }
@@ -187,15 +187,15 @@ enum DataEraser {
         // 原样导回来。本地残留是「取证手段才捞得到」的坏，整份历史复活是确定的坏。
         if hasEverMirrored {
             defaults.set(true, forKey: icloudCopyMayRemainKey)
-            scrubRequest.erasedKeepingStore(backupsLeft: backups)
+            scrubRequest.erasedKeepingStore(at: app.storeURL)
             result.outcome = .icloudCopyRemains
             return result
         }
 
         // 只在真要重启的这条路上记「重启后要说一句」：另外两条路当场就弹了结果对话框
-        scrubRequest.erased(storeAt: app.storeURL, backupsLeft: backups)
+        scrubRequest.erased(storeAt: app.storeURL)
         defaults.set(result.syncFolder.rawValue, forKey: syncFolderResultKey)
-        guard PasteService.relaunch(arguments: ["-showSettings",
+        guard PasteService.relaunch(arguments: [restartedArgument, "-showSettings",
                                                 "-settingsTab", String(SettingsTab.history.rawValue)]) else {
             // 要清哪份库的记录留着：下次启动——用户自己退出再打开也算——照样清理，
             // 清掉反而等于把唯一的文件级清除永久取消。这期间存进来的内容不会被删（见 StoreScrub）。
@@ -211,6 +211,15 @@ enum DataEraser {
     /// 要清哪份库、重启后说哪句话，都记在这里
     static var scrubRequest: ScrubRequest { ScrubRequest(defaults: .standard) }
 
+    /// 为了清库自己重启时带的启动参数
+    private static let restartedArgument = "-finishErasing"
+
+    /// 启动时、建容器之前调用，把留下的请求做完
+    static func scrubIfRequested(storeAt url: URL) -> StoreScrub.Outcome {
+        scrubRequest.run(storeAt: url, justRestarted: ProcessInfo.processInfo.arguments.contains(restartedArgument),
+                         usedICloud: hasEverMirrored || SyncMode.current == .icloud)
+    }
+
     /// CloudKit 那一路的后半程：删库文件重建；删除之后又存过东西的话，内容都留着，只清残留（见 StoreScrub）。
     ///
     /// Copyo 观测不到导出队列有没有排空——SwiftData 不暴露底下的
@@ -220,7 +229,11 @@ enum DataEraser {
     static func finishScrub() -> Bool {
         UserDefaults.standard.set(false, forKey: cloudWipePendingKey)
         scrubRequest.finishErasing(storeAt: AppDelegate.shared?.storeURL)
-        let relaunching = PasteService.relaunch(arguments: ["-showSettings",
+        // 这时 iCloud 已经关掉的话，没传完的删除再也传不出去，云端还有一份，设置页要接着提醒
+        if AppDelegate.shared?.cloudKitActive != true {
+            UserDefaults.standard.set(true, forKey: icloudCopyMayRemainKey)
+        }
+        let relaunching = PasteService.relaunch(arguments: [restartedArgument, "-showSettings",
                                                             "-settingsTab", String(SettingsTab.sync.rawValue)])
         // 没重启成时当场就说了，理由同 eraseAll
         if !relaunching { scrubRequest.toldAlready() }

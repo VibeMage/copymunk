@@ -34,10 +34,11 @@ public enum StoreScrub {
     /// - Parameters:
     ///   - target: 「删除所有数据」时记下的身份
     ///   - legacy: 1.3.1 及以前记的是一个开关，说不清是没删还是删过了没改回去
-    public static func run(at url: URL, target: String?, legacy: Bool) -> Outcome {
+    ///   - mayDeleteFile: 能不能整个删。false 时空的也只清残留，理由见 `ScrubRequest.run`
+    public static func run(at url: URL, target: String?, legacy: Bool, mayDeleteFile: Bool = true) -> Outcome {
         guard target != nil || legacy else { return .notNeeded }
         if let target, identity(ofStoreAt: url) != target { return .alreadyDone }
-        guard isEmpty(storeAt: url) else { return cleanInPlace(storeAt: url) ? .cleaned : .notCleaned }
+        guard mayDeleteFile, isEmpty(storeAt: url) else { return cleanInPlace(storeAt: url) ? .cleaned : .notCleaned }
         return CopyoStore.destroyStore(at: url) ? .done : .failed
     }
 
