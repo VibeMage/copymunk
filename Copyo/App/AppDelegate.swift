@@ -20,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 这次启动解析出来的数据库位置。defaultStoreURL() 会建目录、还会跑一次旧库搬迁，
     /// 不适合在「删除所有数据」的对话框里反复调用，所以启动时存下来。
     private(set) var storeURL: URL?
+    /// 这次启动清没清「删除所有数据」留下的库文件
+    private var scrubOutcome = StoreScrub.Outcome.notNeeded
     /// 磁盘上的历史打不开，container 只是撑住界面的空内存库。这期间不记录、不同步，
     /// 面板、菜单栏和设置里凡是会动到历史的地方都改为说明这件事。演示模式不算
     private(set) var storeUnavailable = false
@@ -122,12 +124,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // 「删除所有数据」会让应用自己退出再起来。LSUIElement 没有 Dock 图标也没有窗口，
         // 不给一句交代的话用户只看到菜单栏图标消失又出现，会以为崩了、然后再按一次。
-        if !demo && UserDefaults.standard.bool(forKey: DataEraser.justErasedKey) {
-            UserDefaults.standard.set(false, forKey: DataEraser.justErasedKey)
+        // 早就清过、说过了，只是记录没清掉的（磁盘满时会这样）不再说一遍：这时历史里已经有新内容了
+        let justErased = !demo && UserDefaults.standard.bool(forKey: DataEraser.justErasedKey)
+        if justErased { UserDefaults.standard.set(false, forKey: DataEraser.justErasedKey) }
+        if scrubOutcome == .failed || (justErased && scrubOutcome != .alreadyDone) {
             let done = NSAlert()
             done.messageText = String(localized: "Everything on this Mac was deleted.")
             // 重启之前同步文件夹删得怎么样，和不重启时当场说的是同一句
-            done.informativeText = Self.eraseNote(DataEraser.takeSyncFolderResult()) ?? ""
+            done.informativeText = [
+                scrubOutcome == .failed ? String(localized: "Quit Copymunk from the menu bar icon and open it again — it finishes clearing the database file on the next launch.") : nil,
+                Self.eraseNote(DataEraser.takeSyncFolderResult()),
+            ].compactMap { $0 }.joinedSentences()
             runEraseResult(done)
         }
     }
@@ -141,11 +148,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 「删除所有数据」的收尾：SQLite 不会把释放的页清零，行删掉了正文还能从文件里
         // 捞出来（实测 400 条擦除后还剩 83 条可读，-wal 里另有 240 条）。容器一建起来
         // 就没有关闭的 API，所以只能趁现在、在 makeContainer 之前把库文件整个删掉重建。
-        // 先清标记再动文件：万一删到一半出事，下次启动不会卡在同一步上反复重来。
-        if UserDefaults.standard.bool(forKey: DataEraser.pendingScrubKey) {
-            UserDefaults.standard.set(false, forKey: DataEraser.pendingScrubKey)
-            CopyoStore.destroyStore(at: storeURL)
-        }
+        // 重试打开历史时也会走到这里，那时没有要删的，不能盖掉启动时的结果
+        let scrubbed = DataEraser.scrubIfRequested(storeAt: storeURL)
+        if scrubbed != .notNeeded { scrubOutcome = scrubbed }
         // 没有 iCloud entitlement 时 SwiftData 照样能建出 CloudKit 容器，只是一个字节都传不出去，
         // 下面的 catch 永远抓不到，所以必须自己先判一次并把原因写给设置页。
         let wantsCloudKit = syncMode == .icloud && CloudSyncStatus.hasCloudKitEntitlement

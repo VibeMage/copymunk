@@ -6,8 +6,10 @@ import SwiftData
 /// 还要管 delete + save 够不着的几处——磁盘上的残留、同步文件夹里的那份、
 /// 以及擦完之后别的设备会不会把旧内容再灌回来。
 enum DataEraser {
-    /// 下次启动建容器之前要不要把库文件整个删掉重建
-    static let pendingScrubKey = "pendingStoreScrub"
+    /// 下次启动建容器之前要把哪一份库文件整个删掉重建，存的是它的身份（见 StoreScrub）
+    static let pendingScrubKey = "pendingStoreScrubID"
+    /// 1.3.1 及以前存的是「要不要删」
+    private static let legacyPendingScrubKey = "pendingStoreScrub"
     /// 刚擦过一次，下次启动要给用户一句交代（应用会自己重启，不说的话像崩了）
     static let justErasedKey = "justErasedAll"
     /// 刚才那次擦除对同步文件夹的结果（SyncService.EraseResult）。重启会丢掉进程里的结果，
@@ -193,7 +195,7 @@ enum DataEraser {
         // 再置位的话下次启动会重复弹一遍「已全部删除」。
         defaults.set(true, forKey: justErasedKey)
         defaults.set(result.syncFolder.rawValue, forKey: syncFolderResultKey)
-                defaults.set(true, forKey: pendingScrubKey)
+        requestScrub()
         guard PasteService.relaunch(arguments: ["-showSettings",
                                                 "-settingsTab", String(SettingsTab.history.rawValue)]) else {
             // 标记留着不清：下次启动——用户自己退出再打开也算——照样把库文件清掉。
@@ -206,6 +208,28 @@ enum DataEraser {
         return result   // 走不到：relaunch 成功时进程已经终止
     }
 
+    /// 记下下次启动要删的是现在这一份库
+    @MainActor
+    private static func requestScrub() {
+        UserDefaults.standard.set(AppDelegate.shared?.storeURL.flatMap(StoreScrub.identity(ofStoreAt:)), forKey: pendingScrubKey)
+    }
+
+    /// 启动时、建容器之前调用：把「删除所有数据」留下的库文件删掉。
+    ///
+    /// 磁盘写满时，下面清掉的记录写不进文件，下次启动又会看到它，所以「删过没有」不靠它，只看文件换了没有
+    static func scrubIfRequested(storeAt url: URL) -> StoreScrub.Outcome {
+        let defaults = UserDefaults.standard
+        let outcome = StoreScrub.run(at: url, target: defaults.string(forKey: pendingScrubKey),
+                                     legacy: defaults.bool(forKey: legacyPendingScrubKey))
+        switch outcome {
+        case .notNeeded, .failed: break
+        case .done, .alreadyDone:
+            defaults.removeObject(forKey: pendingScrubKey)
+            defaults.removeObject(forKey: legacyPendingScrubKey)
+        }
+        return outcome
+    }
+
     /// CloudKit 那一路的后半程：删库文件重建。
     ///
     /// Copyo 观测不到导出队列有没有排空——SwiftData 不暴露底下的
@@ -215,7 +239,7 @@ enum DataEraser {
     static func finishScrub() -> Bool {
         let defaults = UserDefaults.standard
         defaults.set(false, forKey: cloudWipePendingKey)
-        defaults.set(true, forKey: pendingScrubKey)
+        requestScrub()
         defaults.set(true, forKey: justErasedKey)
         return PasteService.relaunch(arguments: ["-showSettings",
                                                  "-settingsTab", String(SettingsTab.sync.rawValue)])
