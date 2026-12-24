@@ -26,8 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let storeTrouble = StoreTrouble()
     /// 系统让不让读剪贴板。菜单栏、面板和设置都看它
     let clipboardAccess = ClipboardAccess()
-    /// 「历史打不开」那几个框是从哪个 App 上弹出来的，走完之后焦点还给它（StoreRecovery）
-    var appBehindRecovery: NSRunningApplication?
+    /// 确认框（历史打不开、清空历史、删除所有数据）是从哪个 App 上弹出来的，走完之后焦点还给它（见 rememberAppBehind）
+    var appBehind: NSRunningApplication?
     private let hotkey = HotkeyManager()
     /// 当前保存的全局快捷键的注册结果（含冲突探测，见 HotkeyManager.register）。
     /// 启动时就冲突的话，设置 · 快捷键页据此亮警示
@@ -476,6 +476,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.requireClick()
         alert.alertStyle = .warning
+        // 上一次记的可能是很久以前的 App，这次认不出来就谁也不还
+        appBehind = nil
+        rememberAppBehind()
+        defer { returnToAppBehind() }
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         // 菜单栏与设置页两个入口保留各自的原生确认形态，删除逻辑只有一份（第八节第 21 条、7.5.15）
@@ -499,8 +503,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: String(localized: "Delete All"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.requireClick()
+        appBehind = nil
+        rememberAppBehind()
         NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard alert.runModal() == .alertFirstButtonReturn else { return returnToAppBehind() }
         report(DataEraser.eraseAll())
     }
 
@@ -531,8 +537,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if result.outcome == .failed {
             NSApp.activate(ignoringOtherApps: true)
             alert.runModal()
-        } else {
-            runEraseResult(alert)
+            returnToAppBehind()
+        } else if !runEraseResult(alert) {
+            returnToAppBehind()
         }
     }
 
@@ -549,7 +556,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// 说删除的结果。旧历史的备份有没删掉的，就不能说「都删了」：换掉标题，列出还剩哪些
-    private func runEraseResult(_ alert: NSAlert) {
+    /// - Returns: 用户是不是点了「在访达中显示」。那时焦点归访达
+    @discardableResult
+    private func runEraseResult(_ alert: NSAlert) -> Bool {
         let left = DataEraser.backups
         if !left.isEmpty {
             alert.alertStyle = .critical
@@ -561,9 +570,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.addButton(withTitle: String(localized: "Show in Finder"))
         }
         NSApp.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertSecondButtonReturn {
-            NSWorkspace.shared.activateFileViewerSelecting(left)
-        }
+        guard alert.runModal() == .alertSecondButtonReturn else { return false }
+        NSWorkspace.shared.activateFileViewerSelecting(left)
+        return true
     }
 
     /// CloudKit 那一路的后半程，由设置页那一行的按钮调用
