@@ -51,11 +51,15 @@ enum HistoryLimit {
         guard !MacDemoData.isEnabled else { return NSSound.beep() }
         if let app = AppDelegate.shared, app.storeUnavailable { return app.explainStoreUnavailable() }
         do {
+            // 先过这一关再数：上次清空没成又没撤干净时，第一次数条数会把那些条目当成已删除，数出来是空的，
+            // 就会不问直接写下新上限。眼下 overflow 里先有一次对账把那次错的读掉了，但不能靠它
+            try AppDelegate.shared?.history.checkReady()
             let items = try overflow(limit: limit, in: context)
             if !items.isEmpty {
                 guard confirm(deleting: items.count) else { return }
                 // 只删问过的那些。确认框开着时又复制进来的，等下一次复制再按新上限清；
                 // 这期间被别的设备删掉或固定住的跳过
+                // 框开着的时候磁盘可能又满了
                 try AppDelegate.shared?.history.checkReady()
                 try AppDelegate.shared?.history.remove(items.filter { $0.modelContext != nil && $0.pinboard == nil })
             }
