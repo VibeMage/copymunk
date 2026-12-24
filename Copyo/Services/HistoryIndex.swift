@@ -54,6 +54,8 @@ final class HistoryIndex {
     @ObservationIgnored private var journal: [Change] = []
     @ObservationIgnored private var refreshAgain = false
     @ObservationIgnored private var isBuilt = false
+    /// 别处刚写过库，还没开始对账
+    @ObservationIgnored private var isStale = false
 
     private static let queue = DispatchQueue(label: "dev.vibemage.Copyo.history-index", qos: .utility)
 
@@ -63,7 +65,7 @@ final class HistoryIndex {
     }
 
     /// 与库里一致，可以拿来去重。还没建好、或者别处刚写过还没对完账时是 false
-    var isCurrent: Bool { isBuilt && reading == nil }
+    var isCurrent: Bool { isBuilt && !isStale && reading == nil }
 
     /// 最近的几条，新→旧
     func newest(_ count: Int) -> ReversedCollection<ArraySlice<Row>> { rows.suffix(count).reversed() }
@@ -108,9 +110,13 @@ final class HistoryIndex {
         var rows: [Row]?
     }
 
+    /// 知道别处写过库了、对账要等一会儿才做：这期间去重不能用它
+    func markStale() { isStale = true }
+
     /// 别处写进来的（同步）之后调用；启动时也用它建第一份。在后台读，读完有变化才换
     func refresh() {
         guard reading == nil else { return refreshAgain = true }
+        isStale = false
         let reading = Reading()
         let known = rows, container = container, isBuilt = isBuilt
         reading.work = DispatchWorkItem { reading.rows = Self.read(container, known: isBuilt ? known : nil) }

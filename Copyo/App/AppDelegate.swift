@@ -246,8 +246,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// iCloud 导入一批会连着来好几次通知，攒一秒对一次账
+    /// iCloud 导入一批会连着来好几次通知，攒一秒对一次账。这一秒里索引不算最新
     private func noteCloudChange() {
+        history?.expectExternalChange()
         guard cloudIndexRefresh == nil else { return }
         let work = DispatchWorkItem { [weak self] in
             self?.cloudIndexRefresh = nil

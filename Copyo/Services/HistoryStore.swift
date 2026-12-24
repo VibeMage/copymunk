@@ -57,6 +57,9 @@ final class HistoryStore {
     /// 别处写了库（文件夹同步导入、iCloud）之后调用
     func noteExternalChange() { index.refresh() }
 
+    /// 知道别处写了库、`noteExternalChange` 要过一会儿才来。这期间去重改去查库，刚送来的那条才认得出来
+    func expectExternalChange() { index.markStale() }
+
     var hasUnsaved: Bool { !held.isEmpty }
 
     /// 现在退出会丢掉几条。只是把旧的一条提到最前、内容一字不差的不算，它还在库里
