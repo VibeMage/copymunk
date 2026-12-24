@@ -313,7 +313,11 @@ struct SettingsScreen: View {
     }
 
     private var historyLimitWarning: String {
-        let base = String(localized: "Your history is over the new limit. Pinned clips are kept. This can't be undone.")
+        withOtherDevicesNote(String(localized: "Your history is over the new limit. Pinned clips are kept. This can't be undone."))
+    }
+
+    /// 会删东西的确认框共用：只要这台设备的删除会传出去，就另起一段说明其他设备也会删
+    private func withOtherDevicesNote(_ base: String) -> String {
         guard model.deletionsReachOtherDevices else { return base }
         return base + "\n\n" + String(localized: "iCloud Sync is on, so they will be deleted from your other devices too.")
     }
@@ -373,7 +377,7 @@ struct SettingsScreen: View {
                 Button(String(localized: "Clear"), role: .destructive) { model.clearHistory() }
                 Button(String(localized: "Cancel"), role: .cancel) {}
             } message: {
-                Text(String(localized: "This deletes every clip that isn't pinned to a Pinboard. It can't be undone."))
+                Text(withOtherDevicesNote(String(localized: "This deletes every clip that isn't pinned to a Pinboard. It can't be undone.")))
             }
         }
     }

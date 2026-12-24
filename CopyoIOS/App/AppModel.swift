@@ -643,6 +643,8 @@ final class AppModel {
         guard save() else { return }
         imageKeys.forEach(ClipImages.forget)
         SpotlightIndexer.remove(indexed)
+        // 清空多半是为了抹掉敏感内容，主屏上不能还留着它
+        refreshWidgets()
         toast.show(String(localized: "History cleared"), symbol: "trash.fill")
     }
 
