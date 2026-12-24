@@ -1,0 +1,338 @@
+import CopyoCore
+import Foundation
+import SwiftData
+
+/// 往历史里写的东西都从这里走：记录新内容、固定、删除、撤销、清空。
+///
+/// 存不进去（多半是磁盘满了）时分两种：
+/// - 用户自己做的动作：抛错。没存成的改动已经撤掉，界面还是库里的样子，由调用方说明没能保存；
+/// - 新复制的内容：拿在手里（`held`），每隔一会儿再试，面板和菜单栏说明它还没存下。
+///
+/// 手里的内容不放进 `context`。所以 context 里从来没有「还没存的改动」，一次没存成时可以放心整个撤掉，
+/// 不会把别的内容一起丢了；各条也能分开试，一条存不下不耽误别的。
+@MainActor @Observable
+final class HistoryStore {
+    /// 没能存进去
+    struct SaveFailure: Error {
+        let isStorageFull: Bool
+
+        /// 轻提示里的一句
+        @MainActor var message: String {
+            let failed = String(localized: "Couldn’t save")
+            return isStorageFull ? "\(failed) · \(StoreTrouble.storageFull)" : failed
+        }
+    }
+
+    /// 复制了、还没存下的一条
+    struct Held {
+        /// 只用来显示和保管内容，从不插进任何 context
+        let item: ClipItem
+        /// 库里内容相同的那一条。存下之后它会被提到最前，所以列表里先不画它
+        let replaces: PersistentIdentifier?
+    }
+
+    /// 按复制的先后排
+    private(set) var held: [Held] = []
+    /// 手里那些存不下，是不是因为空间不足
+    private(set) var isStorageFull = false
+    /// 菜单栏图标不是 SwiftUI 画的，变了要另外告诉它
+    @ObservationIgnored var onChange: (() -> Void)?
+
+    @ObservationIgnored private let context: ModelContext
+    @ObservationIgnored private var retryTimer: Timer?
+    /// 刚从手里存进库的几条。界面换上库里那条之前，用户可能已经对着手里那份点了下去（见 `stored`）
+    @ObservationIgnored private var justSaved: [(item: ClipItem, id: PersistentIdentifier)] = []
+    private static let retryInterval: TimeInterval = 5
+
+    init(context: ModelContext) {
+        self.context = context
+    }
+
+    var hasUnsaved: Bool { !held.isEmpty }
+
+    /// 现在退出会丢掉几条。只是把旧的一条提到最前、内容一字不差的不算，它还在库里
+    var countLostByQuitting: Int {
+        held.count { entry in
+            guard let row = try? recentDuplicate(of: entry.item) else { return true }
+            return Self.isText(entry.item) && row.rtfData != entry.item.rtfData
+        }
+    }
+
+    // MARK: - 说明
+    // 面板、菜单栏和退出前的确认框共用
+
+    static var unsavedExplanation: String {
+        String(localized: "Your latest clips haven’t been saved yet. They’ll be lost if you quit Copymunk.")
+    }
+
+    var unsavedReason: String {
+        isStorageFull ? StoreTrouble.storageFull : String(localized: "Copymunk will keep trying to save them.")
+    }
+
+    // MARK: - 新复制的内容
+
+    /// 记下新复制的一条。存不下就拿在手里
+    func record(_ item: ClipItem) {
+        // 同样的内容手里已经有一份：换成新的这份，和库里的去重一个道理
+        held.removeAll { Self.isSameContent($0.item, item) }
+        do {
+            try save(item)
+        } catch {
+            return hold(item, because: error)
+        }
+        // 刚存成一条，手里别的多半也能存了
+        if hasUnsaved { retry() } else { settle() }
+    }
+
+    /// 把手里的逐条再试一遍，从最早复制的开始
+    func retry() {
+        for entry in held {
+            do {
+                try keep(entry)
+            } catch {
+                noteReason(error)
+                // 大图放不下时，后面小的也许放得下；小的都存不了，后面就不用试了
+                guard isStorageFull, Self.hasLargeData(entry.item) else { break }
+            }
+        }
+        settle()
+    }
+
+    /// 手里那条的大块数据，不在手里就是 nil。缩略图和拖出平时是在后台按标识去库里读的
+    func unsavedData(of item: ClipItem) -> (rtf: Data?, image: Data?)? {
+        guard held.contains(where: { $0.item === item }) else { return nil }
+        return (item.rtfData, item.imageData)
+    }
+
+    /// 「删除所有数据」之后：手里的也不要了
+    func discardHeld() {
+        held.removeAll()
+        settle()
+    }
+
+    /// 手里的一条存进库
+    @discardableResult
+    private func keep(_ entry: Held) throws -> ClipItem {
+        let row = try save(entry.item)
+        held.removeAll { $0.item === entry.item }
+        justSaved = justSaved.suffix(20) + [(entry.item, row.persistentModelID)]
+        return row
+    }
+
+    private func noteReason(_ error: Error) {
+        let full = Self.failure(error).isStorageFull
+        if full != isStorageFull { isStorageFull = full }
+    }
+
+    private func hold(_ item: ClipItem, because error: Error) {
+        noteReason(error)
+        let index = held.firstIndex { $0.item.createdAt > item.createdAt } ?? held.endIndex
+        held.insert(Held(item: item, replaces: (try? recentDuplicate(of: item))?.persistentModelID), at: index)
+        settle()
+    }
+
+    private func settle() {
+        if hasUnsaved, retryTimer == nil {
+            let timer = Timer(timeInterval: Self.retryInterval, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.retry() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            retryTimer = timer
+        } else if !hasUnsaved {
+            retryTimer?.invalidate()
+            retryTimer = nil
+        }
+        onChange?()
+    }
+
+    /// 与最近记录去重：内容相同则把旧条目提到最前，而不是重复插入。
+    /// 同一套规则在 CopyoCore 的 `ClipSaver` 里另有一份跨平台实现（iOS 主应用与扩展在用），
+    /// 这里为避免 Mac 版回归没有改成调用它——改动去重条件或上限策略时两处都要改。
+    /// - Returns: 库里的那一条
+    @discardableResult
+    private func save(_ item: ClipItem) throws -> ClipItem {
+        if let duplicate = try recentDuplicate(of: item) {
+            // 手里的这份存得晚了，库里同样的内容已经更新过
+            guard duplicate.createdAt < item.createdAt else { return duplicate }
+            // 同一文本这次可能带来不同的富文本格式（或不再有），同步最新表示。没变就不写，白写一遍大块数据
+            let newRTF = Self.isText(item) && duplicate.rtfData != item.rtfData
+            try write(adding: newRTF ? [item.rtfData] : []) {
+                duplicate.createdAt = item.createdAt
+                duplicate.sourceAppBundleID = item.sourceAppBundleID
+                duplicate.sourceAppName = item.sourceAppName
+                duplicate.sourceColorHex = item.sourceColorHex
+                if newRTF { duplicate.rtfData = item.rtfData }
+                if Self.isText(item) { duplicate.kindRaw = item.kindRaw }
+            }
+            return duplicate
+        }
+        // 插进去的是另做的一份：没存成要把它撤掉，撤掉的对象不能再用，手里那份得留着
+        let row = DeletedClip(item).makeItem()
+        try write(adding: [row.rtfData, row.imageData]) { context.insert(row) }
+        // 必须先落盘再清上限：fetchOffset 只作用于已落盘的行，未保存的插入会被追加在
+        // 结果末尾——先清的话，历史一满（默认 500 条）每次新复制都正好被当成「最旧的」删掉。
+        trim()
+        return row
+    }
+
+    /// 超过上限时清掉最旧的（规则见 HistoryLimit）。没清成不要紧，下次复制再清
+    private func trim() {
+        guard let overflow = try? HistoryLimit.overflow(limit: HistoryLimit.current, in: context), !overflow.isEmpty else { return }
+        try? write { overflow.forEach(context.delete) }
+    }
+
+    private func recentDuplicate(of item: ClipItem) throws -> ClipItem? {
+        var descriptor = FetchDescriptor<ClipItem>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+        descriptor.fetchLimit = 50
+        return try context.fetch(descriptor).first { Self.isSameContent($0, item) }
+    }
+
+    private static func isSameContent(_ a: ClipItem, _ b: ClipItem) -> Bool {
+        switch b.kind {
+        case .image:
+            // 用内容哈希比较，避免把 externalStorage 的完整图片数据逐条读入内存
+            a.kind == .image && a.imageHash != nil && a.imageHash == b.imageHash
+        case .file:
+            a.kind == .file && a.filePaths == b.filePaths
+        default:
+            isText(a) && a.plainText == b.plainText
+        }
+    }
+
+    private static func isText(_ item: ClipItem) -> Bool { item.kind != .image && item.kind != .file }
+
+    private static func hasLargeData(_ item: ClipItem) -> Bool { item.imageData != nil || item.rtfData != nil }
+
+    // MARK: - 用户做的动作
+
+    /// 固定到 Pinboard。手里的先要能存下，才谈得上固定
+    func pin(_ item: ClipItem, to pinboard: Pinboard) throws {
+        let row = try stored(item)
+        try write { row.pinboard = pinboard }
+    }
+
+    func unpin(_ item: ClipItem) throws {
+        try releasing([item]) { item.pinboard = nil }
+    }
+
+    func createPinboard(named name: String, sortIndex: Int, pinning item: ClipItem?) throws {
+        let row = try item.map(stored)
+        let pinboard = Pinboard(name: name, sortIndex: sortIndex)
+        try write {
+            context.insert(pinboard)
+            row?.pinboard = pinboard
+        }
+    }
+
+    func deletePinboard(_ pinboard: Pinboard) throws {
+        try releasing(pinboard.items ?? []) { context.delete(pinboard) }
+    }
+
+    /// 删除一条，返回撤销时要用的内容
+    func delete(_ item: ClipItem) throws -> DeletedClip {
+        var deleted = DeletedClip(item)
+        if let index = held.firstIndex(where: { $0.item === item }) {
+            // 库里那条同样的内容一起删，不然它会从底下冒出来
+            if let row = held[index].replaces.flatMap(row) {
+                deleted.pinboardID = row.pinboard?.persistentModelID
+                try write { context.delete(row) }
+            }
+            deleted.wasHeld = true
+            held.remove(at: index)
+            settle()
+        } else {
+            let row = try stored(item)
+            try write { context.delete(row) }
+        }
+        return deleted
+    }
+
+    /// ⌘Z：重建并落盘。它原来所在的 Pinboard 若在这期间被删了，就回到历史里、不再固定
+    func restore(_ deleted: DeletedClip) throws -> ClipItem {
+        let item = deleted.makeItem()
+        do {
+            try write(adding: [item.rtfData, item.imageData]) {
+                if let id = deleted.pinboardID {
+                    item.pinboard = try context.fetch(FetchDescriptor<Pinboard>()).first { $0.persistentModelID == id }
+                }
+                context.insert(item)
+            }
+        } catch where deleted.wasHeld {
+            // 删之前就没存下，回到手里就是恢复原样
+            let again = deleted.makeItem()
+            hold(again, because: error)
+            return again
+        }
+        // 保存之后标识才定下来
+        if deleted.pinboardID != nil, item.pinboard == nil {
+            PinReleases.record([item])
+        } else if let releasedAt = deleted.releasedAt {
+            PinReleases.record([item], at: releasedAt)
+        }
+        return item
+    }
+
+    /// 清空历史：删掉所有没固定到 Pinboard 的，手里的也算。已固定的条目与 Pinboard 本身都保留
+    func clearUnpinned() throws {
+        do {
+            let items = try context.fetch(FetchDescriptor<ClipItem>(predicate: #Predicate { $0.pinboard == nil }))
+            try write { items.forEach(context.delete) }
+        } catch {
+            throw Self.failure(error)
+        }
+        discardHeld()
+    }
+
+    /// 改库并存盘。存不成就把这次的改动全部撤掉再抛 `SaveFailure`。
+    /// - Parameter blobs: 这次要写进去的大块数据。写不下时 Core Data 不报错而是直接崩溃，所以要先量空间
+    func write(adding blobs: [Data?] = [], _ change: () throws -> Void) throws {
+        do {
+            try CopyoStore.ensureRoom(for: blobs, in: context)
+            try change()
+            try context.save()
+        } catch {
+            if context.hasChanges { context.undoUnsavedChanges() }
+            let failure = Self.failure(error, at: storeURL)
+            throw failure
+        }
+    }
+
+    /// 从 Pinboard 里放出来：先记账再落盘，中途退出最多多记一笔，不会漏；没存成就把账也退回去
+    private func releasing(_ items: [ClipItem], _ change: () -> Void) throws {
+        let before = PinReleases.snapshot()
+        PinReleases.record(items)
+        do {
+            try write(change)
+        } catch {
+            PinReleases.restore(before)
+            throw error
+        }
+    }
+
+    /// 库里的那一条。还在手里的先存下来
+    private func stored(_ item: ClipItem) throws -> ClipItem {
+        if let entry = held.first(where: { $0.item === item }) {
+            defer { settle() }
+            return try keep(entry)
+        }
+        guard let saved = justSaved.last(where: { $0.item === item }) else { return item }
+        guard let row = row(saved.id) else { throw SaveFailure(isStorageFull: false) }
+        return row
+    }
+
+    private func row(_ id: PersistentIdentifier) -> ClipItem? {
+        var descriptor = FetchDescriptor<ClipItem>(predicate: #Predicate { $0.persistentModelID == id })
+        descriptor.fetchLimit = 1
+        return try? context.fetch(descriptor).first
+    }
+
+    private var storeURL: URL? {
+        context.container.configurations.first { !$0.isStoredInMemoryOnly }?.url
+    }
+
+    private static func failure(_ error: Error, at url: URL? = nil) -> SaveFailure {
+        if let failure = error as? SaveFailure { return failure }
+        if (error as? CocoaError)?.code == .fileWriteOutOfSpace { return SaveFailure(isStorageFull: true) }
+        return SaveFailure(isStorageFull: url.map(CopyoStore.isStorageFull) ?? false)
+    }
+}

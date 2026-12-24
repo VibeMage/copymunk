@@ -12,7 +12,7 @@ final class StoreTrouble {
         isStorageFull ? Self.storageFull : String(localized: "New clips won’t be saved until this is fixed.")
     }
 
-    fileprivate static var storageFull: String {
+    static var storageFull: String {
         String(localized: "This Mac is out of storage. Free up some space, then try again.")
     }
 }

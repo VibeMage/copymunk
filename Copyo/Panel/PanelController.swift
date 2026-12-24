@@ -34,7 +34,7 @@ final class SlidePanel: NSPanel {
 final class PanelController: NSObject, NSWindowDelegate {
     private let panel: SlidePanel
     private let pasteService: PasteService
-    private let container: ModelContainer
+    private let history: HistoryStore
     /// 这一次打开面板期间删掉的卡，⌘Z 从最近的一张起逐张撤回。里面是完整的内容，面板一收起就清掉
     private var deletions: [DeletedClip] = []
     private let preview = PreviewWindowController()
@@ -47,9 +47,9 @@ final class PanelController: NSObject, NSWindowDelegate {
 
     var isVisible: Bool { panel.isVisible }
 
-    init(container: ModelContainer, pasteService: PasteService) {
+    init(container: ModelContainer, history: HistoryStore, pasteService: PasteService) {
         self.pasteService = pasteService
-        self.container = container
+        self.history = history
         panel = SlidePanel(contentRect: .zero,
                            styleMask: [.borderless, .nonactivatingPanel],
                            backing: .buffered,
@@ -68,6 +68,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         panel.delegate = self
 
         let rootView = PanelRootView(
+            history: history,
             actions: PanelActions(
                 copy: { [weak self] item, asPlainText in
                     self?.copyAndDismiss(item, asPlainText: asPlainText)
@@ -78,6 +79,9 @@ final class PanelController: NSObject, NSWindowDelegate {
                 didDelete: { [weak self] deleted in
                     self?.deletions.append(deleted)
                     self?.showToastAbovePanel(.deleted)
+                },
+                didFail: { [weak self] error in
+                    self?.showFailure(error)
                 },
                 confirmDeletePinboard: { [weak self] name, count in
                     self?.confirmDeletePinboard(name: name, count: count) ?? false
@@ -270,11 +274,23 @@ final class PanelController: NSObject, NSWindowDelegate {
     /// 先删后打字再按 ⌘Z，回来的是卡片；没有可撤回的删除时返回 false，⌘Z 照常交给搜索框
     private func undoLastDelete() -> Bool {
         guard panel.isVisible, !isAnimatingOut, let deleted = deletions.popLast() else { return false }
-        let restored = deleted.restore(into: container.mainContext)
+        let restored: ClipItem
+        do {
+            restored = try history.restore(deleted)
+        } catch {
+            // 还能再撤：腾出空间之后再按一次 ⌘Z
+            deletions.append(deleted)
+            showFailure(error)
+            return true
+        }
         NotificationCenter.default.post(name: .copyoDidRestoreClip, object: restored)
         // 换过筛选或搜索词时它不在当前列表里，不说一声就像没成功，用户会再按一次、把更早删的也撤回来
         showToastAbovePanel(.restored)
         return true
+    }
+
+    private func showFailure(_ error: Error) {
+        showToastAbovePanel(.failed((error as? HistoryStore.SaveFailure)?.message ?? String(localized: "Couldn’t save")))
     }
 
     /// 板里有内容时，删之前说清楚有几条、之后会怎样
@@ -341,6 +357,8 @@ struct PanelActions {
     var copyKeepingOpen: (ClipItem) -> Void
     /// 删掉了一张卡（⌘⌫、右键、动作簇）：记下来供 ⌘Z 撤回，并提示可以撤销
     var didDelete: (DeletedClip) -> Void
+    /// 用户做的动作没能存进库，界面已经恢复原样，要说一声
+    var didFail: (Error) -> Void
     /// 删有内容的 Pinboard 之前确认，返回 true 才删
     var confirmDeletePinboard: (_ name: String, _ count: Int) -> Bool
     var close: () -> Void

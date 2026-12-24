@@ -56,18 +56,13 @@ enum HistoryLimit {
                 guard confirm(deleting: items.count) else { return }
                 // 只删问过的那些。确认框开着时又复制进来的，等下一次复制再按新上限清；
                 // 这期间被别的设备删掉或固定住的跳过
-                for item in items where item.modelContext != nil && item.pinboard == nil { context.delete(item) }
-                try context.save()
+                try AppDelegate.shared?.history.write {
+                    for item in items where item.modelContext != nil && item.pinboard == nil { context.delete(item) }
+                }
             }
             UserDefaults.standard.set(limit, forKey: key)
         } catch {
-            context.rollback()
-            let failed = NSAlert()
-            failed.alertStyle = .critical
-            failed.messageText = String(localized: "Copymunk could not delete your clipboard history.")
-            failed.informativeText = String(localized: "Nothing was deleted. Try again, and if it keeps failing, quit Copymunk from the menu bar icon and open it again.")
-            NSApp.activate(ignoringOtherApps: true)
-            failed.runModal()
+            HistoryClearing.explainFailure(error)
         }
     }
 

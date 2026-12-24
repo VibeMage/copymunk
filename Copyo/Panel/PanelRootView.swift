@@ -12,7 +12,6 @@ import SwiftUI
 /// 键盘是**单焦点模型**（第 18 条）：文字输入恒进搜索框，← → 恒移卡片，⇥ / ⇧⇥ 切筛选。
 /// 所以键盘处理挂在搜索框上；唯一的例外是新建 Pinboard 时胶囊原地变成的输入框（第 20 条）。
 struct PanelRootView: View {
-    @Environment(\.modelContext) private var modelContext
     @Environment(\.controlActiveState) private var controlActiveState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
@@ -20,6 +19,7 @@ struct PanelRootView: View {
     @Query(sort: \ClipItem.createdAt, order: .reverse) private var allItems: [ClipItem]
     @Query(sort: \Pinboard.sortIndex) private var pinboards: [Pinboard]
 
+    let history: HistoryStore
     let actions: PanelActions
 
     // 截图辅助：-demoSearch <词> 预置搜索词；-demoPreview 启动即打开预览
@@ -78,7 +78,14 @@ struct PanelRootView: View {
 
     // MARK: - 派生数据
 
-    private var visibleItems: [ClipItem] { allItems.filter(isVisible) }
+    private var visibleItems: [ClipItem] {
+        let saved = allItems.filter(isVisible)
+        // 还没存下的不属于任何 Pinboard；在那里照旧显示库里固定着的那一条
+        guard history.hasUnsaved, case .kind = scope else { return saved }
+        let replaced = Set(history.held.compactMap(\.replaces))
+        let unsaved = history.held.map(\.item).filter(isVisible)
+        return (unsaved + saved.filter { !replaced.contains($0.persistentModelID) }).sorted { $0.createdAt > $1.createdAt }
+    }
 
     /// 分组 + 搜索过滤；localizedCaseInsensitiveContains 避免为每条记录分配小写副本
     private func isVisible(_ item: ClipItem) -> Bool {
@@ -100,7 +107,7 @@ struct PanelRootView: View {
     }
 
     /// 整个历史一条都没有（与筛选、搜索无关）：走「历史为空」的整版空态，不画筛选行
-    private var historyIsEmpty: Bool { allItems.isEmpty }
+    private var historyIsEmpty: Bool { allItems.isEmpty && !history.hasUnsaved }
 
     // MARK: - 视图
 
@@ -127,7 +134,10 @@ struct PanelRootView: View {
             }
             Spacer().frame(height: 12)
             // 建 Pinboard 时按键的意思变了，那两条提示不能没有；建完提示条又换回来
-            if recordingStopped && !editingPinboard {
+            // 两件事都有时先说没存下的：那几条一退出就没了，而且手里的能不能存下与读不读得到剪贴板无关
+            if history.hasUnsaved && !editingPinboard {
+                unsavedNotice
+            } else if recordingStopped && !editingPinboard {
                 accessNotice
             } else {
                 hintBar
@@ -578,6 +588,17 @@ struct PanelRootView: View {
 
     /// 系统不让读剪贴板：占用提示条的位置，有没有历史都看得见，面板高度不变，也不挡卡片。
     private var accessNotice: some View {
+        notice(ClipboardAccess.explanation, ClipboardAccess.instructions,
+               button: String(localized: "Open System Settings"), action: ClipboardAccess.openSystemSettings)
+    }
+
+    /// 最近复制的还没存进库，存下之后自己消失
+    private var unsavedNotice: some View {
+        notice(HistoryStore.unsavedExplanation, [history.unsavedReason],
+               button: String(localized: "Try Again"), action: history.retry)
+    }
+
+    private func notice(_ explanation: String, _ instructions: [String], button: String, action: @escaping () -> Void) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 16))
@@ -585,14 +606,14 @@ struct PanelRootView: View {
                 .accessibilityHidden(true)
             // 德语、俄语等在窄屏上两行放不下：先缩小一号，还不行就排三行，三句话哪句都不截断
             ViewThatFits(in: .horizontal) {
-                accessLines([ClipboardAccess.explanation, ClipboardAccess.instructions.joinedSentences()], size: 11)
-                accessLines([ClipboardAccess.explanation, ClipboardAccess.instructions.joinedSentences()], size: 10)
-                accessLines([ClipboardAccess.explanation] + ClipboardAccess.instructions, size: 10)
-                    .offset(y: 2)   // 离上面当前卡的光晕远一点
+                noticeLines([explanation, instructions.joinedSentences()], size: 11)
+                noticeLines([explanation, instructions.joinedSentences()], size: 10)
+                noticeLines([explanation] + instructions, size: 10)
+                    .offset(y: instructions.count > 1 ? 2 : 0)   // 三行时离上面当前卡的光晕远一点
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
-            Button("Open System Settings", action: ClipboardAccess.openSystemSettings)
+            Button(button, action: action)
                 .controlSize(.small)
                 .fixedSize()
         }
@@ -600,7 +621,7 @@ struct PanelRootView: View {
     }
 
     /// 第一句说出了什么事，用粗体；后面是怎么办
-    private func accessLines(_ lines: [String], size: CGFloat) -> some View {
+    private func noticeLines(_ lines: [String], size: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                 Text(verbatim: line)
@@ -898,23 +919,30 @@ struct PanelRootView: View {
             cancelNewPinboard()
             return
         }
-        let pinboard = Pinboard(name: name, sortIndex: (pinboards.last?.sortIndex ?? -1) + 1)
-        modelContext.insert(pinboard)
-        // 从卡片发起时，建好顺带把那张卡固定进去（第 20 条）
-        pendingPinItem?.pinboard = pinboard
-        saveContext()
+        // 从卡片发起时，建好顺带把那张卡固定进去（第 20 条）。没建成时输入框留着，名字不用重打
+        guard attempt({ try history.createPinboard(named: name, sortIndex: (pinboards.last?.sortIndex ?? -1) + 1,
+                                                   pinning: pendingPinItem) }) else { return }
         cancelNewPinboard()
     }
 
     private func pin(_ item: ClipItem, to pinboard: Pinboard) {
-        item.pinboard = pinboard
-        saveContext()
+        attempt { try history.pin(item, to: pinboard) }
     }
 
     private func unpin(_ item: ClipItem) {
-        PinReleases.record([item])
-        item.pinboard = nil
-        saveContext()
+        attempt { try history.unpin(item) }
+    }
+
+    /// 做一件要存进库的事。没存成时库和界面都已经恢复原样，这里负责说一声
+    @discardableResult
+    private func attempt(_ action: () throws -> Void) -> Bool {
+        do {
+            try action()
+            return true
+        } catch {
+            actions.didFail(error)
+            return false
+        }
     }
 
     private func deletePinboard(_ pinboard: Pinboard) {
@@ -924,12 +952,9 @@ struct PanelRootView: View {
         guard items.isEmpty || actions.confirmDeletePinboard(pinboard.name, items.count) else { return }
         // 确认框开着时它可能已经被 iCloud 那边删掉了
         guard pinboard.modelContext != nil else { return }
-        PinReleases.record(pinboard.items ?? [])
-        if case .pinboard(let id) = scope, id == pinboard.persistentModelID {
-            scope = .kind(nil)
-        }
-        modelContext.delete(pinboard)
-        saveContext()
+        let id = pinboard.persistentModelID
+        guard attempt({ try history.deletePinboard(pinboard) }) else { return }
+        if scope == .pinboard(id) { scope = .kind(nil) }
     }
 
     // MARK: - 其他操作
@@ -960,17 +985,15 @@ struct PanelRootView: View {
         Task { @MainActor in syncPreview(visibleItems) }
     }
 
-    private func saveContext() {
-        // 面板挂在 LSUIElement 应用里，autosave 时机不可靠，操作后显式落盘
-        try? modelContext.save()
-    }
-
     private func delete(_ item: ClipItem) {
         // 先记下删之前的数量：@Query 要到下一次渲染才反映删除，删完立刻数会把被删的那条也算进去
         let countBefore = visibleItems.count
-        let deleted = DeletedClip(item)
-        modelContext.delete(item)
-        saveContext()
+        let deleted: DeletedClip
+        do {
+            deleted = try history.delete(item)
+        } catch {
+            return actions.didFail(error)
+        }
         if selectedIndex >= countBefore - 1 {
             selectedIndex = max(0, countBefore - 2)
         }

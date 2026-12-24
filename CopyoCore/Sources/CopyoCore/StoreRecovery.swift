@@ -23,7 +23,9 @@ public extension CopyoStore {
     /// 不猜错误码：SwiftData 报上来的都是同一个笼统的错。直接在库的旁边试写 1 MB，
     /// 只有系统明确说「没有空间 / 超出配额」才算；没权限、设备锁着之类的都不算。
     /// 1 MB 比打开一份库要写的零碎多一截，盘上只剩一点点时也能认出来。
-    static func isStorageFull(at url: URL) -> Bool {
+    static func isStorageFull(at url: URL) -> Bool { isStorageFull(at: url, needing: 1_048_576) }
+
+    private static func isStorageFull(at url: URL, needing bytes: Int) -> Bool {
         let probe = url.deletingLastPathComponent().appendingPathComponent(".space-\(UUID().uuidString)")
         func outOfSpace() -> Bool { errno == ENOSPC || errno == EDQUOT }
         let file = open(probe.path, O_CREAT | O_EXCL | O_WRONLY, 0o600)
@@ -33,7 +35,7 @@ public extension CopyoStore {
             unlink(probe.path)
         }
         let block = [UInt8](repeating: 0x41, count: 65_536)
-        for _ in 0..<16 {
+        for _ in 0..<max(1, (bytes + block.count - 1) / block.count) {
             let written = write(file, block, block.count)
             if written < 0 { return outOfSpace() }
             // 只写进去一部分：下一次就该报错了，没报就当还有空间
@@ -42,6 +44,28 @@ public extension CopyoStore {
         // 有的文件系统到真正落盘才报空间不足
         return fsync(file) != 0 && outOfSpace()
     }
+
+    /// 往库里写大块数据（图片、富文本）**之前**必须先过这一关，写不下就在这里报错。
+    ///
+    /// 这类数据存成库外面单独的文件。文件写不出来时 Core Data 不报错，直接抛 Objective-C 异常
+    /// （`Can't create externalDataReference interim file : 28`），Swift 接不住，App 当场退出。
+    /// 新插一条和改已有的一条都会这样，所以只能在写之前避开。小块数据存在库里面，写不下时会正常报错，不用管。
+    static func ensureRoom(for blobs: [Data?], in context: ModelContext) throws {
+        let needed = blobs.reduce(0) { sum, blob in
+            guard let blob, blob.count >= largeBlobSize else { return sum }
+            return sum + blob.count
+        }
+        guard needed > 0,
+              let store = context.container.configurations.first(where: { !$0.isStoredInMemoryOnly }) else { return }
+        // 空间明显够就不试写，免得每存一张图都多写一遍
+        var volume = statfs()
+        if statfs(store.url.deletingLastPathComponent().path, &volume) == 0,
+           UInt64(volume.f_bavail) * UInt64(volume.f_bsize) > UInt64(needed) * 2 + 64 * 1_048_576 { return }
+        if isStorageFull(at: store.url, needing: needed + 1_048_576) { throw CocoaError(.fileWriteOutOfSpace) }
+    }
+
+    /// Core Data 多大才往库外面放没有公开，实测 100 KB 上下。取小一些，宁可多查一次
+    private static let largeBlobSize = 65_536
 
     enum StartOverError: Error {
         /// 新库没建成，或没能换上去。旧库一直在原处，什么都没变

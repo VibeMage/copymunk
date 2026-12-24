@@ -41,6 +41,8 @@ enum DataEraser {
         var outcome: Outcome
         /// 本机写进同步文件夹的那份删得怎么样
         var syncFolder = SyncService.EraseResult.notApplicable
+        /// `.failed` 的原因
+        var error: Error?
     }
 
     /// 这份库有没有被 CloudKit 镜像打开过。
@@ -142,27 +144,25 @@ enum DataEraser {
             app.monitor.start()
             return Result(outcome: .failed)
         }
-        for item in items { context.delete(item) }
         // 这两次 save 绝不能用 try? 吞掉。既有的「清空历史记录」那样写没问题，那里
         // 最坏就是「没清掉」；这里失败的话行还原样在盘上、也还在用户的 iCloud 私有
         // 数据库里，而界面上的 @Query 已经刷成空了——不报出来用户会以为擦干净了。
         do {
-            try context.save()
+            try app.history.write { items.forEach(context.delete) }
         } catch {
-            context.rollback()
             app.monitor.start()
-            return Result(outcome: .failed)
+            return Result(outcome: .failed, error: error)
         }
                 // Pinboard 的 items 是 .nullify，单删 Pinboard 只会取消固定，什么都不会少
         let boards = (try? context.fetch(FetchDescriptor<Pinboard>())) ?? []
-        for board in boards { context.delete(board) }
         do {
-            try context.save()
+            try app.history.write { boards.forEach(context.delete) }
         } catch {
-            context.rollback()
             app.monitor.start()
-            return Result(outcome: .failed)
+            return Result(outcome: .failed, error: error)
         }
+        // 复制了还没存下的也要删。放在这里：上面没删成的话它们还得留着
+        app.history.discardHeld()
 
         // 旧历史的备份一起删。删不掉的不在这里报：说结果的地方（重启之后那句也是）自己再看一遍还剩哪些
         for backup in backups { try? CopyoStore.removeBackup(at: backup) }
