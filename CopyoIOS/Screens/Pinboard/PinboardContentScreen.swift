@@ -6,7 +6,20 @@ import UIKit
 /// 单个 Pinboard 的内容页（设计 03b）。
 /// 标题 = 名称 + chevron，点开是重命名 / 图标 / 颜色 / 排序 / 全部复制 / 删除；
 /// 副行「N 条 · 当前排序」；正文是与历史页同一套的双列瀑布流。
+///
+/// 这一层只拿着 `board`，别往里加 `@Query`。iPhone 上这一页是列表推出来的，页内的 `navigationDestination`
+/// 一变，导航栈就会把列表那边的目的地重建一次。`@Query` 只能在 init 里建，每次都是新的、和上次比不出相等，
+/// 于是正文重算、目的地又变、再重建，停不下来：一打开详情整个 App 就卡死。
+/// 查询放到下一层之后，重建出来的这一层和上次相等，到这里就停了。
 struct PinboardContentScreen: View {
+    let board: Pinboard
+
+    var body: some View {
+        PinboardContent(board: board)
+    }
+}
+
+private struct PinboardContent: View {
     let board: Pinboard
     /// 这个板里的条目。不能读 `board.items`：别的设备同步来的增删不会反映到那个数组上，
     /// 已经删掉的会一直留在屏幕上，点开就是一条不存在的内容
@@ -49,7 +62,7 @@ struct PinboardContentScreen: View {
 
         init(item: ClipItem) {
             id = item.persistentModelID
-            items = PinboardContentScreen.activityItems(for: item)
+            items = PinboardContent.activityItems(for: item)
         }
     }
 
