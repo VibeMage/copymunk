@@ -2,7 +2,7 @@
 
 创建日期：2026-09-20 · 最后更新：2026-12-25
 
-## 一、三个 workflow 各做什么
+## 一、各个 workflow 做什么
 
 | workflow | 触发 | 需要 secret | 产出 |
 | --- | --- | --- | --- |
@@ -10,6 +10,7 @@
 | `release.yml`：演练 | Actions 页面 Run workflow，跑在分支上或勾着 `dry_run` | 否，配了多少就走多远 | 只有 workflow artifact，**不创建 Release** |
 | `release.yml`：正式发布 | Actions 页面 Run workflow，选在标签上并取消勾选 `dry_run` | 是，缺了就**当场失败** | Release 上附 DMG / ZIP / SHA256SUMS.txt |
 | `cla.yml` | PR 新开、改说明、重开、推新提交 | 否 | 检查说明里有没有勾选同意 CLA，见第十一节 |
+| `old-systems.yml` | 推到 `VibeMage/old-systems**`、手动 | 否 | 旧系统上的截图和每一项过没过，见第十二节 |
 
 `release.yml` 这两条路径的区别是刻意的：**演练**配了什么就跑到哪一步，一个 secret 都没有时也能完整跑一遍；
 **正式发布**时签名或公证凑不齐就红给你看，而不是全绿地什么都不发（那样你会以为已经发了）。
@@ -208,9 +209,10 @@ git push origin v<版本>
 
 免得看见全绿就以为万事大吉：
 
-- **工程里没有任何测试 target**，两个共享 scheme 的 `<Testables>` 都是空的，`xcodebuild test` 会直接
-  报 "Scheme Copyo is not currently configured for the test action."。真正跑到的测试只有 `CopyoCore`
-  那个本地包里的那些，Mac 应用本体（面板、监听、同步）一行都没覆盖。
+- **`ci.yml` 不跑界面测试**，真正跑到的测试只有 `CopyoCore` 那个本地包里的那些，
+  Mac 应用本体（面板、监听、同步）一行都没覆盖。工程里唯一的测试 target 是 iOS 的 `CopyoIOSUITests`，
+  由第十二节的旧系统检查来跑。`Copyo` 和 `Copyo iOS` 两个 scheme 的 `<Testables>` 是空的，对它们跑
+  `xcodebuild test` 会直接报 "Scheme Copyo is not currently configured for the test action."。
 - **受限 entitlements 与描述文件对不上时，包在别人机器上才会被系统终止**，CI 这边照样全绿。
   发布前请在一台没有开发者证书的 Mac 上真装一次。
 - **上架流程不在 CI 里**：`scripts/build-appstore.sh` 仍是本地手动跑，它需要 Apple Distribution +
@@ -255,3 +257,38 @@ git push origin v<版本>
 3. 看这个 PR 有没有改 `.github/`。
 4. 合并说明里写一行协议版本、谁、哪个 PR、哪天勾的，作为记录留在 git 历史里，例如：
    `CLA 1.0: agreed by <用户名> in #<PR 号> on <年-月-日>`。
+
+## 十二、旧系统检查
+
+`old-systems.yml` 把 App 真的装到旧系统上跑一遍：iOS 18.6（iPhone SE、iPhone 16 Pro、iPad）和 macOS 15，
+另外各带一份 iOS 26.2、macOS 26 当对照。新的开发机装不了 iOS 18 的模拟器，GitHub 的 `macos-15` 机器自带。
+它不是门禁，一轮约一小时，看排队，封版前跑一次就够。
+
+怎么跑：
+
+- 把要查的提交推到 `VibeMage/old-systems` 开头的分支。推送用的是被推的那个提交里的 workflow，
+  里面没有 `old-systems.yml` 的话什么都不会跑，也不报错
+- 查更早的提交：workflow 进了 `main` 之后，在 Actions 页面 Run workflow，`ref` 填分支、标签或提交
+
+查什么：
+
+- **iOS**：不带演示数据的首次启动；`LaunchOptions.swift` 里 `-demoScreen` 的每一个取值，浅色深色各一张截图
+  （`history-menu` 在 App 里没有对应的动作，改由测试真的长按一张卡片）；
+  已有的界面测试；存、搜索、固定、详情、删除、设置每一页、清空历史；粘贴授权点「允许」和「不允许」；
+  从 App Store 现在的版本升级，内容、固定、设置还在不在
+- **Mac**：面板和设置各页截图、首次启动、快捷键、存、搜索、删除、⌘Z、固定、清空历史、删除所有数据、从 `v1.3.1` 升级
+
+结果在每个作业的 `result-*` 产物里：`results.jsonl` 一行一项，截图在 `shots/`，崩溃日志在 `crashes/`。
+结果和构建日志保留 14 天，编好的 iOS 包 3 天，封版要留底就在到期前下载。
+「不过」是 App 没做到；「没跑成」是测试自己没走到，不能说明 App 好坏。对照的那份也不过，先怀疑脚本。
+iOS 关键流程里的步骤分不了这么细：脚本自己找不到按钮、宿主机没回应 `pbcopy`，也会记成「不过」，要看说明和截图再定。
+少跑了测试、中途断了、截图没拍下来，都记「没跑成」，作业是红的。
+
+几处要知道的：
+
+- iOS 的关键流程写在 `scripts/ci/OldSystemChecks.swift`，编译时才临时拷进 `CopyoIOSUITests/`，
+  这样用 Run workflow 填 `ref` 时，也能查还没有这个文件的旧提交
+- App Store 换了新版本之后，要改 workflow 里旧版的提交号，Mac 那边写死的 `v1.3.1` 也要跟着换
+- Mac 的脚本会删掉本机的历史，iOS 的会改模拟器和剪贴板，不在 GitHub 的一次性机器上时都会拒绝运行
+- 作业一步都没跑就失败，是 GitHub 的 macOS 机器不够，重跑就行
+- 没覆盖的：真机、iCloud 同步（没有签名和账号）、上架配置的沙盒版、iOS 上撤销删除（只查到删掉了）
