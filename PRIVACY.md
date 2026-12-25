@@ -30,8 +30,8 @@ own and cannot read your clipboard or your history.
 - **Clipboard history** is stored on your Mac. **Syncing is off by default**, and
   with it off nothing leaves your Mac.
 - **Concealed content** — what password managers and similar apps mark as
-  concealed, transient or auto-generated — is never recorded. You can also list
-  apps to ignore by bundle ID.
+  concealed, transient or auto-generated — is skipped. You can also choose apps for
+  Copymunk to ignore in Settings.
 - **Copied files** are recorded as file paths only. Their contents are never
   copied into Copymunk's database and are never synced.
 - **Recording a global shortcut**: only while you are recording a new shortcut in
@@ -120,8 +120,8 @@ Copymunk 不收集、不传输、不出售任何数据。我们不运营任何�
 ### Mac
 
 - **剪贴板历史**保存在你的 Mac 上。**同步默认关闭**，关闭时不会有任何数据离开本机。
-- 密码管理器一类应用标记为隐藏、临时或自动生成的内容**从不记录**；你还可以按
-  Bundle ID 指定要忽略的应用。
+- 密码管理器一类应用标记为隐藏、临时或自动生成的内容**会自动跳过**；
+  你还可以在设置里选择要忽略的应用。
 - **复制的文件**只记录路径，文件内容不会进入 Copymunk 的数据库，也不会被同步。
 - **录制全局快捷键**：只有在设置里录制新快捷键、并且 Copymunk 在最前面时，Copymunk 才会
   约每 20 毫秒查看一次哪些键正被按着，用来提醒你刚按的组合已被 macOS 或别的 App 占用。
