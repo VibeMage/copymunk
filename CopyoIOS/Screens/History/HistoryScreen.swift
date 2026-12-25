@@ -454,16 +454,21 @@ private struct HistoryContent: View {
     private func content(_ visible: [ClipItem]) -> some View {
         if isLibraryEmpty {
             // 「开启 iCloud 同步」只在用户自己关了同步时出现：空间满、没登录这些，开关本来就开着，点了也没用
-            HistoryEmptyState(showsEnableSync: model.syncStatus.status == .off(.disabledInSettings),
-                              onEnableSync: { goToSettings() },
-                              onHowToSave: { showsHowToSave = true })
-            .frame(maxWidth: .infinity)
-            // 设计 01b：整组比搜索栏与标签栏之间的中线略高约 15pt——居中之前底部垫 60，
-            // 整组就往上抬 30pt 的一半。系统搜索栏比设计矮的 36 更高、更靠下，所以比 15 × 2 多垫一点。
+            //
+            // 最少一屏高，内容放不下（大字号，或者小屏手机上译文长）就跟着长高、往下滚。
+            // 高度由旁边那块透明的撑出来，不能直接限在内容上：限死了字会被截断，两颗按钮叠在一起。
             // 用 containerRelativeFrame 拿滚动视图的可见高度，比自己减安全区准。
-            .padding(.bottom, 60)
-            .containerRelativeFrame(.vertical, alignment: .center) { height, _ in
-                max(240, height)
+            ZStack {
+                Color.clear
+                    .containerRelativeFrame(.vertical) { height, _ in max(240, height) }
+                HistoryEmptyState(showsEnableSync: model.syncStatus.status == .off(.disabledInSettings),
+                                  onEnableSync: { goToSettings() },
+                                  onHowToSave: { showsHowToSave = true })
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+                // 设计 01b：整组比搜索栏与标签栏之间的中线略高约 15pt——居中之前底部垫 60，
+                // 整组就往上抬 30pt 的一半。系统搜索栏比设计矮的 36 更高、更靠下，所以比 15 × 2 多垫一点。
+                .padding(.bottom, 60)
             }
         } else if visible.isEmpty {
             EmptyState(symbol: "magnifyingglass",
