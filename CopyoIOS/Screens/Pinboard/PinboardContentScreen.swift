@@ -467,6 +467,8 @@ private struct PinboardContent: View {
         } label: {
             Label(PinboardMenuLabels.copyAll, systemImage: "doc.plaintext")
         }
+        // 空板、只有图片的板：没有文字可复制
+        .disabled(!items.contains { AppModel.copyableText(of: $0) != nil })
         Divider()
         Button(role: .destructive) {
             showsDeleteConfirmation = true

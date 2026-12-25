@@ -732,10 +732,7 @@ final class AppModel {
         }
         let text = items
             .filter { stored.contains($0.persistentModelID) }
-            .compactMap { item -> String? in
-                let body = (item.plainText ?? item.displayTitle).trimmingCharacters(in: .whitespacesAndNewlines)
-                return body.isEmpty ? nil : body
-            }
+            .compactMap(Self.copyableText)
             .joined(separator: "\n\n")
         guard !text.isEmpty else { return }
         cancelImageCopy()
@@ -743,6 +740,12 @@ final class AppModel {
         capture.markSeen()
         toast.show(String(localized: "Copied as plain text"))
         feedback(.success)
+    }
+
+    /// 「全部复制为纯文本」会从这一条里取的文字。图片没有
+    static func copyableText(of item: ClipItem) -> String? {
+        let body = (item.plainText ?? item.displayTitle).trimmingCharacters(in: .whitespacesAndNewlines)
+        return body.isEmpty ? nil : body
     }
 
     func pin(_ item: ClipItem, to board: Pinboard) {
