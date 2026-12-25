@@ -23,6 +23,8 @@ errors() { grep -E '(error|fatal error):' "$1" | sort -u | head -30 || true; }
 
 # 检查用的流程不放进工程：放进去的话，查别的提交时就没有它了。这里临时拷进测试目录再编
 FLOWS="$NEW/CopyoIOSUITests/OldSystemChecks.swift"
+[ ! -e "$FLOWS" ] || { echo "$FLOWS 已经有了，不覆盖"; exit 1; }
+trap 'rm -f "$FLOWS"' EXIT
 cp "$HERE/OldSystemChecks.swift" "$FLOWS"
 echo "==> 编新版和界面测试"
 if ! build_new "$OUT/logs/new.log"; then

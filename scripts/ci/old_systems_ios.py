@@ -20,13 +20,15 @@ import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from old_systems_common import Crashes, Report, diff, is_blank, sh, shrink, shrink_all, store_rows, thumb
+from old_systems_common import Crashes, Report, diff, is_blank, only_on_github, sh, shrink, shrink_all, store_rows, thumb
 
 BUNDLE = "dev.vibemage.Copyo"
 GROUP = "group.dev.vibemage.Copyo"
 TESTS = "CopyoIOSUITests"
 PORT = 8779
 EN = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+
+only_on_github()
 
 ap = argparse.ArgumentParser()
 for name in ("products", "source", "out", "device", "os"):

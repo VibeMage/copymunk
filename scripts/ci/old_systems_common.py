@@ -5,8 +5,18 @@ import os
 import shutil
 import sqlite3
 import subprocess
+import sys
 import time
 from collections import Counter
+
+
+def only_on_github():
+    """不在 GitHub 的一次性机器上就退出。三样都要对上：act 之类在自己电脑上跑 workflow 的工具也会设 GITHUB_ACTIONS，
+    自己挂的 runner 也是。真删错了就是用户的历史，宁可多拦"""
+    if not (os.environ.get("GITHUB_ACTIONS") == "true"
+            and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+            and os.path.expanduser("~") == "/Users/runner"):
+        sys.exit("会删 App 的历史、改剪贴板和模拟器，只在 GitHub 的一次性机器上跑")
 
 
 def sh(*args, timeout=60, check=False, **kw):

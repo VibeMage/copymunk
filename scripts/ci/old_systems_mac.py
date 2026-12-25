@@ -14,10 +14,9 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from old_systems_common import Crashes, Report, is_blank, sh, shrink, store_rows, thumb, wait
+from old_systems_common import Crashes, Report, is_blank, only_on_github, sh, shrink, store_rows, thumb, wait
 
-if os.environ.get("GITHUB_ACTIONS") != "true":
-    sys.exit("会删掉这台 Mac 上 Copymunk 的历史，只在 GitHub 的一次性机器上跑")
+only_on_github()
 
 ap = argparse.ArgumentParser()
 for name in ("new", "old", "tool", "out"):
@@ -28,7 +27,7 @@ BUNDLE = "dev.vibemage.Copyo"
 APP = "/Applications/Copymunk.app"
 DATA = os.path.expanduser("~/Library/Application Support/Copyo")
 STORE = os.path.join(DATA, "Copyo.store")
-V, Z, P, RETURN, ESC, BACKSPACE, RIGHT = 9, 6, 35, 36, 53, 51, 124
+V, Z, P, RETURN, ESC, BACKSPACE, RIGHT, DOWN = 9, 6, 35, 36, 53, 51, 124, 125
 ALPHA, BETA, GAMMA = "Alpha note for the check", "Beta address for the check", "Gamma order for the check"
 report = Report(OUT, f"macOS {platform.mac_ver()[0]}", "Mac")
 crashes = Crashes(OUT)
@@ -55,10 +54,14 @@ def texts():
     return tool("texts", pid() or 0)[1]
 
 
-def press(name):
+def press(name, closes=False):
+    """closes：按下去框就关掉的按钮。按钮跟着框一起没了，系统会回一个错误码，其实已经按到，由后面的检查判断"""
     code, out = tool("press", pid() or 0, name)
-    if code:
+    print(f"按「{name}」：退出码 {code}，{out.strip()}")
+    if code == 1:
         raise AssertionError(f"没有「{name}」这个按钮")
+    if code and not closes:
+        raise RuntimeError(f"「{name}」找到了，但按不下去：{out.strip()}")
     time.sleep(1.2)
 
 
@@ -247,7 +250,11 @@ def undo():
 
 def pin(board="Checks"):
     open_panel()
-    key(P, "cmd")
+    key(P, "cmd")                                                # 弹出 Pinboard 菜单，还没有 Pinboard 时只有「New Pinboard…」
+    shoot("pin-menu")
+    key(DOWN)
+    key(RETURN)
+    need(lambda: "New Pinboard Name" in texts(), "给新 Pinboard 起名的输入框")
     tool("text", board)
     time.sleep(0.5)
     shoot("new-pinboard")
@@ -274,7 +281,7 @@ def clear_history():
     press("Clear History…")
     need(lambda: "Clear History?" in texts(), "确认框")
     shoot("clear-confirm")
-    press("Clear")
+    press("Clear", closes=True)
     need(lambda: rows() == (1, 1), lambda: f"只剩固定的那 1 条（现在是 {rows()}）")
 
 
@@ -285,7 +292,7 @@ def delete_everything():
     press("Delete All Data…")
     need(lambda: "Delete All Data?" in texts(), "确认框")
     shoot("delete-all-confirm")
-    press("Delete All")
+    press("Delete All", closes=True)
     need(lambda: pid() not in (None, before), "自己重新打开", 30)
     need(lambda: "Everything on this Mac was deleted." in texts(), "删完之后的说明", 15)
     assert rows() in ((0, 0), "没有库文件"), f"库里还有东西：{rows()}"
@@ -304,10 +311,10 @@ def seed_old():
     launch()
     for text in (ALPHA, BETA, GAMMA):
         pbcopy(text)
+    sh("defaults", "write", BUNDLE, "historyLimit", "-int", "300")
     pin("Keep")
     if rows() != (3, 1):
         raise RuntimeError(f"旧版里没有存好：{rows()}")
-    sh("defaults", "write", BUNDLE, "historyLimit", "-int", "300")
 
 
 def upgraded():
@@ -315,7 +322,9 @@ def upgraded():
     install(NEW)
     launch()
     assert "Welcome to Copymunk" not in texts(), "升级后又出了欢迎框"
-    assert rows() == before == (3, 1), f"库里 (条数, 固定的)：升级前 {before}，升级后 {rows()}"
+    assert rows() == before, f"库里 (条数, 固定的)：升级前 {before}，升级后 {rows()}"
+    if before != (3, 1):
+        raise RuntimeError(f"旧版里就没有存好（{before}），条数没丢，但没验证到固定的那条")
     open_panel()
     seen = texts()
     missing = [t for t in (ALPHA, BETA, GAMMA) if t not in seen]
@@ -330,8 +339,11 @@ def limit_kept():
 
 
 def save_after_upgrade():
+    before = rows()
+    if not isinstance(before, tuple):
+        raise RuntimeError(f"升级后读不到库：{before}")
     pbcopy("Epsilon after the upgrade")
-    need(lambda: rows() == (4, 1), lambda: f"升级后还能接着存（现在是 {rows()}）")
+    need(lambda: rows() == (before[0] + 1, before[1]), lambda: f"升级后还能接着存（现在是 {rows()}）")
 
 
 print("辅助功能授权：", tool("trusted")[1].strip(), "；屏幕：", sh("system_profiler", "SPDisplaysDataType", timeout=90)[1][-400:])

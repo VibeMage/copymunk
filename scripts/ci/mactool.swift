@@ -4,7 +4,7 @@
 //   key <键码> [cmd] [shift] …     发到最前面的程序
 //   text <文字>
 //   texts <pid>                   界面上所有的字，一行一个：角色<TAB>内容
-//   press <pid> <名字>             按下名字一样的按钮或菜单项，没有就退出码 1
+//   press <pid> <名字>             按下名字一样的按钮或菜单项，没有就退出码 1，按不下去是 3
 //   click <pid> <名字> [right]     用鼠标点它的正中间
 //   quit <pid>                    请它正常退出，和 ⌘Q 走同一条路
 //   windows <pid>                 屏幕上的窗口：编号 层级 x y 宽 高
@@ -115,7 +115,7 @@ case "press":
     // 按下去就弹出模态框的按钮，要等框关掉才回话，这里会报超时，其实已经按到了
     let result = AXUIElementPerformAction(element, "AXPress" as CFString)
     print("press \(result.rawValue)")
-    exit(result == .success || result == .cannotComplete ? 0 : 1)
+    exit(result == .success || result == .cannotComplete ? 0 : 3)
 case "click":
     guard let element = find(args[2], args[3]),
           let rawPosition = attribute(element, "AXPosition"), let rawSize = attribute(element, "AXSize") else { exit(1) }
