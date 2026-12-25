@@ -154,6 +154,23 @@ final class OldSystemChecks: XCTestCase {
         }
     }
 
+    // MARK: - 长按菜单
+
+    /// 演示数据下长按一张卡片，浅色深色各拍一张。`-demoScreen history-menu` 自己不会弹出菜单，只能真的去按
+    func testCardMenu() {
+        for theme in ["light", "dark"] {
+            app.launchArguments = ["-demoData", "-skipOnboarding", "-localOnly", "-demoTheme", theme,
+                                   "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+            app.launch()
+            step("history-menu-\(theme)") {
+                try self.longPress("verification code is 482913")
+                for label in ["Preview", "Open Details", "Pin to…", "Delete"] {
+                    try self.need(self.app.buttons[label].firstMatch, "菜单里的「\(label)」")
+                }
+            }
+        }
+    }
+
     // MARK: - 粘贴授权
 
     func testPasteAllow() { checkPaste(allow: true) }

@@ -14,7 +14,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from old_systems_common import Crashes, Report, is_blank, only_on_github, sh, shrink, store_rows, thumb, wait
+from old_systems_common import Crashes, Report, is_blank, only_on_github, sh, shrink, store_has, store_rows, thumb, wait
 
 only_on_github()
 
@@ -69,9 +69,25 @@ def rows():
     return store_rows(STORE)
 
 
-def pbcopy(text):
-    sh("pbcopy", input=text.encode())
-    time.sleep(2)
+def copy_and_wait(text, seconds=30):
+    """复制一条，等到库里真有这一条再返回。返回等了几秒，一直没有就是 None"""
+    began = time.time()
+    code, out = sh("pbcopy", input=text.encode())
+    if code or pbpaste() != text:
+        raise RuntimeError(f"没能把「{text}」放进剪贴板：{out[-200:]}")
+    found = wait(lambda: store_has(STORE, text), seconds, every=0.2)
+    took = time.time() - began
+    print(f"「{text}」：" + (f"{took:.1f} 秒后入库" if found else f"等了 {took:.0f} 秒，没有入库") + f"；库里 {rows()}", flush=True)
+    time.sleep(0.5)
+    return took if found else None
+
+
+def copy_all(*items):
+    """一条入库了再复制下一条，一条都不漏才算过。返回每条用了几秒"""
+    took = [copy_and_wait(text) for text in items]
+    missed = [text for text, seconds in zip(items, took) if seconds is None]
+    assert not missed, f"复制了，30 秒都没有入库：{missed}（库里 {rows()}）"
+    return "入库各用了 " + "、".join(f"{seconds:.1f}" for seconds in took) + " 秒"
 
 
 def pbpaste():
@@ -211,13 +227,13 @@ def hotkey():
 
 
 def save():
-    for text in (ALPHA, BETA, GAMMA):
-        pbcopy(text)
+    note = copy_all(ALPHA, BETA, GAMMA)
     need(lambda: rows() == (3, 0), lambda: f"库里有 3 条（现在是 {rows()}）")
     open_panel()
     seen = texts()
     missing = [t for t in (ALPHA, BETA, GAMMA) if t not in seen]
     assert not missing, f"面板上没有 {missing}"
+    return note
 
 
 def search():
@@ -301,20 +317,35 @@ def delete_everything():
 
 
 def works_after_erase():
-    pbcopy("Zeta after deleting everything")
+    note = copy_all("Zeta after deleting everything")
     need(lambda: rows() == (1, 0), lambda: f"删完之后还能接着存（现在是 {rows()}）")
+    return note
 
 
 # ---- 升级
 
 def seed_old():
+    """旧版漏记和测试复制得太早要分得开：先等它启动完，再一条一条存。漏了的记下来再复制一次，好让升级能接着查"""
+    began = time.time()
     launch()
+    # 1.3.1 先建库，再记下剪贴板当时的样子开始盯，在那之前复制的本来就不会记
+    need(lambda: isinstance(rows(), tuple), "旧版把库建好", 60)
+    print(f"旧版启动到建好库：{time.time() - began:.1f} 秒")
+    time.sleep(5)
+    took, missed = [], []
     for text in (ALPHA, BETA, GAMMA):
-        pbcopy(text)
+        seconds = copy_and_wait(text)
+        if seconds is None:
+            missed.append(text)
+            seconds = copy_and_wait(text)
+        took.append("一直没有" if seconds is None else f"{seconds:.1f} 秒")
+    timing = "入库各用了 " + "、".join(took)
     sh("defaults", "write", BUNDLE, "historyLimit", "-int", "300")
     pin("Keep")
     if rows() != (3, 1):
-        raise RuntimeError(f"旧版里没有存好：{rows()}")
+        raise RuntimeError(f"旧版里没有存好：{rows()}；{timing}" + (f"；第一次复制没记下的：{missed}" if missed else ""))
+    assert not missed, f"旧版漏记：启动完之后复制，30 秒都没有入库，再复制一次才有：{missed}；{timing}"
+    return timing
 
 
 def upgraded():
@@ -342,8 +373,9 @@ def save_after_upgrade():
     before = rows()
     if not isinstance(before, tuple):
         raise RuntimeError(f"升级后读不到库：{before}")
-    pbcopy("Epsilon after the upgrade")
+    note = copy_all("Epsilon after the upgrade")
     need(lambda: rows() == (before[0] + 1, before[1]), lambda: f"升级后还能接着存（现在是 {rows()}）")
+    return note
 
 
 print("辅助功能授权：", tool("trusted")[1].strip(), "；屏幕：", sh("system_profiler", "SPDisplaysDataType", timeout=90)[1][-400:])
