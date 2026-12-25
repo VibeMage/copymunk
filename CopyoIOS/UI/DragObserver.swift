@@ -41,6 +41,12 @@ struct DragObserver: UIViewRepresentable {
             guard interaction.view !== window else { return }
             interaction.view?.removeInteraction(interaction)
             window?.addInteraction(interaction)
+            // 正拖着就被摘下来（另一只手打开了详情、窗口缩窄换了排法）：之后的「结束」不一定还收得到，
+            // 自己补一次。排到下一轮，免得在视图更新中改状态
+            guard hasStarted else { return }
+            hasStarted = false
+            let onChange = onChange
+            DispatchQueue.main.async { onChange(nil) }
         }
 
         /// 只管从本应用拖起来的
