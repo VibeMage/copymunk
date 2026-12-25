@@ -95,6 +95,8 @@ private struct HistoryContent: View {
     @State private var previewItem: ClipItem?
     /// 正在被拖走的条目：原位留一张 35% 的影子（设计 09 的 ghost 卡）
     @State private var draggingItemID: PersistentIdentifier?
+    /// 最近一张备好了拖动预览的，真的拖起来时就是它
+    @State private var preparedDragID: PersistentIdentifier?
     /// 一个 Pinboard 都没有时，右滑固定 / 菜单新建都会先弹这个输入框（设计 03c 的形态）
     @State private var showsNewBoardAlert = false
     @State private var newBoardName = ""
@@ -244,6 +246,13 @@ private struct HistoryContent: View {
         .focused($gridFocused)
         .onKeyPress(phases: .down) { handleKeyPress($0, in: visible) }
         .background(alignment: .topLeading) { commandShortcuts(visible) }
+        .background {
+            if isRegularLayout {
+                DragObserver { dragging in
+                    withAnimation(CopyoTheme.springAnimation) { draggingItemID = dragging ? preparedDragID : nil }
+                }
+            }
+        }
         .background {
             // 工具栏里那枚胶囊量不到自然宽度（放不下时量到的是被压过的），另排一份看不见的来量
             if drawsOwnLargeTitle {
@@ -506,11 +515,7 @@ private struct HistoryContent: View {
                             isHighlighted: model.highlightedItemID == item.persistentModelID,
                             isGhost: draggingItemID == item.persistentModelID,
                             allowsDrag: isRegularLayout,
-                            onDragChanged: { dragging in
-                                withAnimation(CopyoTheme.springAnimation) {
-                                    draggingItemID = dragging ? item.persistentModelID : nil
-                                }
-                            },
+                            onDragPrepared: { preparedDragID = item.persistentModelID },
                             onCopy: { copy(item) },
                             onCopyPlainText: { model.copyPlainText(item) },
                             onPin: { model.pin(item, to: $0) },
