@@ -262,6 +262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // 按 Apple 文档（Syncing a Core Data store with CloudKit），下行数据由系统
             // 在后台完成，应用不需要把 didReceiveRemoteNotification 转发给容器。
             NSApplication.shared.registerForRemoteNotifications()
+            cloudSyncHealth.accountMayHaveChanged()
             observeRemoteChangesForLegacyColors()
         } else {
             // 这次会话不镜像到 CloudKit，就不该继续挂着推送注册。隐私政策里把 iCloud

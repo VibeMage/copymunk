@@ -157,6 +157,8 @@ struct PanelRootView: View {
         .clipShape(RoundedRectangle(cornerRadius: CopyoTheme.Dense.panelRadius, style: .continuous))
         .onAppear { resetForShow() }
         .onReceive(NotificationCenter.default.publisher(for: .copyoPanelDidShow)) { _ in resetForShow() }
+        // 面板开着时 iCloud 出了问题或者恢复了，同步格跟着换
+        .onChange(of: AppDelegate.shared?.cloudSyncHealth.problem) { syncIndicator = .current() }
         .onReceive(NotificationCenter.default.publisher(for: .copyoDidRestoreClip)) { note in
             // 不记删除时的下标：删的可能不是当前卡，删完还可能换了筛选、又记进新内容。
             // 按时间数它前面有几张——@Query 此刻多半还没刷新，不能指望在列表里找到它
@@ -984,6 +986,7 @@ struct PanelRootView: View {
         pendingPinItem = nil
         newPinboardName = ""
         syncIndicator = SyncIndicator.current()
+        if AppDelegate.shared?.cloudKitActive == true { AppDelegate.shared?.cloudSyncHealth.accountMayHaveChanged() }
         if case .pinboard(let id) = list.scope, !pinboards.contains(where: { $0.persistentModelID == id }) {
             list.scope = .kind(nil)
         }
