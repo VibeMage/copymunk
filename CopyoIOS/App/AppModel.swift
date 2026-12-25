@@ -1172,7 +1172,8 @@ final class AppModel {
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             var top = scene.keyWindow?.rootViewController
             while let next = top?.presentedViewController {
-                if next is UIActivityViewController { next.dismiss(animated: false); break }
+                // 对打开它的那一方说。对它自己说的话，上面又开了一层（存储到文件）时只会收掉上面那层
+                if next is UIActivityViewController { next.presentingViewController?.dismiss(animated: false); break }
                 top = next
             }
         }
