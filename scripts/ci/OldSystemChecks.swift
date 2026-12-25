@@ -124,6 +124,7 @@ final class OldSystemChecks: XCTestCase {
             try self.gone("Delta to be cleared")
             try self.need(self.cards(self.beta).firstMatch, "固定过的那条应该留着")
         }
+        finished()
     }
 
     private func settingsPages() {
@@ -169,20 +170,22 @@ final class OldSystemChecks: XCTestCase {
                 }
             }
         }
+        finished()
     }
 
     // MARK: - 粘贴授权
 
-    func testPasteAllow() { checkPaste(allow: true) }
-    func testPasteDeny() { checkPaste(allow: false) }
+    func testPasteAllow() { checkPaste(allow: true); finished() }
+    func testPasteDeny() { checkPaste(allow: false); finished() }
 
     /// 系统的「允许粘贴」框弹不弹，和内容是谁放进剪贴板的有关，挨个试到弹出来为止。
-    /// 都不弹不算 App 的错，如实记下
+    /// 都不弹不算 App 的错，如实记下。但没弹框时也得存下来或者出横幅，两样都没有就是漏掉了
     private func checkPaste(allow: Bool) {
         let name = allow ? "paste-allow" : "paste-deny"
         app.launch()
         finishOnboarding()
         var prompted = false
+        var asked = ""
         for source in ["host", "runner", "safari"] where !prompted {
             step("\(name)-\(source)") {
                 var text = "Paste check from \(source)"
@@ -204,10 +207,12 @@ final class OldSystemChecks: XCTestCase {
                 guard let button = self.pasteButton(allow: allow, timeout: 10) else {
                     let landed = self.cards(text).firstMatch.waitForExistence(timeout: 5)
                     let banner = self.app.staticTexts["New clipboard content"].exists
-                    self.notes.append("没有弹框；\(landed ? "直接存下了" : banner ? "没存，出了横幅" : "没存，也没有横幅")")
+                    guard landed || banner else { throw Missing("没有弹框，没存下来，也没有横幅") }
+                    self.notes.append("没有弹框；\(landed ? "直接存下了" : "没存，出了横幅")")
                     return
                 }
                 prompted = true
+                asked = text
                 self.shoot("\(name)-prompt")
                 self.saveTree(self.springboard, "\(name)-prompt")
                 button.tap()
@@ -230,12 +235,8 @@ final class OldSystemChecks: XCTestCase {
             guard self.pasteButton(allow: true, timeout: 5) == nil else { throw Missing("同一份内容又问了一次") }
         }
         step("paste-deny-banner-paste") {
-            let before = self.cards("").count
             try self.tapButton("Paste")
-            self.pause(2.5)
-            guard self.cards("").count > before || !self.app.staticTexts["New clipboard content"].exists else {
-                throw Missing("点横幅上的「粘贴」没有存下来")
-            }
+            try self.need(self.cards(asked).firstMatch, "点横幅上的「粘贴」之后存下的卡片")
         }
     }
 
@@ -266,6 +267,7 @@ final class OldSystemChecks: XCTestCase {
             self.pause(3)
         }
         app.terminate()
+        finished()
     }
 
     /// 盖着装上新版之后跑
@@ -294,6 +296,7 @@ final class OldSystemChecks: XCTestCase {
             try self.goHistory()
             try self.save("Epsilon after the upgrade")
         }
+        finished()
     }
 
     // MARK: - 界面动作
@@ -585,6 +588,9 @@ final class OldSystemChecks: XCTestCase {
     private func saveTree(_ target: XCUIApplication, _ name: String) {
         try? target.debugDescription.write(toFile: "\(folder)/trees/\(name).txt", atomically: true, encoding: .utf8)
     }
+
+    /// 每条测试走到最后写一行。宿主机没看到它，就知道后面还有步骤没跑
+    private func finished() { write(name: "走完了", status: "pass", note: "", shot: nil) }
 
     private func write(name: String, status: String, note: String, shot: String?) {
         let entry = ["step": name, "status": status, "note": note, "shot": shot ?? ""]

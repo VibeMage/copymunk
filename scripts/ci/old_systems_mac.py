@@ -170,12 +170,16 @@ def step(name, body):
         problem, status = str(e), "fail"
     except Exception as e:                                       # noqa: BLE001
         problem, status = f"{type(e).__name__}：{e}", "blocked"
-    shot, _ = shoot(name)
+    shot, pixels = shoot(name)
     dead = crashes.new()
     if dead:
         problem, status = (problem + "；" if problem else "") + "有崩溃日志：" + "、".join(dead), "fail"
     elif not pid():
         problem, status = (problem + "；" if problem else "") + "App 不在运行了", "fail"
+    if not shot or is_blank(pixels):
+        # 桌面是纯黑的，但有菜单栏和程序坞，只剩桌面时最多的一种颜色也只占 87%，不会当成空白
+        problem = (problem + "；" if problem else "") + ("截图几乎是一种颜色" if shot else "截图没有拍下来")
+        status = "blocked" if status == "pass" else status
     if status != "pass":
         with open(os.path.join(OUT, "trees", name + ".txt"), "w") as f:
             f.write(texts() + "\n---- 窗口\n" + tool("windows", pid() or 0)[1])
@@ -378,40 +382,55 @@ def save_after_upgrade():
     return note
 
 
+# ---- 顺序
+
+def guarded(name, body):
+    """步骤之外出错（装不上、清不掉）也要记下来，不影响后面一段，最后照样出结果表"""
+    try:
+        body()
+    except Exception as e:                                       # noqa: BLE001
+        report.add(name, "blocked", f"{type(e).__name__}：{e}；这一段后面的都没有跑")
+
+
+def current_version():
+    install(NEW)
+    reset()
+    shoot("desktop")
+    demo_pages()
+    quit_app()
+    reset()
+    step("first-launch", first_launch)
+    step("hotkey", hotkey)
+    step("save", save)
+    step("search", search)
+    step("copy-back", copy_back)
+    step("delete", delete)
+    step("undo", undo)
+    step("pin", pin)
+    step("settings-open", open_settings)
+    for name in ("Sync", "Shortcuts", "History", "About", "General"):
+        step("settings-" + name.lower(), lambda name=name: settings_tab(name))
+    step("clear-history", clear_history)
+    step("delete-all-data", delete_everything)
+    step("save-after-delete-all", works_after_erase)
+
+
+def upgrade():
+    install(OLD)
+    reset()
+    sh("defaults", "write", BUNDLE, "hasCompletedOnboarding", "-bool", "YES")
+    step("upgrade-seed-old", seed_old)
+    step("upgrade-history-kept", upgraded)
+    step("upgrade-setting-kept", limit_kept)
+    step("upgrade-save-new", save_after_upgrade)
+
+
 print("辅助功能授权：", tool("trusted")[1].strip(), "；屏幕：", sh("system_profiler", "SPDisplaysDataType", timeout=90)[1][-400:])
 if "yes" not in tool("trusted")[1]:
     report.add("准备", "blocked", "小工具没有辅助功能授权，发不了按键、读不了界面")
-install(NEW)
-reset()
-shot, pixels = shoot("desktop")
-if is_blank(pixels):
-    print("桌面截图几乎是一种颜色（镜像把桌面设成了纯黑，正常）")
-demo_pages()
-quit_app()
-reset()
-step("first-launch", first_launch)
-step("hotkey", hotkey)
-step("save", save)
-step("search", search)
-step("copy-back", copy_back)
-step("delete", delete)
-step("undo", undo)
-step("pin", pin)
-step("settings-open", open_settings)
-for name in ("Sync", "Shortcuts", "History", "About", "General"):
-    step("settings-" + name.lower(), lambda name=name: settings_tab(name))
-step("clear-history", clear_history)
-step("delete-all-data", delete_everything)
-step("save-after-delete-all", works_after_erase)
-
-install(OLD)
-reset()
-sh("defaults", "write", BUNDLE, "hasCompletedOnboarding", "-bool", "YES")
-step("upgrade-seed-old", seed_old)
-step("upgrade-history-kept", upgraded)
-step("upgrade-setting-kept", limit_kept)
-step("upgrade-save-new", save_after_upgrade)
-quit_app()
+guarded("现在的版本", current_version)
+guarded("升级", upgrade)
+guarded("最后退出", quit_app)
 time.sleep(5)
 late = crashes.new()
 if late:

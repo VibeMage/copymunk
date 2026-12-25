@@ -36,7 +36,7 @@ class Report:
     """一项一行。status：pass 过了；fail App 没做到；blocked 测试自己没跑成，不能说明 App 好坏"""
 
     def __init__(self, out, system, device):
-        self.out, self.system, self.device, self.rows = out, system, device, []
+        self.out, self.system, self.device, self.rows, self.retried = out, system, device, [], []
         for name in ("shots", "crashes", "logs", "trees", "cmd"):
             os.makedirs(os.path.join(out, name), exist_ok=True)
         self.file = os.path.join(out, "results.jsonl")
@@ -50,6 +50,9 @@ class Report:
         print(f"[{ {'pass': '过', 'fail': '不过', 'blocked': '没跑成'}[status] }] {item}" + (f"：{note}" if note else ""), flush=True)
 
     def finish(self):
+        """打印结果表，返回退出码。一项结果都没有也不能算过"""
+        if not self.rows:
+            self.add("全部", "blocked", "一项结果都没有")
         bad = [r for r in self.rows if r["status"] != "pass"]
         lines = [f"### {self.system} · {self.device}：{len(self.rows)} 项，{len(bad)} 项要看", ""]
         if bad:
@@ -57,6 +60,8 @@ class Report:
             for r in bad:
                 note = r["note"].replace("|", "\\|").replace("\n", " ")[:300]
                 lines.append(f"| {r['item']} | {'不过' if r['status'] == 'fail' else '没跑成'} | {note} |")
+        if self.retried:
+            lines += ["", "重跑才过的：", ""] + [f"- {item}：{note[:300]}" for item, note in self.retried]
         text = "\n".join(lines) + "\n"
         print(text)
         if os.environ.get("GITHUB_STEP_SUMMARY"):

@@ -216,7 +216,7 @@ def xctestrun(label, app=NEW):
 
 
 def run_tests(label, only, app=NEW, timeout=1500):
-    """跑几条界面测试，返回 {测试名: (结果, 报错)}。一条都没开始就是空的"""
+    """跑几条界面测试，返回 ({测试名: (结果, 报错)}, xcodebuild 的退出码)。一条都没开始，前一个就是空的"""
     log = os.path.join(OUT, "logs", f"test-{label}.log")
     bundle = os.path.join(OUT, "logs", f"{label}.xcresult")
     code, out = sh("xcodebuild", "test-without-building", "-xctestrun", xctestrun(label, app),
@@ -238,53 +238,95 @@ def run_tests(label, only, app=NEW, timeout=1500):
     sh("rm", "-rf", bundle)
     if not results:
         print(f"{label}：一条测试都没开始，xcodebuild 退出码 {code}\n{out[-1500:]}")
-    return results
+    return results, code
+
+
+def unexplained(results, code):
+    """xcodebuild 说没成，测试却条条都过：多半是中途断了，后面的没有跑"""
+    return code != 0 and all(r[0] == "passed" for r in results.values())
+
+
+def listed_tests():
+    """源码里写着的界面测试，用来核对有没有少跑"""
+    text = "\n".join(open(f).read() for f in sorted(glob.glob(os.path.join(SOURCE, "CopyoIOSUITests", "*.swift"))))
+    parts = re.split(r"\bclass (\w+): XCTestCase", text)[1:]
+    return [f"{name}/{test}" for name, body in zip(parts[::2], parts[1::2]) if name not in ("OldSystemChecks", "ReviewWalkthrough")
+            for test in re.findall(r"^\s*func (test\w*)\(\)", body, re.M)]
 
 
 def existing():
     """工程里已有的界面测试。没过的再跑一次，分清是偶然还是每次都不过"""
     fresh()
-    text = "\n".join(open(f).read() for f in glob.glob(os.path.join(SOURCE, "CopyoIOSUITests", "*.swift")))
-    classes = [c for c in re.findall(r"final class (\w+): XCTestCase", text) if c not in ("OldSystemChecks", "ReviewWalkthrough")]
-    first = run_tests("existing", classes)
+    names = listed_tests()
+    if not names:
+        return report.add("已有的界面测试", "blocked", "源码里一条测试都没认出来")
+    first, code = run_tests("existing", sorted({n.split("/")[0] for n in names}))
     if not first:
         return report.add("已有的界面测试", "blocked", "一条都没开始，见 logs/test-existing.log")
     failed = [n for n, r in first.items() if r[0] != "passed"]
-    again = run_tests("existing-again", failed) if failed else {}
+    again, code_again = run_tests("existing-again", failed) if failed else ({}, 0)
     dead = crashes.new()
     for name, (result, error) in first.items():
         if result == "passed":
             report.add("界面测试 " + name, "pass")
         elif again.get(name, ("",))[0] == "passed":
-            report.add("界面测试 " + name, "pass", f"第 1 次没过（{error}），第 2 次过了")
+            note = f"第 1 次没过（{error or result}），第 2 次过了"
+            report.add("界面测试 " + name, "pass", note)
+            report.retried.append(("界面测试 " + name, note))
         else:
             report.add("界面测试 " + name, "fail", error or result)
+    missing = [n for n in names if n not in first]
+    for name in missing:
+        report.add("界面测试 " + name, "blocked", f"没有跑到，xcodebuild 退出码 {code}")
+    if not missing and unexplained(first, code):
+        report.add("已有的界面测试 / 跑完", "blocked", f"测试都过了，xcodebuild 却以 {code} 退出，见 logs/test-existing.log")
+    if again and unexplained(again, code_again):
+        report.add("已有的界面测试 / 重跑", "blocked", f"测试都过了，xcodebuild 却以 {code_again} 退出，见 logs/test-existing-again.log")
     if dead:
         report.add("界面测试期间的崩溃", "fail", "、".join(dead))
 
 
-def flows(label, test, app=NEW, expected=()):
-    """跑 OldSystemChecks 里的一条，把它记下的每一步抄进结果"""
+def shot_file(name):
+    """结果里写的截图：换成 jpg 以后的文件名。文件不在或者是空的就返回空字符串"""
+    for f in (os.path.splitext(name)[0] + ".jpg", name):
+        path = os.path.join(OUT, "shots", f)
+        if os.path.exists(path) and os.path.getsize(path) > 0:
+            return "shots/" + f
+    return ""
+
+
+def flows(label, test, app=NEW):
+    """跑 OldSystemChecks 里的一条，把它记下的每一步抄进结果。每一步都过、整条也走完了才算过"""
     steps = os.path.join(OUT, "steps.jsonl")
     if os.path.exists(steps):
         os.remove(steps)
-    results = run_tests(label, [f"OldSystemChecks/{test}"], app)
+    results, code = run_tests(label, [f"OldSystemChecks/{test}"], app)
+    shrink_all(os.path.join(OUT, "shots"))
     lines = open(steps).read().splitlines() if os.path.exists(steps) else []
     if not lines:
         log = open(os.path.join(OUT, "logs", f"test-{label}.log")).read()
         lines = re.findall(r"OLDSYS (\{.*\})", log)
     if not lines:
         return report.add(f"流程 {label}", "blocked", f"没有任何一步的结果，见 logs/test-{label}.log")
-    for line in lines:
-        s = json.loads(line)
-        shot = os.path.splitext(s["shot"])[0] + ".jpg" if s["shot"] else ""
-        report.add(f"流程 {label} / {s['step']}", s["status"], s["note"], f"shots/{shot}" if shot else "")
-    if results and all(r[0] == "没有跑完" for r in results.values()):
-        report.add(f"流程 {label} / 跑完", "blocked", "测试中途断了，后面的步骤没有结果")
+    steps_done = [json.loads(line) for line in lines]
+    finished = any(s["step"] == "走完了" for s in steps_done)
+    steps_done = [s for s in steps_done if s["step"] != "走完了"]
+    all_passed = True
+    for s in steps_done:
+        status, note, shot = s["status"], s["note"], shot_file(s["shot"]) if s["shot"] else ""
+        if s["shot"] and not shot:
+            note = (note + "；" if note else "") + f"截图 {s['shot']} 没有拍下来"
+            status = "blocked" if status == "pass" else status
+        all_passed = all_passed and status == "pass"
+        report.add(f"流程 {label} / {s['step']}", status, note, shot)
+    result, error = next(iter(results.values()), ("没有测试记录", ""))
+    if not finished:
+        report.add(f"流程 {label} / 跑完", "blocked", f"测试中途断了，后面的步骤没有结果（{error or result}，xcodebuild 退出码 {code}）")
+    elif all_passed and (result != "passed" or code):
+        report.add(f"流程 {label} / 跑完", "blocked", f"每一步都过，整条测试却没过（{error or result}，xcodebuild 退出码 {code}）")
     dead = crashes.new()
     if dead:
         report.add(f"流程 {label} / 崩溃", "fail", "、".join(dead))
-    shrink_all(os.path.join(OUT, "shots"))
 
 
 def answer_requests():
@@ -337,13 +379,20 @@ def upgrade():
     simctl("terminate", udid, BUNDLE)
     simctl("install", udid, NEW, timeout=300, check=True)
     after = rows()
-    note = f"库里 (条数, 固定的)：装之前 {before}，装之后 {after}"
+    note = f"库里 (条数, 固定的)：装之前 {before}，装之后、还没打开时 {after}"
     if before != (3, 1) or installed() != fingerprint(NEW):
         report.add("升级 / 盖着装上新版", "blocked", note + "；旧版里没存好，或者新版没装上")
     else:
         report.add("升级 / 盖着装上新版", "pass" if after == before else "fail", note)
+    seen = len(report.rows)
     flows("upgrade-verify", "testUpgradeVerify", NEW)
-    print("升级后再存一条，库里：", rows())
+    # 上面那次对比时新版还没打开过，只说明安装没有清掉数据。打开过、又存了一条之后再对一次
+    final, item = rows(), "升级 / 打开新版之后"
+    note = f"库里 (条数, 固定的)：打开之前 {after}，打开过、又存了一条之后 {final}"
+    if after != (3, 1) or any(r["status"] != "pass" for r in report.rows[seen:]):
+        report.add(item, "blocked", note + "；前面有步骤没过，对不上数")
+    else:
+        report.add(item, "pass" if final == (4, 1) else "fail", note)
 
 
 # ---- 顺序
@@ -374,11 +423,13 @@ def prepare():
 
 def walkthrough():
     fresh()
-    results = run_tests("walkthrough", ["ReviewWalkthrough"])
+    results, code = run_tests("walkthrough", ["ReviewWalkthrough"])
     if not results:
         return report.add("审核演示流程 ReviewWalkthrough", "blocked", "没有开始")
     result, error = list(results.values())[0]
     # 它要经过 Safari 和系统的分享面板，断在那里不说明 App 有毛病，要看截图再定
+    if unexplained(results, code):
+        result, error = "没有跑完", f"测试过了，xcodebuild 却以 {code} 退出"
     report.add("审核演示流程 ReviewWalkthrough", "pass" if result == "passed" else "blocked", error)
     if result != "passed":
         # 断在哪、当时 Safari 里有哪些按钮，抄进作业日志，不用下载产物就能查
