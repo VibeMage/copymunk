@@ -70,6 +70,10 @@ struct SettingsScreen: View {
             }
         }
         .onAppear(perform: applyDemoRouteOnce)
+        .onChange(of: model.pageJumps) { _, _ in
+            showsClearConfirm = false
+            asksAboutSync = false
+        }
     }
 
     // MARK: - 同步

@@ -70,6 +70,7 @@ struct ClipDetailScreen: View {
         } message: {
             Text(String(localized: "It will be removed from Copymunk on all your devices."))
         }
+        .onChange(of: model.pageJumps) { _, _ in showsDeleteAlert = false }
     }
 
     // MARK: - 右上更多菜单

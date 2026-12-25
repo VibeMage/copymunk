@@ -296,6 +296,8 @@ private struct HistoryContent: View {
         }
         .navigationDestination(item: $detailItem) { item in
             ClipDetailScreen(item: item)
+                // 直接换成另一条时，确认框、滚动位置这些不能从上一条带过来
+                .id(item.persistentModelID)
                 .navigationTransition(.zoom(sourceID: item.persistentModelID, in: zoomNamespace))
         }
         .sheet(item: $previewItem) { item in
@@ -326,6 +328,18 @@ private struct HistoryContent: View {
         // 用 `task(id:)` 而不是 `onChange`：冷启动时这条请求可能在本视图出现**之前**就写好了
         // （系统把 Spotlight 的 activity 交给场景，通常早于首次布局），那样 onChange 一次都不会触发。
         .task(id: model.pendingDetailItemID) { await openPendingDetailIfNeeded() }
+        // 已经开着一条详情时，历史页被它盖住，上面的 `task` 要等用户返回才会跑，只能在这里直接换
+        .onChange(of: model.pendingDetailItemID) { _, id in
+            guard let id, detailItem != nil else { return }
+            model.pendingDetailItemID = nil
+            detailItem = model.findClip(with: id)
+        }
+        .onChange(of: model.pageJumps) { _, _ in
+            previewItem = nil
+            showsNewBoardAlert = false
+            pendingPinItem = nil
+            showsHowToSave = false
+        }
     }
 
     // MARK: - 布局

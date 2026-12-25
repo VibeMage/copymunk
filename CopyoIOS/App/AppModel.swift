@@ -75,6 +75,10 @@ final class AppModel {
     /// `openClipFromSpotlight(_:)`，消费方是 `HistoryContent.openPendingDetailIfNeeded()`。
     var pendingDetailItemID: PersistentIdentifier?
 
+    /// 程序自己换了页面时加一。各界面据此收起自己的预览和确认框：它们说的是上一页的内容，
+    /// 而且会盖住用户刚点的那一条
+    private(set) var pageJumps = 0
+
     // MARK: - 历史页共享状态
 
     /// 顶部搜索框直接绑的关键词。**这一条不做任何延迟**——输入框必须跟手，
@@ -1112,12 +1116,27 @@ final class AppModel {
     func openClipFromSpotlight(_ activity: NSUserActivity) {
         guard let raw = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
               let id = SpotlightIndexer.modelID(from: raw) else { return }
+        closePopups()
         selectSidebar(.history(nil))
         // iPad 的搜索框绑在侧栏上，只清 searchText 的话侧栏里那行字还在
         sidebarSearchText = ""
         // 立刻落防抖值：这一帧之后界面就要按「无筛选」重建 @Query，不能再等 250ms
         applySearchText("")
         pendingDetailItemID = id
+    }
+
+    private func closePopups() {
+        pageJumps += 1
+        presentsNewPinboard = false
+        asksAboutHistoryLimit = false
+        // 系统的分享面板没有可以关掉它的绑定，只能从 UIKit 收
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            var top = scene.keyWindow?.rootViewController
+            while let next = top?.presentedViewController {
+                if next is UIActivityViewController { next.dismiss(animated: false); break }
+                top = next
+            }
+        }
     }
 
     /// 按标识符取回条目。nil 就是真的没有了（已删除，或换过 store 文件）；库读不出来时抛错，不能当成没有。

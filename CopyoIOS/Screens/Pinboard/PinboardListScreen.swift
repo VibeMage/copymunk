@@ -50,6 +50,7 @@ struct PinboardListScreen: View {
         }
         .task { applyDemoRouteOnce() }
         .checksLibrary(after: _boards.fetchError)
+        .onChange(of: model.pageJumps) { _, _ in boardPendingDeletion = nil }
     }
 
     // MARK: - 列表

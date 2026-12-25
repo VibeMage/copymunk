@@ -171,6 +171,7 @@ private struct PinboardContent: View {
             Text(String(localized: "Its clips go back to History and are not deleted."))
         }
         .checksLibrary(after: _storedItems.fetchError)
+        .onChange(of: model.pageJumps) { _, _ in closePopups() }
         .sheet(item: $sharePayload) { payload in
             ShareSheet(activityItems: payload.items)
         }
@@ -181,6 +182,14 @@ private struct PinboardContent: View {
             ClipDetailScreen(item: item)
                 .navigationTransition(.zoom(sourceID: item.persistentModelID, in: zoomNamespace))
         }
+    }
+
+    private func closePopups() {
+        showsRename = false
+        showsNewPinboard = false
+        showsDeleteConfirmation = false
+        sharePayload = nil
+        previewItem = nil
     }
 
     /// 这个板被别的设备删掉之后，留在这一页只会继续读一个失效的对象，提示过就退出去
