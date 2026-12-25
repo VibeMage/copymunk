@@ -144,6 +144,9 @@ final class AppModel {
     @ObservationIgnored private var pasteBannerGeneration = 0
     /// 自动读取最近存下的那条与时刻，用来识别「一键保存补读到的是刚被自动读取存下的」
     @ObservationIgnored private var lastForegroundSave: (id: PersistentIdentifier, at: Date)?
+    /// 最近一条说「没存下」或教人怎么存的提示。存成之后它还在就收掉，免得和「已保存」互相矛盾。
+    /// 认标识不认文案：这期间换成了别的提示（比如带「撤销」的），就不归它管
+    @ObservationIgnored private var captureHint: UUID?
     /// 横幅上的粘贴按钮已经存下内容，原位换成「已保存」再收起
     var pasteBannerSaved = false
 
@@ -434,6 +437,7 @@ final class AppModel {
     private func handle(_ outcome: PasteboardCapture.Outcome, from source: PasteboardCapture.Source) {
         switch outcome {
         case .saved(let item):
+            toast.dismiss(captureHint)
             highlight(item)
             if source != .pasteControl { pasteBannerVisible = false }
             // 通道 A、通道 C、横幅粘贴三条路的入库都会走到这里（`PasteboardCapture.finish`
@@ -455,6 +459,7 @@ final class AppModel {
                 if isVisibleInHistory(item) || toast.current?.action != nil { toast.announce(saved) } else { toast.show(saved) }
             }
         case .duplicate(let item):
+            toast.dismiss(captureHint)
             highlight(item)
             if source != .pasteControl { pasteBannerVisible = false }
             // 去重命中也要刷：`ClipSaver` 的 `.refreshed` 分支原地把 `createdAt` 改成了现在，
@@ -484,18 +489,19 @@ final class AppModel {
             pasteBannerSaved = false
             // 一键保存时读取被拒：横幅亮在历史页，人却可能在别处——按了按钮总得知道接下来怎么办
             if source == .quickSave, historyOnScreen == nil {
-                toast.show(String(localized: "Open History and tap Paste to save it"),
-                           symbol: "doc.on.clipboard", kind: .info, long: true)
+                captureHint = toast.show(String(localized: "Open History and tap Paste to save it"),
+                                         symbol: "doc.on.clipboard", kind: .info, long: true)
             }
         case .libraryUnavailable:
-            toast.show(String(localized: "Not saved. Can't open your history."),
-                       symbol: "exclamationmark.triangle.fill", kind: .warning, long: true)
+            captureHint = toast.show(String(localized: "Not saved. Can't open your history."),
+                                     symbol: "exclamationmark.triangle.fill", kind: .warning, long: true)
         case .failed(let error):
             sayNotSaved(error)
+            captureHint = toast.current?.id
         case .empty:
             // 通道 A 的例行采集不吭声；用户亲手按下的必须有反馈
             if source.isExplicit {
-                toast.show(String(localized: "Nothing to save"), symbol: "doc.on.clipboard", kind: .info, long: true)
+                captureHint = toast.show(String(localized: "Nothing to save"), symbol: "doc.on.clipboard", kind: .info, long: true)
             }
         case .unchanged:
             break

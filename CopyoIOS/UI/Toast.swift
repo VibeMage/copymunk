@@ -60,20 +60,29 @@ final class ToastCenter {
     /// - Parameter long: 说明为什么没成、或接下来要做什么的一律用它，停得和带按钮的一样久；只是确认做完了的不用。
     ///   页面自己收起时（正看着的条目被别处删掉），提示在底下已经走了一秒，短的那种等页面收完就没了
     /// - Parameter onEnd: 这一条不管以什么方式消失都会调一次，用来放掉为按钮留着的数据
+    /// - Returns: 这一条的标识，之后可以用 `dismiss(_:)` 只收它
+    @discardableResult
     func show(_ text: String, symbol: String = "checkmark.circle.fill",
               kind: ToastMessage.Kind = .success, sticky: Bool = false, long: Bool = false,
-              action: ToastMessage.Action? = nil, onEnd: (() -> Void)? = nil) {
+              action: ToastMessage.Action? = nil, onEnd: (() -> Void)? = nil) -> UUID {
         // 带按钮的接着带按钮的（连着删）：沿用同一条，只换文案。换一条的话按钮会跟着动画跳一下，
         // 旁白的焦点也会从按钮上掉下来
-        let id = action != nil && current?.action != nil ? current?.id : nil
+        let kept = action != nil && current?.action != nil ? current?.id : nil
+        let id = kept ?? UUID()
         let wasHeld = isHeld
         end()
-        current = ToastMessage(id: id ?? UUID(), text: text, symbol: symbol, kind: kind, action: action)
+        current = ToastMessage(id: id, text: text, symbol: symbol, kind: kind, action: action)
         self.onEnd = onEnd
-        isHeld = id != nil && wasHeld
+        isHeld = kept != nil && wasHeld
         isLong = long
         announce(text)
         if !sticky, !isHeld { scheduleDismiss() }
+        return id
+    }
+
+    /// 只收这一条。它已经没了、或换成了别的，就什么都不做
+    func dismiss(_ id: UUID?) {
+        if let id, current?.id == id { dismiss() }
     }
 
     func dismiss() {
