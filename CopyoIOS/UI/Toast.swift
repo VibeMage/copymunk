@@ -173,7 +173,7 @@ struct ToastOverlay: View {
     private static let bottomClearance: CGFloat = 64 + 26 + 12
 
     /// 深色下玻璃透出底下的卡片，蓝字按钮看不清，而它只停 5 秒。压到这么深，底下哪怕是一张纯白的图，
-    /// 蓝字的对比度也有 4.5。浅色下不加
+    /// 蓝字的对比度也有 4.5。0.88 已经是下限，0.87 就只有 4.41。浅色下不加
     private static let actionBacking = CopyoTheme.dynamic(light: .clear, dark: CopyoTheme.rgb(0x000000, 0.88))
 
     var body: some View {
