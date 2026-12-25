@@ -222,6 +222,8 @@ private struct HistoryContent: View {
                 }
                 .ignoresSafeArea(edges: .bottom)
                 .allowsHitTesting(false)
+                // 空库又没有快捷键提示要衬时不画：大字号滚到底，它会把最后一颗按钮的末行洗淡
+                .opacity(isLibraryEmpty && !hardwareKeyboardAttached ? 0 : 1)
             }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { viewportSize = $0 }

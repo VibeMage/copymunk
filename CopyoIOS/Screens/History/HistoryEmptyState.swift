@@ -14,7 +14,7 @@ struct HistoryEmptyState: View {
     /// 默认档是 body 行高 22 + 2 × 14 的内距 = 50，逐像素不变。
     @ScaledMetric(relativeTo: .body) private var buttonMinHeight: CGFloat = 50
 
-    /// 一两行字时就是胶囊。大字号下一颗按钮有好几行，还用胶囊的话两端是大半圆，首尾两行会露到外面
+    /// 按钮不高于 68 点时就是胶囊。大字号下一颗按钮有好几行，还用胶囊的话两端是大半圆，首尾两行会露到外面
     private let buttonShape = RoundedRectangle(cornerRadius: 34, style: .continuous)
 
     var body: some View {
