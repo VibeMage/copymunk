@@ -21,8 +21,8 @@
 这个过滤刻意只加在 push 上、没加在 `pull_request` 上——被路径过滤跳过的作业永远不会变成
 success，将来若把 `ci.yml` 设成 required check，纯文档 PR 会永远卡在 pending 无法合并。
 
-`ci.yml` 跑四件事：无签名编译 macOS Debug、无签名编译 macOS Release-AppStore、无签名编译 iOS 模拟器
-（连带编两个扩展），以及 `swift test --package-path CopyoCore`。不碰任何证书，所以 fork 出去的 PR 也能跑绿。
+`ci.yml` 跑五件事：无签名编译 macOS Debug、无签名编译 macOS Release-AppStore、无签名编译 iOS 模拟器
+（连带编两个扩展）、无签名编译还没发布的键盘扩展 `CopyoKeyboard`，以及 `swift test --package-path CopyoCore`。不碰任何证书，所以 fork 出去的 PR 也能跑绿。
 
 为什么要单独编一遍 Release-AppStore：只有这份配置带 `APPSTORE` 编译条件，代码里那些 `#if APPSTORE`
 分支别的配置根本编不到。不编它，沙盒版的编译错误要等到你本地打上架包时才暴露。
@@ -102,7 +102,7 @@ v1.3.1 那次等了 15 分钟没分到 macOS 机器。已发布的安装包都�
 | `ASC_KEY_ID` | 上面那把 key 的 Key ID（10 位字母数字） | 同一个页面上列着 |
 | `ASC_ISSUER_ID` | Issuer ID（UUID 格式），整个团队共用一个 | 同一个页面顶部 |
 
-只需要**一份**描述文件：macOS 的 Copyo.app 不内嵌任何扩展（CopyoShareExtension 和 CopyoWidgets
+只需要**一份**描述文件：macOS 的 Copymunk.app 不内嵌任何扩展（CopyoShareExtension 和 CopyoWidgets
 都只属于 iOS 版），所以不存在「一次归档要喂多份描述文件」的情况。
 
 base64 编码在 macOS 上是 `base64 -i 输入 -o 输出`（Linux 上是 `base64 -w0`），workflow 里解码
@@ -154,7 +154,7 @@ base64 -i AuthKey_XXXXXXXXXX.p8 -o key.txt
 | 公证凭据 | App Store Connect API 密钥，读 `~/.appstoreconnect/` | App Store Connect API 密钥，读 secret |
 | 日志 | `mktemp`，成功就删，失败时留着并打印路径 | `build/logs/`，上传成 artifact |
 
-本地一列说的是现在的发版命令（见 README「打包分发」一节）：
+本地一列说的是现在的发版命令（见 [`maintaining.md`](maintaining.md#packaging-for-distribution) 的「Packaging for distribution」一节）：
 `EXPORT_PROFILE="Copymunk Developer ID" NOTARIZE=1 ./scripts/build-release.sh`。
 不带这两个变量时，脚本导出改走自动签名，也不公证。
 
