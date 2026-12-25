@@ -967,14 +967,15 @@ final class AppModel {
     /// 改小历史上限前要用户点头的那一问。上限要等点了头才写下，取消就等于什么都没发生
     struct HistoryLimitRequest: Equatable {
         let limit: Int
-        /// 会被删掉多少条（固定的不算）
+        /// 会被删掉多少条（固定的不算）。0 = 这台设备上还没有要删的，但其他设备上更早的内容会按新上限删
         let clipsToDelete: Int
     }
     private(set) var historyLimitRequest: HistoryLimitRequest?
     /// 确认框开着没有。与上面那一条分开：框收起的动画里标题还要用到条数，一起清掉会闪成「0 条」
     var asksAboutHistoryLimit = false
 
-    /// 用户在设置里选了一个上限：删不到东西就直接生效，删得到先问
+    /// 用户在设置里选了一个上限：现在就要删东西，或者改小之后会删到别的设备上的，先问
+    /// （`HistoryRetention.asksBeforeChanging`）。其他情况直接生效
     func requestHistoryLimit(_ limit: Int) {
         do {
             // 「不限」不用删东西，也要先过这一关：设置和历史在同一块盘上，盘满时设置同样写不进去，
@@ -986,7 +987,8 @@ final class AppModel {
                 return
             }
             let count = try ClipSaver.overflowCount(forLimit: limit, restored: CopyoAppGroup.restoredClips, in: modelContext)
-            guard count == 0 else {
+            guard !HistoryRetention.asksBeforeChanging(to: limit, from: IOSSettings.historyLimit, clipsToDelete: count,
+                                                       deletionsReachOtherDevices: deletionsReachOtherDevices) else {
                 historyLimitRequest = HistoryLimitRequest(limit: limit, clipsToDelete: count)
                 asksAboutHistoryLimit = true
                 return
@@ -1056,11 +1058,25 @@ final class AppModel {
         // 发一次注定画面不变的刷新，白占 WidgetKit 每天那四五十次的配额。
     }
 
-    /// 设置页的系统搜索开关。
+    /// 拨 iCloud 同步开关。没存成就不改，提示已经给过。
+    ///
+    /// 设置和历史在同一块盘上，盘满时设置写不进文件，也不报错：界面上看着关了，
+    /// 下次打开又是开的，以为只留在这台设备上的内容会接着上传。所以先确认写得进去
+    @discardableResult
+    func setCloudSync(_ enabled: Bool) -> Bool {
+        guard canSave() else { return false }
+        IOSSettings.cloudSyncEnabled = enabled
+        return true
+    }
+
+    /// 设置页的系统搜索开关。没存成就不改，也不动索引，理由同 `setCloudSync(_:)`：
+    /// 清空了索引、开关却没关上的话，下次打开又会把整个历史写回去。
     ///
     /// 开 → 把现有历史整库写进索引（对账那条路自己会判断出「账本是空的，该整库重建」）；
     /// 关 → **立刻**清空索引。「以后不再加」不等于「现在看不到」，用户按下这一下要的是后者。
-    func applySpotlightIndexing(_ enabled: Bool) {
+    func setSpotlightIndexing(_ enabled: Bool) {
+        guard canSave() else { return }
+        IOSSettings.spotlightIndexingEnabled = enabled
         spotlightTask?.cancel()
         spotlightTask = nil
         // 演示 / 截图模式一律不碰真实索引（`SpotlightIndexer.isSuspended` 也挡了一道，
@@ -1246,6 +1262,8 @@ final class AppModel {
     /// 见 `ModelContext.prepareToSave()`
     private func canSave() -> Bool {
         do {
+            // 历史打不开时用的是内存库，看不出空间满没满
+            if isLibraryUnavailable, isDiskFull { throw CocoaError(.fileWriteOutOfSpace) }
             try modelContext.prepareToSave()
             return true
         } catch {
@@ -1256,13 +1274,23 @@ final class AppModel {
 
     private func sayNotSaved(_ error: Error? = nil) {
         let full = (error as? CocoaError)?.code == .fileWriteOutOfSpace || isDiskFull
-        toast.show(full ? Self.outOfStorage : String(localized: "Couldn't save"),
+        toast.show(full ? Self.outOfStorage : Self.notSaved,
                    symbol: "exclamationmark.triangle.fill", kind: .warning, long: true)
     }
 
     /// 现在盘上还写不写得下。上面的 `isStorageFull` 是库打不开那一刻记下的
-    private var isDiskFull: Bool { (try? CopyoStore.ensureNotFull(for: modelContext)) == nil }
+    private var isDiskFull: Bool {
+        guard isLibraryUnavailable else { return (try? CopyoStore.ensureNotFull(for: modelContext)) == nil }
+        // 要去真正的库旁边试。空间满到连库的目录都建不出来时没有它的位置，就在共享容器里试
+        let shared = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: CopyoStore.appGroupIdentifier)
+        guard let url = brokenStoreURL ?? shared?.appendingPathComponent(CopyoStore.storeName) else { return false }
+        return CopyoStore.isStorageFull(at: url)
+    }
 
+    /// 看不到轻提示的地方（引导页盖在上面）自己写出来的那句
+    var notSavedReason: String { isDiskFull ? Self.outOfStorage : Self.notSaved }
+
+    private static var notSaved: String { String(localized: "Couldn't save") }
     private static var outOfStorage: String {
         String(localized: "This device is out of storage. Free up some space, then try again.")
     }

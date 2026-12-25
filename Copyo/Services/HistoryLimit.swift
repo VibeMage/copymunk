@@ -43,7 +43,8 @@ enum HistoryLimit {
         return try context.fetch(descriptor)
     }
 
-    /// 用户在设置里选了一个上限：删不到东西就直接生效；删得到先问，点了「删除」才写下新上限并立刻清理。
+    /// 用户在设置里选了一个上限：现在就要删东西，或者改小之后会删到别的设备上的，先问（HistoryRetention.asksBeforeChanging），
+    /// 点了头才写下新上限并立刻清理。其他情况直接生效。
     /// 取消、没删成时上限和历史都不变
     static func change(to limit: Int, in context: ModelContext) {
         guard limit != UserDefaults.standard.object(forKey: key) as? Int else { return }
@@ -55,12 +56,15 @@ enum HistoryLimit {
         guard canSaveSetting() else { return }
         do {
             let items = try overflow(limit: limit, in: context)
-            if !items.isEmpty {
+            if HistoryRetention.asksBeforeChanging(to: limit, from: current, clipsToDelete: items.count,
+                                                   deletionsReachOtherDevices: deletionsReachOtherDevices) {
                 guard confirm(deleting: items.count) else { return }
-                // 只删问过的那些。确认框开着时又复制进来的，等下一次复制再按新上限清；
-                // 这期间被别的设备删掉或固定住的跳过
                 // 框开着的时候磁盘可能又满了
                 try AppDelegate.shared?.history.checkReady()
+            }
+            if !items.isEmpty {
+                // 只删问过的那些。确认框开着时又复制进来的，等下一次复制再按新上限清；
+                // 这期间被别的设备删掉或固定住的跳过
                 try AppDelegate.shared?.history.remove(items.filter { $0.modelContext != nil && $0.pinboard == nil })
             }
             UserDefaults.standard.set(limit, forKey: key)
@@ -69,10 +73,14 @@ enum HistoryLimit {
         }
     }
 
-    /// 新上限存不存得下，存不下就说明。设置和历史在同一块盘上，盘满时设置也写不进文件，而且不报错：
+    /// 新上限、新的同步方式存不存得下，存不下就说明。设置和历史在同一块盘上，盘满时设置也写不进文件，而且不报错：
     /// 这次开着时读到的是新值，腾出空间也不会补写，下次打开又变回旧上限，第一次复制就把多出来的都删掉
-    private static func canSaveSetting() -> Bool {
+    static func canSaveSetting() -> Bool {
         do {
+            // 历史打不开时用的是内存库，看不出磁盘满没满，要去真正的库旁边试
+            if let app = AppDelegate.shared, app.storeUnavailable, let url = app.storeURL, CopyoStore.isStorageFull(at: url) {
+                throw HistoryStore.SaveFailure(isStorageFull: true)
+            }
             try AppDelegate.shared?.history.checkReady()
             return true
         } catch {
@@ -118,16 +126,22 @@ enum HistoryLimit {
         }
     }
 
+    /// - Parameter count: 现在就要删几条。0 = 这台 Mac 上还没有要删的，但其他设备上更早的内容会按新上限删
     private static func confirm(deleting count: Int) -> Bool {
-        var parts = [String(localized: "Your history is over the new limit. Pinned clips are kept. This can’t be undone.")]
+        var parts = [count > 0
+            ? String(localized: "Your history is over the new limit. Pinned clips are kept. This can’t be undone.")
+            : String(localized: "When the limit is exceeded, the oldest unpinned entries are removed automatically. Anything pinned to a Pinboard is unaffected.")]
         if deletionsReachOtherDevices {
             parts.append(String(localized: "iCloud Sync is on, so they will be deleted from your other devices too."))
+            parts.append(String(localized: "This includes older clips that are still downloading from iCloud."))
         }
         let alert = NSAlert()
-        alert.messageText = String(localized: "Delete the oldest \(count) clips?")
+        alert.messageText = count > 0
+            ? String(localized: "Delete the oldest \(count) clips?")
+            : String(localized: "Delete older clips from your other devices too?")
         alert.informativeText = parts.joinedSentences()
         alert.alertStyle = .warning
-        alert.addButton(withTitle: String(localized: "Delete"))
+        alert.addButton(withTitle: count > 0 ? String(localized: "Delete") : String(localized: "Use This Limit"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.requireClick()
         NSApp.activate(ignoringOtherApps: true)

@@ -100,11 +100,17 @@ public enum CopyoStore {
     ///
     /// 只删名字能算出来的那几样，不做前缀匹配：用户手工放在同目录下的
     /// `Copyo.store.backup` 之类不该被顺手带走。
-    public static func destroyStore(at url: URL, fileManager: FileManager = .default) {
+    ///
+    /// - Returns: 主文件删掉了没有。删不掉就什么都不再动：刚才的删除可能还只记在 `-wal` 里，
+    ///   主文件还在、`-wal` 却没了，删掉的内容会全部回来
+    @discardableResult
+    public static func destroyStore(at url: URL, fileManager: FileManager = .default) -> Bool {
         let directory = url.deletingLastPathComponent()
         for name in fileNames(ofStoreNamed: url.lastPathComponent) {
             try? fileManager.removeItem(at: directory.appendingPathComponent(name))
+            guard !fileManager.fileExists(atPath: url.path) else { return false }
         }
+        return true
     }
 
     /// 一份库在磁盘上的全部文件和目录，主文件排第一。删库（`destroyStore`）和删备份（`removeBackup`）用同一份

@@ -28620,6 +28620,119 @@
         }
       }
     },
+    "This includes older clips that are still downloading from iCloud.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ويشمل ذلك العناصر الأقدم التي لا تزال قيد التنزيل من iCloud."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das gilt auch für ältere Einträge, die noch aus iCloud geladen werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This includes older clips that are still downloading from iCloud."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto incluye los elementos más antiguos que aún se están descargando de iCloud."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cela concerne aussi les éléments plus anciens encore en cours de téléchargement depuis iCloud."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ini termasuk item lama yang masih diunduh dari iCloud."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sono inclusi anche gli elementi meno recenti ancora in fase di download da iCloud."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloudからまだダウンロード中の古い項目も対象になります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud에서 아직 다운로드 중인 오래된 항목도 포함됩니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit geldt ook voor oudere items die nog uit iCloud worden gedownload."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dotyczy to także starszych elementów, które są jeszcze pobierane z iCloud."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Isso inclui os itens mais antigos que ainda estão sendo baixados do iCloud."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это касается и более старых элементов, которые еще загружаются из iCloud."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รวมถึงรายการเก่าที่ยังดาวน์โหลดจาก iCloud ไม่เสร็จด้วย"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buna iCloud’dan hâlâ indirilmekte olan eski öğeler de dahildir."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Điều này bao gồm cả các mục cũ hơn vẫn đang được tải về từ iCloud."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还在从 iCloud 下载的更早内容也算在内。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還在從 iCloud 下載的較早項目也包含在內。"
+          }
+        }
+      }
+    },
     "This iPhone": {
       "extractionState": "manual",
       "localizations": {

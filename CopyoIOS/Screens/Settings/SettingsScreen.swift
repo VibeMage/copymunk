@@ -76,7 +76,8 @@ struct SettingsScreen: View {
 
     private var syncSection: some View {
         Section {
-            Toggle(isOn: cloudSync) {
+            // 问的时候开关先停在「开」，取消后自己退回去：真正的设置要等用户选了才写下
+            SavedToggle(isOn: cloudSyncEnabled || asksAboutSync, save: changeCloudSync) {
                 HStack(spacing: 12) {
                     SettingsIconTile(symbol: "icloud.fill", color: SettingsTint.cloud)
                     Text(String(localized: "iCloud Sync"))
@@ -97,9 +98,9 @@ struct SettingsScreen: View {
                 Button(String(localized: "Keep Everything")) {
                     model.requestHistoryLimit(HistoryRetention.unlimited)
                     // 上限没改成（空间满了，提示已经给过）就不能打开同步：会按旧上限删，还会传到其他设备
-                    if IOSSettings.historyLimit == HistoryRetention.unlimited { cloudSyncEnabled = true }
+                    if IOSSettings.historyLimit == HistoryRetention.unlimited { model.setCloudSync(true) }
                 }
-                Button(String(localized: "Use This Limit")) { cloudSyncEnabled = true }
+                Button(String(localized: "Use This Limit")) { model.setCloudSync(true) }
                 Button(String(localized: "Cancel"), role: .cancel) {}
             } message: {
                 Text(syncLimitWarning)
@@ -143,17 +144,12 @@ struct SettingsScreen: View {
         }
     }
 
-    /// 问的时候开关先停在「开」，取消后自己退回去：真正的设置要等用户选了才写下
-    private var cloudSync: Binding<Bool> {
-        Binding {
-            cloudSyncEnabled || asksAboutSync
-        } set: { enabled in
-            if enabled, let limit = AppModel.limitToConfirmForSync(chosen: chosenHistoryLimit) {
-                limitInQuestion = limit
-                asksAboutSync = true
-            } else {
-                cloudSyncEnabled = enabled
-            }
+    private func changeCloudSync(_ enabled: Bool) {
+        if enabled, let limit = AppModel.limitToConfirmForSync(chosen: chosenHistoryLimit) {
+            limitInQuestion = limit
+            asksAboutSync = true
+        } else {
+            model.setCloudSync(enabled)
         }
     }
 
@@ -300,9 +296,13 @@ struct SettingsScreen: View {
             .alert(historyLimitQuestion, isPresented: $model.asksAboutHistoryLimit,
                    presenting: model.historyLimitRequest) { request in
                 Button(String(localized: "Cancel"), role: .cancel) {}
-                Button(String(localized: "Delete"), role: .destructive) { model.confirmHistoryLimit(request) }
-            } message: { _ in
-                Text(historyLimitWarning)
+                if request.clipsToDelete > 0 {
+                    Button(String(localized: "Delete"), role: .destructive) { model.confirmHistoryLimit(request) }
+                } else {
+                    Button(String(localized: "Use This Limit")) { model.confirmHistoryLimit(request) }
+                }
+            } message: { request in
+                Text(historyLimitWarning(request))
             }
         } header: {
             Text(String(localized: "Clipboard"))
@@ -332,18 +332,29 @@ struct SettingsScreen: View {
 
     /// 「不限」时什么都不会删，就不提其他设备
     private var historyLimitFootnote: String {
-        let base = String(localized: "Once history goes over the limit, the oldest clips are deleted automatically. Pinned clips don't count.")
+        let base = Self.historyLimitRule
         guard IOSSettings.historyLimit != HistoryRetention.unlimited, let note = model.otherDevicesNote else { return base }
         return [base, note].joinedSentences()
     }
 
-    /// 用插值而不是 `String(format:)`：各语言的单复数在目录里，插值才会按条数挑
-    private var historyLimitQuestion: String {
-        String(localized: "Delete the oldest \(model.historyLimitRequest?.clipsToDelete ?? 0) clips?")
+    private static var historyLimitRule: String {
+        String(localized: "Once history goes over the limit, the oldest clips are deleted automatically. Pinned clips don't count.")
     }
 
-    private var historyLimitWarning: String {
-        withOtherDevicesNote(String(localized: "Your history is over the new limit. Pinned clips are kept. This can't be undone."))
+    /// 用插值而不是 `String(format:)`：各语言的单复数在目录里，插值才会按条数挑
+    private var historyLimitQuestion: String {
+        let count = model.historyLimitRequest?.clipsToDelete ?? 0
+        return count > 0
+            ? String(localized: "Delete the oldest \(count) clips?")
+            : String(localized: "Delete older clips from your other devices too?")
+    }
+
+    private func historyLimitWarning(_ request: AppModel.HistoryLimitRequest) -> String {
+        let base = request.clipsToDelete > 0
+            ? String(localized: "Your history is over the new limit. Pinned clips are kept. This can't be undone.")
+            : Self.historyLimitRule
+        guard let note = model.otherDevicesNote else { return base }
+        return base + "\n\n" + [note, String(localized: "This includes older clips that are still downloading from iCloud.")].joinedSentences()
     }
 
     /// 会删东西的确认框共用：只要这台设备的删除会传出去，就另起一段说明其他设备也会删
@@ -361,7 +372,7 @@ struct SettingsScreen: View {
     /// 写成「在系统搜索中显示条目以便更快找到内容」就是在回避它。
     private var searchSection: some View {
         Section {
-            Toggle(isOn: $spotlightIndexing) {
+            SavedToggle(isOn: spotlightIndexing, save: model.setSpotlightIndexing) {
                 HStack(spacing: 12) {
                     SettingsIconTile(symbol: "magnifyingglass", color: SettingsTint.spotlight)
                     Text(String(localized: "Show Clips in System Search"))
@@ -373,9 +384,6 @@ struct SettingsScreen: View {
             }
             .tint(CopyoTheme.switchOn)
             .settingsRow()
-            .onChange(of: spotlightIndexing) { _, enabled in
-                model.applySpotlightIndexing(enabled)
-            }
         } header: {
             Text(String(localized: "System Search"))
                 .settingsSectionHeader()
