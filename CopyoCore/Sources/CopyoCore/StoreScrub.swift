@@ -62,7 +62,7 @@ public enum StoreScrub {
         } ?? false
     }
 
-    /// - Parameter immutable: 当成不会变的文件来读，不碰 `-wal` 和 `-shm`。只能在没有 `-wal` 时用
+    /// - Parameter immutable: 当成不会变的文件来读，不碰 `-wal` 和 `-shm`，也不加锁。有 `-wal` 时读到的内容可能是旧的
     static func withDatabase<Result>(at url: URL, flags: Int32, immutable: Bool = false, _ body: (OpaquePointer) -> Result?) -> Result? {
         var database: OpaquePointer?
         defer { sqlite3_close(database) }
