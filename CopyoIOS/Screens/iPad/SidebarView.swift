@@ -22,6 +22,7 @@ struct SidebarView: View {
     @Query(sort: \Pinboard.sortIndex) private var boards: [Pinboard]
 
     @FocusState private var searchFocused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// 标题右侧「收起侧栏」按钮的点击区。跟着按钮里那个 17pt 字形一起放大，
     /// 否则大字号档位下图标会顶出这个框
@@ -100,7 +101,8 @@ struct SidebarView: View {
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) { settingsRow }
         .toolbar(.hidden, for: .navigationBar)
-        .navigationSplitViewColumnWidth(min: 260, ideal: 280, max: 340)
+        // 辅助功能字号下 280 放不下几个字，直接给到最宽
+        .navigationSplitViewColumnWidth(min: 260, ideal: typeSize.isAccessibilitySize ? 340 : 280, max: 340)
         .background { shortcuts }
         .onChange(of: selection) { _, new in
             guard let new else { return }
@@ -135,6 +137,9 @@ struct SidebarView: View {
                 Text(verbatim: "Copymunk")
                     .font(.system(.title2, weight: .bold))
                     .foregroundStyle(CopyoTheme.label)
+                    // 名字断成几行没法读，最大的几档字号宁可缩小
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                 Spacer(minLength: 0)
                 if let columnVisibility {
                     Button {
@@ -202,6 +207,8 @@ struct SidebarView: View {
             Text(verbatim: "PINBOARD")
                 .font(.system(.footnote, weight: .semibold))
                 .foregroundStyle(CopyoTheme.labelSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
             Spacer(minLength: 0)
             Button {
                 model.presentsNewPinboard = true
@@ -316,26 +323,23 @@ private struct SidebarRow: View {
     @ScaledMetric(relativeTo: .body) private var iconTile: CGFloat = SidebarMetrics.iconTile
     /// 行高（设计 3.14 的 38）。跟标题那档 15pt 一起放大
     @ScaledMetric(relativeTo: .subheadline) private var rowHeight: CGFloat = SidebarMetrics.rowHeight
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: symbol)
-                .font(.body)
-                .foregroundStyle(isSelected ? Color.white : symbolColor)
-                .frame(width: iconTile)
-            Text(title)
-                .font(.system(.subheadline, weight: isSelected ? .semibold : .regular))
-                .foregroundStyle(isSelected ? Color.white : unselectedTitleColor)
-                .lineLimit(1)
-                // Pinboard 的名字是用户自己起的，可以很长，而侧栏最宽只有 340pt，大字号下一定放不下。
-                // 缩到 80%（全项目统一的下限，法语那轮定下来的）还读得出，硬截断就只剩开头几个字
-                .minimumScaleFactor(0.8)
-            Spacer(minLength: 8)
-            if let count {
-                Text(count.formatted())
-                    .font(.subheadline)
-                    .monospacedDigit()
-                    .foregroundStyle(isSelected ? Color.white.opacity(0.8) : CopyoTheme.labelSecondary)
+        Group {
+            if typeSize.isAccessibilitySize {
+                largeRow
+            } else {
+                HStack(spacing: 10) {
+                    icon
+                    name
+                        .lineLimit(1)
+                        // Pinboard 的名字是用户自己起的，可以很长，而侧栏最宽只有 340pt。
+                        // 缩到 80%（全项目统一的下限，法语那轮定下来的）还读得出，硬截断就只剩开头几个字
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 8)
+                    countText
+                }
             }
         }
         // 装文字的盒子只给下限：钉死 38 的话，字号一放大整行文字就被裁掉上下两截
@@ -350,5 +354,61 @@ private struct SidebarRow: View {
                 .padding(.vertical, 1)
         )
         .listRowSeparator(.hidden)
+    }
+
+    /// 辅助功能字号：一行放得下照旧排一行，放不下名字就另起一行、写全
+    private var largeRow: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                icon
+                name.lineLimit(1).fixedSize()
+                Spacer(minLength: 8)
+                countText.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 10) {
+                    icon
+                    Spacer(minLength: 8)
+                    countText
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                }
+                name
+                    .lineLimit(nameLines)
+                    .minimumScaleFactor(0.6)
+            }
+        }
+    }
+
+    /// 名字最多排几行：几个词就几行，一个词放不下时缩小，不从中间断开。
+    /// 中日韩文和泰文没有空格，按字数算
+    private var nameLines: Int {
+        title.split(whereSeparator: \.isWhitespace).reduce(0) { lines, word in
+            let unspaced = word.unicodeScalars.filter { $0.value >= 0x0E00 }.count
+            return lines + 1 + unspaced / 5 + (word.count - min(unspaced, word.count)) / 16
+        }
+    }
+
+    private var icon: some View {
+        Image(systemName: symbol)
+            .font(.body)
+            .foregroundStyle(isSelected ? Color.white : symbolColor)
+            .frame(width: iconTile)
+    }
+
+    private var name: some View {
+        Text(title)
+            .font(.system(.subheadline, weight: isSelected ? .semibold : .regular))
+            .foregroundStyle(isSelected ? Color.white : unselectedTitleColor)
+    }
+
+    @ViewBuilder
+    private var countText: some View {
+        if let count {
+            Text(count.formatted())
+                .font(.subheadline)
+                .monospacedDigit()
+                .foregroundStyle(isSelected ? Color.white.opacity(0.8) : CopyoTheme.labelSecondary)
+        }
     }
 }
