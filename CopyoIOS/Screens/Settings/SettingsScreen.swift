@@ -92,7 +92,7 @@ struct SettingsScreen: View {
             // 容器是在 App 启动时按这个开关建的，运行中改不了，只能提示重开
             .onChange(of: cloudSyncEnabled) { _, _ in
                 model.toast.show(String(localized: "Takes effect after you reopen Copymunk"),
-                                 symbol: "arrow.clockwise", kind: .info)
+                                 symbol: "arrow.clockwise", kind: .info, long: true)
             }
             .alert(String(localized: "Delete older clips from your other devices too?"), isPresented: $asksAboutSync) {
                 Button(String(localized: "Keep Everything")) {

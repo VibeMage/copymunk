@@ -44,7 +44,7 @@ struct ClipDetailActionBar: View {
                        label: String(localized: "Copy as Plain Text"),
                        action: onCopyPlainText)
 
-            ShareLink(item: item.transferable, preview: SharePreview(item.displayTitleLocalized)) {
+            ClipShareLink(item: item) {
                 icon("square.and.arrow.up", tint: CopyoTheme.label)
             }
             .buttonStyle(.plain)

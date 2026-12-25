@@ -320,7 +320,7 @@ final class AppModel {
         guard let clipID = QuickSaveCoordinator.consumeCopyRequest() else { return false }
         guard !isLibraryUnavailable else {
             toast.show(String(localized: "Can't open your history"),
-                       symbol: "exclamationmark.triangle.fill", kind: .warning)
+                       symbol: "exclamationmark.triangle.fill", kind: .warning, long: true)
             return true
         }
         // 解不开或库里已经没有：都是「小组件上那一格已经过期了」，给一句话，不要静默什么都不做
@@ -377,7 +377,7 @@ final class AppModel {
     private func sayLibraryIsUnreadable(_ error: Error) {
         let full = isDiskFull
         toast.show(full ? Self.outOfStorage : String(localized: "Can't open your history"),
-                   symbol: "exclamationmark.triangle.fill", kind: .warning, long: full)
+                   symbol: "exclamationmark.triangle.fill", kind: .warning, long: true)
         Task { await libraryReadFailed(error) }
     }
 
@@ -477,17 +477,17 @@ final class AppModel {
             // 一键保存时读取被拒：横幅亮在历史页，人却可能在别处——按了按钮总得知道接下来怎么办
             if source == .quickSave, historyOnScreen == nil {
                 toast.show(String(localized: "Open History and tap Paste to save it"),
-                           symbol: "doc.on.clipboard", kind: .info)
+                           symbol: "doc.on.clipboard", kind: .info, long: true)
             }
         case .libraryUnavailable:
             toast.show(String(localized: "Not saved. Can't open your history."),
-                       symbol: "exclamationmark.triangle.fill", kind: .warning)
+                       symbol: "exclamationmark.triangle.fill", kind: .warning, long: true)
         case .failed(let error):
             sayNotSaved(error)
         case .empty:
             // 通道 A 的例行采集不吭声；用户亲手按下的必须有反馈
             if source.isExplicit {
-                toast.show(String(localized: "Nothing to save"), symbol: "doc.on.clipboard", kind: .info)
+                toast.show(String(localized: "Nothing to save"), symbol: "doc.on.clipboard", kind: .info, long: true)
             }
         case .unchanged:
             break
@@ -590,7 +590,7 @@ final class AppModel {
         do {
             if try modelContext.fetch(FetchDescriptor<Pinboard>()).contains(where: { $0.persistentModelID == id }) { return true }
             leaveSidebarSelection(of: id)
-            toast.show(String(localized: "That pinboard is no longer in Copymunk."), symbol: "questionmark.circle", kind: .info)
+            toast.show(String(localized: "That pinboard is no longer in Copymunk."), symbol: "questionmark.circle", kind: .info, long: true)
         } catch {
             sayLibraryIsUnreadable(error)
         }
@@ -598,7 +598,7 @@ final class AppModel {
     }
 
     func sayClipIsGone() {
-        toast.show(String(localized: "That clip is no longer in Copymunk."), symbol: "questionmark.circle", kind: .info)
+        toast.show(String(localized: "That clip is no longer in Copymunk."), symbol: "questionmark.circle", kind: .info, long: true)
     }
 
     func copy(_ item: ClipItem) {
@@ -611,7 +611,7 @@ final class AppModel {
             toast.show(String(localized: "Copied"))
             feedback(.success)
         case .unsupported:
-            toast.show(String(localized: "Mac only"), symbol: "desktopcomputer", kind: .info)
+            toast.show(String(localized: "Mac only"), symbol: "desktopcomputer", kind: .info, long: true)
         case .empty:
             break
         }
@@ -628,7 +628,7 @@ final class AppModel {
         cancelImageCopy()
         // 还没落盘的条目别的 context 看不到，只能从它自己身上取
         guard let data = ClipImages.readData(id, in: container) ?? item.imageData, !data.isEmpty else {
-            toast.show(String(localized: "This image hasn't finished downloading from iCloud."), symbol: "icloud.and.arrow.down", kind: .info)
+            toast.show(String(localized: "This image hasn't finished downloading from iCloud."), symbol: "icloud.and.arrow.down", kind: .info, long: true)
             return
         }
         guard !ClipImages.isPNG(data) else { return finishImageCopy(data) }
@@ -658,7 +658,7 @@ final class AppModel {
 
     private func finishImageCopy(_ png: Data?) {
         guard let png, UIImage(data: png) != nil else {
-            toast.show(String(localized: "Copymunk couldn't read that image."), symbol: "exclamationmark.triangle.fill", kind: .warning)
+            toast.show(String(localized: "Copymunk couldn't read that image."), symbol: "exclamationmark.triangle.fill", kind: .warning, long: true)
             return
         }
         ClipboardWriter.write(png: png)
@@ -686,7 +686,7 @@ final class AppModel {
             toast.show(String(localized: "Copied as plain text"))
             feedback(.success)
         case .unsupported:
-            toast.show(String(localized: "Mac only"), symbol: "desktopcomputer", kind: .info)
+            toast.show(String(localized: "Mac only"), symbol: "desktopcomputer", kind: .info, long: true)
         case .empty:
             break
         }
@@ -1275,7 +1275,7 @@ final class AppModel {
     private func sayNotSaved(_ error: Error? = nil) {
         let full = (error as? CocoaError)?.code == .fileWriteOutOfSpace || isDiskFull
         toast.show(full ? Self.outOfStorage : Self.notSaved,
-                   symbol: "exclamationmark.triangle.fill", kind: .warning, long: full)
+                   symbol: "exclamationmark.triangle.fill", kind: .warning, long: true)
     }
 
     /// 现在盘上还写不写得下。上面的 `isStorageFull` 是库打不开那一刻记下的

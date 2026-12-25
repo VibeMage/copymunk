@@ -5,7 +5,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// iPad 拖放的载荷。一条条目同时提供多种表示，接收方按自己的能力挑：
-/// 备忘录取富文本、Safari 取 URL、相册取 PNG、任何输入框都能取纯文本。
+/// 备忘录取富文本、Safari 取 URL、相册取 PNG、任何输入框都能取纯文本。图片除外，只给 PNG。
 ///
 /// 之所以不直接让 `ClipItem` 遵循 `Transferable`：SwiftData 的模型对象只能在自己的
 /// ModelContext 上访问，而拖放的导出闭包会在别的队列跑。这里先把需要的值抄成不可变结构体。
@@ -48,7 +48,10 @@ struct ClipTransferable: Transferable, Sendable {
         }
         .exportingCondition { $0.url != nil }
 
+        // 图片不附文字：它没有文字，给出去的是空的。可只要有「纯文本」这个类型，哪怕是空的，
+        // 分享面板里靠「打开文件」来接收的 App（系统的「预览」就是）就都不见了
         ProxyRepresentation(exporting: \.text)
+            .exportingCondition { $0.image == nil }
     }
 }
 
@@ -62,5 +65,48 @@ extension ClipItem {
                          url: linkURL,
                          image: ClipImages.Request(self).map { .init(id: $0.id, container: $0.container) },
                          suggestedName: displayTitle.isEmpty ? "Copymunk" : String(displayTitle.prefix(40)))
+    }
+}
+
+/// 分享面板顶上的小预览。系统要的时候才去取，用的是缩小的图：卡片已经解好的那张还在就直接用。
+/// 不能在视图的 body 里拿现成的缩略图：菜单在卡片第一次画时就定了，那时图往往还没解好，之后也不会再算一遍
+struct ClipPreviewImage: Transferable, Sendable {
+    let request: ClipImages.Request
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .png) { preview in
+            // 图片还没从 iCloud 下载下来时没有图，面板照常打开，只是没有预览
+            guard let thumbnail = await ClipImages.thumbnail(for: preview.request, box: CGSize(width: 240, height: 240)),
+                  let data = thumbnail.image.pngData() else {
+                throw CocoaError(.fileReadNoSuchFile)
+            }
+            return data
+        }
+    }
+}
+
+/// 分享一条条目：给出去的是 `transferable`，图片另带一张小预览。
+///
+/// 要读条目的都在 init 里读好，不能挪进 body：菜单里的 body 可能等菜单显示时才算，那时条目也许刚被
+/// 别的设备删掉，头一次去读富文本或图片这类单独存放的字段，进程会直接退出
+struct ClipShareLink<Label: View>: View {
+    private let payload: ClipTransferable
+    private let title: String
+    private let preview: ClipPreviewImage?
+    private let label: Label
+
+    init(item: ClipItem, @ViewBuilder label: () -> Label) {
+        payload = item.transferable
+        title = item.displayTitleLocalized
+        preview = ClipImages.Request(item).map(ClipPreviewImage.init)
+        self.label = label()
+    }
+
+    var body: some View {
+        if let preview {
+            ShareLink(item: payload, preview: SharePreview(title, image: preview)) { label }
+        } else {
+            ShareLink(item: payload, preview: SharePreview(title)) { label }
+        }
     }
 }

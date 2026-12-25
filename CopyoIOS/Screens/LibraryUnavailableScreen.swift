@@ -86,6 +86,6 @@ struct LibraryUnavailableScreen: View {
     }
 
     private func warn(_ text: String) {
-        model.toast.show(text, symbol: "exclamationmark.triangle.fill", kind: .warning)
+        model.toast.show(text, symbol: "exclamationmark.triangle.fill", kind: .warning, long: true)
     }
 }
