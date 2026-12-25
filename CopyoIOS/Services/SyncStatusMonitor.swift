@@ -76,9 +76,9 @@ final class SyncStatusMonitor {
     @ObservationIgnored private var account: Account = .unknown
     /// 进行中的导入 / 导出（键：store + 事件标识）。空 ≠ 云端没有排队的工作，只是「此刻没看到在传」
     @ObservationIgnored private var activeEvents: Set<String> = []
-    /// 按「store + 类型」记最近一次失败：导出成功不该抹掉一个还没恢复的导入故障；
+    /// 还没恢复的失败，与 Mac 版同一份规则：导出成功不该抹掉一个还没恢复的导入故障；
     /// setup 成功清掉 setup 的失败（原来 setup 失败之后没有任何清除路径，重试成功了胶囊还一直报错）
-    @ObservationIgnored private var failures: [String: String] = [:]
+    @ObservationIgnored private var faults = CloudSyncFaults()
     @ObservationIgnored private var lastSyncedAt: Date?
     /// 一段传输已经持续够久、**值得**显示同步中（不等于胶囊此刻真的在显示：账号或失败可能压着它）
     @ObservationIgnored private var busyWanted = false
@@ -172,12 +172,11 @@ final class SyncStatusMonitor {
                 as? NSPersistentCloudKitContainer.Event else { return }
         let key = "\(event.storeIdentifier)|\(event.identifier.uuidString)"
 
-        let failureKey = "\(event.storeIdentifier)|\(event.type.rawValue)"
         if event.type == .setup {
             // setup 成功只说明容器起来了，不算「已同步」；但它要清掉之前那次 setup 失败。
             // 失败必须显示出来（原来整个跳过）
             guard event.endDate != nil else { return }
-            failures[failureKey] = event.succeeded ? nil : failureMessage(event)
+            record(event)
             recompute()
             return
         }
@@ -190,15 +189,13 @@ final class SyncStatusMonitor {
             return
         }
         activeEvents.remove(key)
+        record(event)
         if event.succeeded {
-            failures[failureKey] = nil
             lastSyncedAt = event.endDate
             // 传输成功了，账号却还记着临时不可用：说明早就恢复了，重新问一次
             if account == .unavailable(.accountTemporarilyUnavailable) {
                 Task { await refreshAccountStatus() }
             }
-        } else {
-            failures[failureKey] = failureMessage(event)
         }
         if activeEvents.isEmpty { settleBusy() } else { recompute() }
     }
@@ -221,7 +218,7 @@ final class SyncStatusMonitor {
     private func settleBusy() {
         busyTask?.cancel()
         busyWanted = false
-        guard let since = busyVisibleSince, failures.isEmpty else {
+        guard let since = busyVisibleSince, faults.isEmpty else {
             recompute()
             return
         }
@@ -246,7 +243,7 @@ final class SyncStatusMonitor {
     private func recompute() {
         // 故障抢占且已经没有传输在跑：那段为「最短展示」留着的同步中作废。不作废的话故障一恢复，
         // 残留的 `busyWanted` 会让胶囊重新亮起一个早已结束的同步中，闪一下再灭（Codex 复盘第三轮 #3）
-        let faulted = offReason != nil || failures.isEmpty == false
+        let faulted = offReason != nil || faults.isEmpty == false
             || { if case .unavailable = account { true } else { false } }()
         if faulted, activeEvents.isEmpty, busyWanted {
             busyWanted = false
@@ -258,8 +255,8 @@ final class SyncStatusMonitor {
             next = .off(offReason)
         } else if case .unavailable(let reason) = account {
             next = .off(reason)
-        } else if let failure = failures.sorted(by: { $0.key < $1.key }).first?.value {
-            next = .off(.failed(failure))
+        } else if let fault = faults.first {
+            next = .off(.failed(fault.error?.localizedDescription ?? String(localized: "iCloud sync failed")))
         } else if busyWanted {
             next = .syncing
         } else if let lastSyncedAt {
@@ -281,10 +278,9 @@ final class SyncStatusMonitor {
     /// 「iCloud → 已同步」发生在任意时刻，不一定碰上回前台或本机保存（Codex 复盘第二轮 #7）
     @ObservationIgnored var onStatusChange: ((SyncStatus) -> Void)?
 
-    private func failureMessage(_ event: NSPersistentCloudKitContainer.Event) -> String {
-        event.error?.localizedDescription ?? String(localized: "iCloud sync failed")
+    private func record(_ event: NSPersistentCloudKitContainer.Event) {
+        faults.finished(store: event.storeIdentifier, type: event.type.rawValue, succeeded: event.succeeded, error: event.error)
     }
-
 }
 
 /// iCloud entitlement 与账号状态的查询。**故意放在 MainActor 之外**：

@@ -8,6 +8,8 @@ struct OnboardingFlow: View {
     var startPage: Int = 0
     var onFinish: () -> Void
 
+    @Environment(AppModel.self) private var model
+
     @State private var page: Int
 
     @AppStorage(IOSSettings.Key.cloudSyncEnabled, store: IOSSettings.defaults)
@@ -16,6 +18,9 @@ struct OnboardingFlow: View {
     /// 本次启动建库时用的那个值。容器在 App 启动时就按开关建好了，引导页里再拨只能等下次打开才生效
     /// （与设置页同一条限制），行上要把这件事说出来
     @State private var cloudSyncAtLaunch = IOSSettings.cloudSyncEnabled
+
+    /// 刚才那一下没存成的原因
+    @State private var cloudSyncFailure: String?
 
     /// 底部安全区高度。设计 3.9 的底边距 50 是从屏幕物理底边量起的（含 Home 指示条），
     /// 而 footer 本身已经坐在安全区之上——直接加 50 会整条上移 34pt
@@ -49,8 +54,9 @@ struct OnboardingFlow: View {
                 TabView(selection: $page) {
                     ForEach(Array(pages.enumerated()), id: \.offset) { index, content in
                         OnboardingPageView(content: content,
-                                           cloudSyncChanged: cloudSyncEnabled != cloudSyncAtLaunch,
-                                           cloudSyncEnabled: $cloudSyncEnabled)
+                                           cloudSyncEnabled: cloudSyncEnabled,
+                                           cloudSyncNote: cloudSyncNote,
+                                           changeCloudSync: changeCloudSync)
                             .tag(index)
                     }
                 }
@@ -71,6 +77,20 @@ struct OnboardingFlow: View {
     /// 屏幕比这矮（11 寸 iPad 横放）时 maxHeight 不起作用，照常撑满
     private static let regularColumnWidth: CGFloat = 440
     private static let regularColumnHeight: CGFloat = 820
+
+    // MARK: - iCloud 开关
+
+    /// 拨过开关后，iCloud 那一行改说的话。
+    /// 引导页盖在根视图的轻提示上面，弹 toast 看不见，只能写在行上
+    private var cloudSyncNote: String? {
+        if let cloudSyncFailure { return cloudSyncFailure }
+        // 容器在启动时就按开关建好了，这次运行里历史照旧在同步（设置页同一个开关弹的是同一句提示）
+        return cloudSyncEnabled != cloudSyncAtLaunch ? String(localized: "Takes effect after you reopen Copymunk") : nil
+    }
+
+    private func changeCloudSync(_ enabled: Bool) {
+        cloudSyncFailure = model.setCloudSync(enabled) ? nil : model.notSavedReason
+    }
 
     // MARK: - 顶部
 
@@ -150,8 +170,9 @@ struct OnboardingFlow: View {
 
 private struct OnboardingPageView: View {
     let content: OnboardingPageContent
-    let cloudSyncChanged: Bool
-    @Binding var cloudSyncEnabled: Bool
+    let cloudSyncEnabled: Bool
+    let cloudSyncNote: String?
+    let changeCloudSync: (Bool) -> Void
 
     var body: some View {
         // 三页是固定高度的 `TabView`，页内容一旦超出就只能被裁掉——最大的辅助功能档位下
@@ -181,8 +202,9 @@ private struct OnboardingPageView: View {
                     VStack(spacing: 10) {
                         ForEach(content.rows) { row in
                             OnboardingRow(row: row,
-                                          cloudSyncChanged: cloudSyncChanged,
-                                          cloudSyncEnabled: $cloudSyncEnabled)
+                                          cloudSyncEnabled: cloudSyncEnabled,
+                                          cloudSyncNote: cloudSyncNote,
+                                          changeCloudSync: changeCloudSync)
                         }
                     }
                     .padding(.top, 28)
@@ -201,9 +223,9 @@ private struct OnboardingPageView: View {
 /// 砖是定尺装饰（已 `accessibilityHidden`），17pt 符号跟着放大会顶破 36 × 36，所以保持写死。
 private struct OnboardingRow: View {
     let row: OnboardingPageContent.Row
-    let cloudSyncChanged: Bool
-    @Binding var cloudSyncEnabled: Bool
-
+    let cloudSyncEnabled: Bool
+    let cloudSyncNote: String?
+    let changeCloudSync: (Bool) -> Void
 
     var body: some View {
         HStack(spacing: 12) {
@@ -237,13 +259,13 @@ private struct OnboardingRow: View {
             case .none:
                 EmptyView()
             case .cloudToggle:
-                Toggle("", isOn: $cloudSyncEnabled)
+                SavedToggle(isOn: cloudSyncEnabled, save: changeCloudSync) { Text(row.title) }
                     .labelsHidden()
                     .tint(CopyoTheme.switchOn)
                     .accessibilityLabel(row.title)
                     // 开关与左边的说明是两个停留点，拨完之后旁白停在开关上，
-                    // 听不到说明行换成了「重新打开后生效」，所以在开关上再挂一遍
-                    .accessibilityHint(cloudSyncChanged ? detail : "")
+                    // 听不到说明行换了内容，所以在开关上再挂一遍
+                    .accessibilityHint(cloudSyncNote ?? "")
             }
         }
         .padding(.horizontal, 14)
@@ -254,14 +276,9 @@ private struct OnboardingRow: View {
                     in: RoundedRectangle(cornerRadius: CopyoTheme.Radius.group, style: .continuous))
     }
 
-    /// iCloud 那一行在本次拨过开关后改说「重新打开后生效」：容器在启动时就按开关建好了，
-    /// 这次运行里历史照旧在同步（设置页同一个开关弹的是同一句提示）。
-    /// 引导页盖在根视图的轻提示上面，弹 toast 看不见，只能写在行上。
     private var detail: String {
-        if row.accessory == .cloudToggle, cloudSyncChanged {
-            return String(localized: "Takes effect after you reopen Copymunk")
-        }
-        return row.detail
+        guard row.accessory == .cloudToggle, let cloudSyncNote else { return row.detail }
+        return cloudSyncNote
     }
 }
 

@@ -22,6 +22,9 @@ struct SettingsScreen: View {
 
     @State private var route: SettingsRoute?
     @State private var showsClearConfirm = false
+    @State private var asksAboutSync = false
+    /// 确认框里写的条数。弹框时记下：选「保留全部内容」会先把上限改成不限，框还没收完，直接读就会闪成 0
+    @State private var limitInQuestion = 0
     /// 截图参数只在第一次出现时生效，从二级页返回后不能再自动推一次
     @State private var didApplyDemoRoute = false
 
@@ -73,7 +76,8 @@ struct SettingsScreen: View {
 
     private var syncSection: some View {
         Section {
-            Toggle(isOn: $cloudSyncEnabled) {
+            // 问的时候开关先停在「开」，取消后自己退回去：真正的设置要等用户选了才写下
+            SavedToggle(isOn: cloudSyncEnabled || asksAboutSync, save: changeCloudSync) {
                 HStack(spacing: 12) {
                     SettingsIconTile(symbol: "icloud.fill", color: SettingsTint.cloud)
                     Text(String(localized: "iCloud Sync"))
@@ -88,7 +92,18 @@ struct SettingsScreen: View {
             // 容器是在 App 启动时按这个开关建的，运行中改不了，只能提示重开
             .onChange(of: cloudSyncEnabled) { _, _ in
                 model.toast.show(String(localized: "Takes effect after you reopen Copymunk"),
-                                 symbol: "arrow.clockwise", kind: .info)
+                                 symbol: "arrow.clockwise", kind: .info, long: true)
+            }
+            .alert(String(localized: "Delete older clips from your other devices too?"), isPresented: $asksAboutSync) {
+                Button(String(localized: "Keep Everything")) {
+                    model.requestHistoryLimit(HistoryRetention.unlimited)
+                    // 上限没改成（空间满了，提示已经给过）就不能打开同步：会按旧上限删，还会传到其他设备
+                    if IOSSettings.historyLimit == HistoryRetention.unlimited { model.setCloudSync(true) }
+                }
+                Button(String(localized: "Use This Limit")) { model.setCloudSync(true) }
+                Button(String(localized: "Cancel"), role: .cancel) {}
+            } message: {
+                Text(syncLimitWarning)
             }
 
             HStack(spacing: 8) {
@@ -127,6 +142,20 @@ struct SettingsScreen: View {
                  ? String(localized: "Sign in to the same Apple Account on your Mac and iPad. Your clips travel through iCloud only, never through a third-party server.")
                  : String(localized: "Sign in to the same Apple Account on your Mac and iPhone. Your clips travel through iCloud only, never through a third-party server."))
         }
+    }
+
+    private func changeCloudSync(_ enabled: Bool) {
+        if enabled, let limit = AppModel.limitToConfirmForSync(chosen: chosenHistoryLimit) {
+            limitInQuestion = limit
+            asksAboutSync = true
+        } else {
+            model.setCloudSync(enabled)
+        }
+    }
+
+    private var syncLimitWarning: String {
+        [String(localized: "This device keeps only the newest \(limitInQuestion) clips. Once iCloud Sync is on, older ones will also be deleted from your other devices. Pinned clips are kept. This can't be undone."),
+         String(localized: "If you choose Keep Everything, this device's limit changes to Unlimited.")].joinedSentences()
     }
 
     private var syncSymbol: String {
@@ -267,9 +296,13 @@ struct SettingsScreen: View {
             .alert(historyLimitQuestion, isPresented: $model.asksAboutHistoryLimit,
                    presenting: model.historyLimitRequest) { request in
                 Button(String(localized: "Cancel"), role: .cancel) {}
-                Button(String(localized: "Delete"), role: .destructive) { model.confirmHistoryLimit(request) }
-            } message: { _ in
-                Text(historyLimitWarning)
+                if request.clipsToDelete > 0 {
+                    Button(String(localized: "Delete"), role: .destructive) { model.confirmHistoryLimit(request) }
+                } else {
+                    Button(String(localized: "Use This Limit")) { model.confirmHistoryLimit(request) }
+                }
+            } message: { request in
+                Text(historyLimitWarning(request))
             }
         } header: {
             Text(String(localized: "Clipboard"))
@@ -299,23 +332,35 @@ struct SettingsScreen: View {
 
     /// 「不限」时什么都不会删，就不提其他设备
     private var historyLimitFootnote: String {
-        let base = String(localized: "Once history goes over the limit, the oldest clips are deleted automatically. Pinned clips don't count.")
-        guard IOSSettings.historyLimit != HistoryRetention.unlimited, model.deletionsReachOtherDevices else { return base }
-        // 中文和日文的句号自带空隙，句间再加空格就多了（与 Mac 版同一条规则）
-        let language = Bundle.main.preferredLocalizations.first ?? ""
-        let separator = ["zh", "ja"].contains { language.hasPrefix($0) } ? "" : " "
-        return base + separator + String(localized: "iCloud Sync is on, so they will be deleted from your other devices too.")
+        let base = Self.historyLimitRule
+        guard IOSSettings.historyLimit != HistoryRetention.unlimited, let note = model.otherDevicesNote else { return base }
+        return [base, note].joinedSentences()
+    }
+
+    private static var historyLimitRule: String {
+        String(localized: "Once history goes over the limit, the oldest clips are deleted automatically. Pinned clips don't count.")
     }
 
     /// 用插值而不是 `String(format:)`：各语言的单复数在目录里，插值才会按条数挑
     private var historyLimitQuestion: String {
-        String(localized: "Delete the oldest \(model.historyLimitRequest?.clipsToDelete ?? 0) clips?")
+        let count = model.historyLimitRequest?.clipsToDelete ?? 0
+        return count > 0
+            ? String(localized: "Delete the oldest \(count) clips?")
+            : String(localized: "Delete older clips from your other devices too?")
     }
 
-    private var historyLimitWarning: String {
-        let base = String(localized: "Your history is over the new limit. Pinned clips are kept. This can't be undone.")
-        guard model.deletionsReachOtherDevices else { return base }
-        return base + "\n\n" + String(localized: "iCloud Sync is on, so they will be deleted from your other devices too.")
+    private func historyLimitWarning(_ request: AppModel.HistoryLimitRequest) -> String {
+        let base = request.clipsToDelete > 0
+            ? String(localized: "Your history is over the new limit. Pinned clips are kept. This can't be undone.")
+            : Self.historyLimitRule
+        guard let note = model.otherDevicesNote else { return base }
+        return base + "\n\n" + [note, String(localized: "This includes older clips that are still downloading from iCloud.")].joinedSentences()
+    }
+
+    /// 会删东西的确认框共用：只要这台设备的删除会传出去，就另起一段说明其他设备也会删
+    private func withOtherDevicesNote(_ base: String) -> String {
+        guard let note = model.otherDevicesNote else { return base }
+        return base + "\n\n" + note
     }
 
     // MARK: - 系统搜索
@@ -327,7 +372,7 @@ struct SettingsScreen: View {
     /// 写成「在系统搜索中显示条目以便更快找到内容」就是在回避它。
     private var searchSection: some View {
         Section {
-            Toggle(isOn: $spotlightIndexing) {
+            SavedToggle(isOn: spotlightIndexing, save: model.setSpotlightIndexing) {
                 HStack(spacing: 12) {
                     SettingsIconTile(symbol: "magnifyingglass", color: SettingsTint.spotlight)
                     Text(String(localized: "Show Clips in System Search"))
@@ -339,9 +384,6 @@ struct SettingsScreen: View {
             }
             .tint(CopyoTheme.switchOn)
             .settingsRow()
-            .onChange(of: spotlightIndexing) { _, enabled in
-                model.applySpotlightIndexing(enabled)
-            }
         } header: {
             Text(String(localized: "System Search"))
                 .settingsSectionHeader()
@@ -370,28 +412,12 @@ struct SettingsScreen: View {
             .confirmationDialog(String(localized: "Clear History?"),
                                 isPresented: $showsClearConfirm,
                                 titleVisibility: .visible) {
-                Button(String(localized: "Clear"), role: .destructive) { clearHistory() }
+                Button(String(localized: "Clear"), role: .destructive) { model.clearHistory() }
                 Button(String(localized: "Cancel"), role: .cancel) {}
             } message: {
-                Text(String(localized: "This deletes every clip that isn't pinned to a Pinboard. It can't be undone."))
+                Text(withOtherDevicesNote(String(localized: "This deletes every clip that isn't pinned to a Pinboard. It can't be undone.")))
             }
         }
-    }
-
-    /// 只删没固定进 Pinboard 的条目，与 Mac 端「清空历史」的口径一致
-    private func clearHistory() {
-        let descriptor = FetchDescriptor<ClipItem>(predicate: #Predicate { $0.pinboard == nil })
-        guard let items = try? model.modelContext.fetch(descriptor) else { return }
-        // 标识符要在 delete 之前收好：save 之后 `persistentModelID` 取不回来，
-        // 系统索引里这一整批就成了点不开的孤儿，要等 30 天的过期兜底才消失
-        let indexed = items.map(\.persistentModelID)
-        for item in items {
-            ImageMetadataCache.shared.invalidate(item)
-            model.modelContext.delete(item)
-        }
-        try? model.modelContext.save()
-        SpotlightIndexer.remove(indexed)
-        model.toast.show(String(localized: "History cleared"), symbol: "trash.fill")
     }
 
     // MARK: - 关于

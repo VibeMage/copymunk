@@ -117,24 +117,30 @@ public enum ClipIngest {
                                         rtfData: rtf,
                                         source: .local,
                                         historyLimit: limit,
+                                        restored: CopyoAppGroup.restoredClips,
                                         in: context,
                                         onEvicted: onEvicted)
         case .link(let url, _):
             result = try ClipSaver.save(text: url.absoluteString,
                                         source: .local,
                                         historyLimit: limit,
+                                        restored: CopyoAppGroup.restoredClips,
                                         in: context,
                                         onEvicted: onEvicted)
         case .image(let png, _, _):
             result = try ClipSaver.save(imagePNG: png,
                                         source: .local,
                                         historyLimit: limit,
+                                        restored: CopyoAppGroup.restoredClips,
                                         in: context,
                                         onEvicted: onEvicted)
         }
 
         let item = result.item
-        if let pinboardID, let board = context.model(for: pinboardID) as? Pinboard {
+        // 从现有的板里找，不用 `model(for:)`：选好之后板被别的设备删掉时，它给的是失效对象，不是 nil。
+        // 找不到就只存内容、不固定
+        if let pinboardID,
+           let board = try? context.fetch(FetchDescriptor<Pinboard>()).first(where: { $0.persistentModelID == pinboardID }) {
             // 命中去重时 ClipSaver 刻意不动 pinboard（重复复制不该把条目踢出板子），
             // 但用户这次明确选了板，以用户这次的选择为准
             item.pinboard = board

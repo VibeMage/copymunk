@@ -13,12 +13,19 @@ struct ClipDetailScreen: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var showsDeleteAlert = false
+    @State private var isDeleting = false
 
     init(item: ClipItem) {
         self.item = item
     }
 
     var body: some View {
+        StoredClip(item: item, isDeleting: isDeleting, onGone: { dismiss() }) {
+            page
+        }
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(spacing: 20) {
                 ClipDetailPreview(item: item)
@@ -84,7 +91,7 @@ struct ClipDetailScreen: View {
             Label(String(localized: "Copy as Plain Text"), systemImage: "doc.plaintext")
         }
 
-        ShareLink(item: item.transferable, preview: SharePreview(item.displayTitleLocalized)) {
+        ClipShareLink(item: item) {
             Label(String(localized: "Share"), systemImage: "square.and.arrow.up")
         }
 
@@ -124,6 +131,7 @@ struct ClipDetailScreen: View {
     /// 先退出再删。删掉的 SwiftData 对象仍会被这一帧的 body 读到，
     /// 顺序反过来会在返回动画期间访问失效对象。
     private func performDelete() {
+        isDeleting = true
         dismiss()
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(320))

@@ -15,10 +15,11 @@ struct SyncSettingsView: View {
     @AppStorage(SyncMode.defaultsKey) private var syncModeRaw = SyncMode.off.rawValue
     @AppStorage(CloudSyncStatus.containerErrorKey) private var containerError = ""
     @AppStorage(DataEraser.cloudWipePendingKey) private var cloudWipePending = false
+    @AppStorage(ScrubRequest.deletionsSentKey) private var deletionsSent = false
     @AppStorage(DataEraser.icloudCopyMayRemainKey) private var icloudCopyMayRemain = false
 
-    /// 刚在菜单里选了 iCloud、还在等用户确认。确认之前不写下新的方式；
-    /// 取消时清回 nil，菜单才会退回原来那一项（同 HistorySettingsView.chosenLimit）
+    /// 刚在菜单里选的、还没写下的方式：选 iCloud 可能要先问，磁盘满时存不下。
+    /// 取消或没存下时清回 nil，菜单才会退回原来那一项（同 HistorySettingsView.chosenLimit）
     @State private var pendingMode: String?
 
     private var mode: SyncMode { SyncMode(rawValue: syncModeRaw) ?? .off }
@@ -85,7 +86,7 @@ struct SyncSettingsView: View {
             // 等菜单收完再问，也不占住主队列，理由同 HistorySettingsView
             RunLoop.main.perform(inModes: [.default]) {
                 MainActor.assumeIsolated {
-                    if HistoryLimit.confirmTurningOnICloud() { syncModeRaw = picked }
+                    apply(picked)
                     pendingMode = nil
                 }
             }
@@ -109,34 +110,46 @@ struct SyncSettingsView: View {
     }
 
     private func choose(_ picked: String) {
-        if picked == SyncMode.icloud.rawValue, syncModeRaw != picked, HistoryLimit.needsConfirmationForICloud {
-            pendingMode = picked
-        } else {
-            syncModeRaw = picked
+        guard picked != syncModeRaw else { return }
+        pendingMode = picked
+    }
+
+    /// 磁盘满时设置写不进文件，这次看着换了，下次打开又回到原来的方式：
+    /// 以为关掉了的同步会接着上传。所以存不下就不换，当场说明
+    private func apply(_ picked: String) {
+        if picked == SyncMode.icloud.rawValue, HistoryLimit.needsConfirmationForICloud,
+           !HistoryLimit.confirmTurningOnICloud() { return }
+        guard HistoryLimit.canSaveSetting() else { return }
+        syncModeRaw = picked
+    }
+
+    /// 擦除相关的告警与方式无关：不管当前选的是什么都得看得到。两句不同时说：
+    /// 正在传的时候还不知道传没传到，等用户点「完成擦除」再定（见 ScrubRequest）
+    private var erasureGroup: some View {
+        SettingsGroup {
+            if cloudWipePending && cloudKitActive {
+                // 唯一一种「删除真的会到 iCloud」的情况，也是唯一一种没法观测进度的情况。
+                // 不挂这一行的话，确认框里那句「保持打开」用户根本没法照着做。
+                SettingsRow(title: Text(verbatim: DataEraser.sendingNote),
+                            lead: { SettingsStatusIcon(symbol: "arrow.triangle.2.circlepath.icloud", color: CopyoTheme.warning) },
+                            trailing: { finishErasingButton })
+            } else if cloudWipePending && deletionsSent && !icloudCopyMayRemain {
+                // 传过去之后才关掉 iCloud 的：iCloud 上没有了，只差清这台 Mac 的库文件
+                SettingsRow(title: Text("Finish erasing this Mac?"),
+                            lead: { SettingsStatusIcon(symbol: "exclamationmark.triangle.fill", color: CopyoTheme.warning) },
+                            trailing: { finishErasingButton })
+            } else {
+                // 删的时候 iCloud 同步关着，或者没传完就关了。用户一旦把 iCloud 打开，整份历史有可能
+                // 被导回来——这句话必须在选 iCloud 之前就看得到。
+                SettingsRow(title: Text(verbatim: DataEraser.icloudReminder),
+                            lead: { SettingsStatusIcon(symbol: "exclamationmark.triangle.fill", color: CopyoTheme.warning) },
+                            trailing: { if cloudWipePending { finishErasingButton } })
+            }
         }
     }
 
-    /// 擦除相关的两条告警与方式无关：不管当前选的是什么都得看得到
-    private var erasureGroup: some View {
-        SettingsGroup {
-            if cloudWipePending {
-                // 唯一一种「删除真的会到 iCloud」的情况，也是唯一一种没法观测进度的情况。
-                // 不挂这一行的话，确认框里那句「保持打开」用户根本没法照着做。
-                SettingsRow(title: Text("Copymunk is sending the deletion to your iCloud private database. Keep Copymunk open and signed in to iCloud. Copymunk cannot tell you when this has finished."),
-                            lead: { SettingsStatusIcon(symbol: "arrow.triangle.2.circlepath.icloud", color: CopyoTheme.warning) },
-                            trailing: { Button("Finish Erasing This Mac") { AppDelegate.shared?.finishErasing() } })
-            }
-            if cloudWipePending && icloudCopyMayRemain {
-                SettingsSeparator()
-            }
-            if icloudCopyMayRemain {
-                // 在 iCloud 同步关着的时候擦过一次：云端那份没动。用户一旦把 iCloud
-                // 打开，整份历史有可能被导回来——这句话必须在选 iCloud 之前就看得到。
-                SettingsRow(title: Text("Copymunk erased this Mac while iCloud sync was off, so the iCloud copy was never removed. Turning iCloud sync on can bring those entries back.")) {
-                    SettingsStatusIcon(symbol: "exclamationmark.triangle.fill", color: CopyoTheme.warning)
-                }
-            }
-        }
+    private var finishErasingButton: some View {
+        Button("Finish Erasing This Mac") { AppDelegate.shared?.finishErasing() }
     }
 
     /// 从 iCloud 切走时当场拦一下。用 NSAlert 而不是 SwiftUI 的 .alert：这里要在
@@ -201,7 +214,8 @@ private struct CloudKitSyncSections: View {
     var needsRestartToStart: Bool
     @AppStorage(CloudSyncStatus.containerErrorKey) private var containerError = ""
     @AppStorage(CloudSyncStatus.pushErrorKey) private var pushError = ""
-    @State private var accountStatus: CKAccountStatus?
+    private var health: CloudSyncHealth? { AppDelegate.shared?.cloudSyncHealth }
+    private var accountStatus: CKAccountStatus? { health?.accountStatus }
 
     var body: some View {
         SettingsHeader("Status")
@@ -217,11 +231,15 @@ private struct CloudKitSyncSections: View {
                                     }
                                 }
                             })
-                    .task { accountStatus = await CloudSyncStatus.accountStatus() }
+                    .task { await health?.refreshAccount() }
                     // 用户很可能是看到提示后切出去登录 iCloud 再切回来的，回前台重查一次
                     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                        Task { accountStatus = await CloudSyncStatus.accountStatus() }
+                        health?.accountMayHaveChanged()
                     }
+                if let fault, isSyncing, accountIsUsable {
+                    SettingsSeparator()
+                    faultRow(fault)
+                }
             } else if containerError.isEmpty {
                 // 这份构建没有 iCloud entitlement：账号状态查不得（查了会直接终止进程），
                 // 启动时也没走 iCloud 那条路，所以在这里直接把原因说出来
@@ -251,6 +269,40 @@ private struct CloudKitSyncSections: View {
         if containerError.isEmpty && !pushError.isEmpty {
             SettingsFooter("Push notifications are unavailable on this Mac, so changes made on your other devices only arrive when Copymunk starts.")
         }
+    }
+
+    // MARK: 传不上去
+
+    private var fault: CloudSyncFaults.Kind? { health?.faults.worst?.kind }
+
+    /// 这次启动没挂上 iCloud 就不会再试，不能说「会再试」。原因由下面「没能启动」那一行说
+    private var isSyncing: Bool { AppDelegate.shared?.cloudKitActive == true }
+
+    /// 没登录、受限、暂时不可用时上一行已经说清楚了，不用再说一遍
+    private var accountIsUsable: Bool {
+        switch accountStatus {
+        case .noAccount, .restricted, .temporarilyUnavailable: false
+        default: true
+        }
+    }
+
+    @ViewBuilder
+    private func faultRow(_ kind: CloudSyncFaults.Kind) -> some View {
+        switch kind {
+        case .storageFull:
+            SettingsRow(title: Text("Your iCloud storage is full"),
+                        subtitle: Text("New clips won’t reach your other devices until you free up some iCloud storage."),
+                        lead: { faultIcon },
+                        trailing: { Button("Open System Settings") { openAppleAccountSettings() } })
+        case .incomplete:
+            SettingsRow(title: Text("Some clips haven’t synced with iCloud yet. Copymunk will keep trying.")) { faultIcon }
+        case .temporary:
+            SettingsRow(title: Text("iCloud is temporarily unavailable. Copymunk will try again.")) { faultIcon }
+        }
+    }
+
+    private var faultIcon: some View {
+        SettingsStatusIcon(symbol: "exclamationmark.icloud", color: CopyoTheme.warning)
     }
 
     /// 查询结果还没回来时用中性图标，别一进页面就先亮一个橙色警告吓人

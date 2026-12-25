@@ -415,7 +415,8 @@ final class HistoryStore {
             try CopyoStore.ensureRoom(for: blobs, in: context)
             try checkReady()
             try change()
-            try context.save()
+            // 不能换成 `context.save()`：删了东西要记下来，不然分不出删除传到 iCloud 没有
+            try DataEraser.scrubRequest.save(context)
             writes += 1
         } catch {
             if context.hasChanges { needsSettling = !context.undoUnsavedChanges() }

@@ -65,6 +65,13 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		AB000000000000000000006D /* Exceptions for "Copyo" folder in "Copyo" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = AB0000000000000000000006 /* Copyo */;
+		};
 		AB0000000000000000000058 /* Exceptions for "CopyoIOS" folder in "Copyo iOS" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -116,6 +123,9 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		AB0000000000000000000001 /* Copyo */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				AB000000000000000000006D /* Exceptions for "Copyo" folder in "Copyo" target */,
+			);
 			path = Copyo;
 			sourceTree = "<group>";
 		};
@@ -613,6 +623,7 @@
 				CURRENT_PROJECT_VERSION = 7;
 				DEVELOPMENT_TEAM = 9A94W79V84;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Copyo/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Copymunk;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_LSUIElement = YES;
@@ -643,6 +654,7 @@
 				DEVELOPMENT_TEAM = 9A94W79V84;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Copyo/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Copymunk;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_LSUIElement = YES;
@@ -689,6 +701,7 @@
 				DEVELOPMENT_TEAM = 9A94W79V84;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Copyo/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Copymunk;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";

@@ -370,3 +370,26 @@ extension GuideChannelCard where Action == EmptyView {
                   message: message) { EmptyView() }
     }
 }
+
+// MARK: - 存下才算数的开关
+
+/// 设置有可能存不下（磁盘满时），这时开关要退回原来那一边。
+///
+/// 先跟着手指拨过去，再由 `save` 去存，存没存成都回到 `isOn`。
+/// 直接在绑定里不写的话值没有变过，开关会停在用户拨到的那一边
+struct SavedToggle<Label: View>: View {
+    let isOn: Bool
+    let save: (Bool) -> Void
+    @ViewBuilder let label: Label
+
+    @State private var picked: Bool?
+
+    var body: some View {
+        Toggle(isOn: Binding { picked ?? isOn } set: { picked = $0 }) { label }
+            .onChange(of: picked) { _, enabled in
+                guard let enabled else { return }
+                save(enabled)
+                picked = nil
+            }
+    }
+}

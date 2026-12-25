@@ -49,6 +49,7 @@ struct PinboardListScreen: View {
             Text(String(localized: "Its clips go back to History and are not deleted."))
         }
         .task { applyDemoRouteOnce() }
+        .checksLibrary(after: _boards.fetchError)
     }
 
     // MARK: - 列表
@@ -164,18 +165,16 @@ struct PinboardListScreen: View {
     // MARK: - 动作
 
     private func setDefault(_ board: Pinboard) {
+        guard model.confirmExists(board) else { return }
         defaultPinboardName = board.name
         model.toast.show(String(format: String(localized: "“%@” is now the default"), board.name),
                          symbol: "pin.fill")
     }
 
     private func delete(_ board: Pinboard) {
-        // 删掉的正好是默认板时把设置清掉，免得留一个指不到板的名字
-        if board.name == defaultPinboardName { defaultPinboardName = "" }
         if pushedBoard?.persistentModelID == board.persistentModelID { pushedBoard = nil }
         boardPendingDeletion = nil
         model.delete(board)
-        model.toast.show(String(localized: "Pinboard deleted"), symbol: "trash.fill")
     }
 
     private var deleteAlertBinding: Binding<Bool> {

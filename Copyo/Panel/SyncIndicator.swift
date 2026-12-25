@@ -10,6 +10,8 @@ enum SyncIndicator: Equatable {
     case hidden
     case icloudOK
     case icloudNeedsAttention
+    /// 挂上了，但现在传不上去：空间满、没登录、暂时连不上。样子和上面一样，只是说得出原因
+    case icloudStuck(CloudSyncHealth.Problem)
     case folderOK
     /// 同步开着但还没选目录：是「未配置」不是「出错」，用灰色，不用橙色
     case folderUnset
@@ -17,7 +19,8 @@ enum SyncIndicator: Equatable {
     /// 目录够得着，但最近一轮没同步完（盘满、本机库存不进去等）
     case folderIncomplete
 
-    /// 读的是 UserDefaults 与文件系统（沙盒版要解析书签），只在面板呼出时算一次，不放进 body。
+    /// 读的是 UserDefaults 与文件系统（沙盒版要解析书签），只在面板呼出时、
+    /// 以及 iCloud 传不上去的原因变了时算一次，不放进 body。
     @MainActor
     static func current() -> SyncIndicator {
         // 演示模式拍的是设计稿主态（icloud-ok）；读真实偏好的话，开发机设的同步方式会漏进截图，
@@ -37,7 +40,8 @@ enum SyncIndicator: Equatable {
             let containerError = UserDefaults.standard.string(forKey: CloudSyncStatus.containerErrorKey) ?? ""
             let active = AppDelegate.shared?.cloudKitActive ?? false
             // 没挂上镜像（没签 entitlement、建容器失败、改了方式还没重启）一律算需要处理
-            return active && containerError.isEmpty ? .icloudOK : .icloudNeedsAttention
+            guard active, containerError.isEmpty else { return .icloudNeedsAttention }
+            return AppDelegate.shared?.cloudSyncHealth.problem.map(SyncIndicator.icloudStuck) ?? .icloudOK
         case .folder:
 #if APPSTORE
             guard SyncService.hasChosenFolder else { return .folderUnset }
@@ -58,6 +62,7 @@ enum SyncIndicator: Equatable {
         case .hidden: ""
         case .icloudOK: String(localized: "iCloud is in sync")
         case .icloudNeedsAttention: String(localized: "iCloud sync needs attention")
+        case .icloudStuck(let problem): problem.explanation
         case .folderOK: String(localized: "Shared folder is in sync")
         case .folderUnset: String(localized: "No sync folder selected")
         case .folderNeedsAttention: String(localized: "Choose the sync folder again")
@@ -76,7 +81,7 @@ struct SyncIndicatorIcon: View {
             EmptyView()
         case .icloudOK:
             symbol("checkmark.icloud", CopyoTheme.success)
-        case .icloudNeedsAttention:
+        case .icloudNeedsAttention, .icloudStuck:
             symbol("exclamationmark.icloud", CopyoTheme.warning)
         case .folderOK:
             symbol("folder", CopyoTheme.success)

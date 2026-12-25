@@ -25,6 +25,22 @@ public enum HistoryRetention {
         return everMirrored == false ? defaultLimit : unlimited
     }
 
+    /// 用户选了一个上限，要不要先问一声。
+    ///
+    /// 会删到这台设备上的东西一定问。除此之外，这里的删除会传到别的设备时，改小也要问：iCloud 的旧内容
+    /// 可能还在下载，这时数出来一条都不用删，等它们进来，下一次保存就按这个上限删，其他设备上的也一起没了。
+    /// 下没下载完没有可靠的办法知道，系统只说「这一批传完了」，所以一律当作还没完。
+    ///
+    /// - Parameters:
+    ///   - current: 现在**实际生效**的上限。没选过、又同步过的是「不限」，这时选哪一档都是改小
+    ///   - clipsToDelete: 按新上限现在就该删掉几条
+    public static func asksBeforeChanging(to limit: Int, from current: Int, clipsToDelete: Int,
+                                          deletionsReachOtherDevices: Bool) -> Bool {
+        guard limit > unlimited else { return false }
+        if clipsToDelete > 0 { return true }
+        return deletionsReachOtherDevices && (current <= unlimited || limit < current)
+    }
+
     /// 主应用每次启动、**建库之前**算一次，把「挂没挂上过 iCloud」落定。true 一旦写下就不再变回去。
     ///
     /// - Parameters:

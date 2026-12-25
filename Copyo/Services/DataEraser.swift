@@ -6,19 +6,14 @@ import SwiftData
 /// 还要管 delete + save 够不着的几处——磁盘上的残留、同步文件夹里的那份、
 /// 以及擦完之后别的设备会不会把旧内容再灌回来。
 enum DataEraser {
-    /// 下次启动建容器之前要不要把库文件整个删掉重建
-    static let pendingScrubKey = "pendingStoreScrub"
-    /// 刚擦过一次，下次启动要给用户一句交代（应用会自己重启，不说的话像崩了）
-    static let justErasedKey = "justErasedAll"
     /// 刚才那次擦除对同步文件夹的结果（SyncService.EraseResult）。重启会丢掉进程里的结果，
     /// 而同步这时已经关了，面板和设置页都不会再提，所以要带到重启后的弹窗里说
     private static let syncFolderResultKey = "justErasedSyncFolder"
     /// 擦除时这次会话正挂着 CloudKit 镜像：删除已经排进导出队列，但我们无从知道它
     /// 什么时候推完。置位期间设置页挂一行说明，从 iCloud 切走时也换一段更重的提示。
-    static let cloudWipePendingKey = "cloudWipePending"
-    /// 这台 Mac 在 iCloud 同步关着的时候擦过一次：云端那份没动过，
-    /// 用户再打开 iCloud 同步有可能把删掉的条目整份导回来。
-    static let icloudCopyMayRemainKey = "icloudCopyMayRemain"
+    static let cloudWipePendingKey = ScrubRequest.cloudWipePendingKey
+    /// 删掉的内容 iCloud 上可能还有，用户再打开 iCloud 同步有可能整份导回来。什么时候置上、清掉见 `ScrubRequest`
+    static let icloudCopyMayRemainKey = ScrubRequest.icloudCopyMayRemainKey
     /// 这份库被 CloudKit 镜像打开过。1.0 (2) 之后的启动才记得下，
     /// 老用户靠 CopyoStore.hasCloudKitArtifacts 认。
     static let everMirroredKey = "hasEverMirroredToCloudKit"
@@ -78,6 +73,35 @@ enum DataEraser {
         AppDelegate.shared?.cloudKitActive != true && !hasEverMirrored
     }
 
+    /// 怎么把 iCloud 上那份也清掉。设置页的提醒、删除前后的框说的是同一句：选了 iCloud 要重开才挂得上，
+    /// 还没同步回来的内容删不到
+    static var howToClearICloud: String {
+        String(localized: "To remove what is in iCloud too, turn iCloud sync on, reopen Copymunk, give it a few minutes to sync, delete all data, then click “Finish Erasing This Mac” in Sync settings.")
+    }
+
+    /// 设置页那条提醒的全文。iCloud 已经挂上的，步骤里不能再叫人打开、重新打开
+    @MainActor
+    static var icloudReminder: String {
+        let isOn = AppDelegate.shared?.cloudKitActive == true
+        return [
+            isOn ? String(localized: "iCloud may still have some of the clips you deleted, and they can come back to this Mac.")
+                : String(localized: "iCloud may still have some of the clips you deleted, and turning iCloud sync on can bring them back."),
+            isOn ? String(localized: "To remove them from iCloud too, give Copymunk a few minutes to sync, delete all data, then click “Finish Erasing This Mac” in Sync settings.")
+                : howToClearICloud,
+        ].joinedSentences()
+    }
+
+    /// iCloud 挂着时，删除传得怎么样了。设置页和删除之后的框说的是同一句
+    @MainActor
+    static var sendingNote: String {
+        // 已经导出成功过的，之后账号退出也不影响那次删除；还在报错的说不准，仍算没传完
+        let health = AppDelegate.shared?.cloudSyncHealth
+        let isSent = !scrubRequest.hasUnsentDeletions && health?.faults.isEmpty == true
+        return health?.problem != nil && !isSent
+            ? String(localized: "Copymunk can’t send the deletion to iCloud right now. Check the iCloud status in Sync settings, and keep Copymunk open so it can try again.")
+            : String(localized: "Copymunk is sending the deletion to your iCloud private database. Keep Copymunk open and signed in to iCloud. Copymunk cannot tell you when this has finished.")
+    }
+
     /// 确认框正文。iCloud 那两句、文件夹那句、重启那句都是承诺，只能在成立的情况下出现。
     @MainActor
     static var confirmationMessage: String {
@@ -93,7 +117,8 @@ enum DataEraser {
         } else if hasEverMirrored {
             // 这是默认设置下最容易踩的一格：用过 iCloud、后来关掉了，云端那份还在，
             // 而这次会话一个字节都推不动。不说的话用户会以为已经删干净了。
-            parts.append(String(localized: "This Mac has synced with iCloud before. Copymunk cannot touch the iCloud copy while sync is off — set Sync to iCloud, reopen Copymunk and delete again to remove that copy too."))
+            parts.append(String(localized: "This Mac has synced with iCloud before. Copymunk cannot touch the iCloud copy while sync is off."))
+            parts.append(howToClearICloud)
         }
         if SyncMode.current == .folder {
             parts.append(String(localized: "Copymunk deletes the snapshots and images it put in your sync folder, and turns Shared Folder sync off: folder sync has no way to tell your other Macs to delete anything, so leaving it on would copy their history straight back. What those Macs put in the folder stays until you delete it yourself."))
@@ -106,12 +131,16 @@ enum DataEraser {
         return parts.joinedSentences()
     }
 
-    /// 「备份并重新开始」留在库旁边的旧历史。删完之后还在这里的，就是没删掉的
+    /// 「备份并重新开始」留在库旁边的旧历史
     @MainActor
     static var backups: [URL] {
         guard let url = AppDelegate.shared?.storeURL else { return [] }
         return (try? CopyoStore.backups(ofStoreAt: url)) ?? []
     }
+
+    /// 点「删除所有数据」时没删掉、现在还在的备份
+    @MainActor
+    static var backupsLeft: [URL] { scrubRequest.backupsLeft(among: backups) }
 
     /// 取出重启之前存下的同步文件夹结果。取一次就清掉，只说一次
     static func takeSyncFolderResult() -> SyncService.EraseResult {
@@ -161,7 +190,8 @@ enum DataEraser {
             // 这里故意不做「按时间戳设一个导入下限」那种方案：下限是本机的墙上时钟，
             // 而过滤比的是条目创建设备写下的 createdAt，对方时钟慢几分钟就会把人家
             // 真正的新内容静默丢掉。syncCursors 一个都不能清——清掉等于把每台设备的
-            // 游标退回 .distantPast，下一轮把所有快照整份重新导入。
+            // 游标退回 .distantPast，下一轮把所有快照整份重新导入。syncSeenItems 同样要留着：
+            // 刚同步出去的最后几条比游标晚，没有这份记录就会从别的 Mac 回来。
             UserDefaults.standard.set(SyncMode.off.rawValue, forKey: SyncMode.defaultsKey)
         }
         app.syncService.updateActivation()
@@ -176,7 +206,7 @@ enum DataEraser {
         // ANSCKRECORDMETADATA 里（ZNEEDSCLOUDDELETE），文件一删，服务器上那份就
         // 永远没人去删了。宁可留下本地残留，也不能留下云端副本。
         if app.cloudKitActive {
-            defaults.set(true, forKey: cloudWipePendingKey)
+            scrubRequest.erasedKeepingStore(at: app.storeURL, sendingToICloud: true, downloaded: app.cloudSyncHealth.hasDownloaded)
             result.outcome = .cloudWipePending
             return result
         }
@@ -184,21 +214,20 @@ enum DataEraser {
         // 令牌——删掉它，用户下次打开 iCloud 同步时容器会当成全新的库，把整个 zone
         // 原样导回来。本地残留是「取证手段才捞得到」的坏，整份历史复活是确定的坏。
         if hasEverMirrored {
-            defaults.set(true, forKey: icloudCopyMayRemainKey)
+            scrubRequest.erasedKeepingStore(at: app.storeURL, sendingToICloud: false)
             result.outcome = .icloudCopyRemains
             return result
         }
 
-        // justErased 只在真要重启的那条路上置位：另外两条路当场就弹了结果对话框，
-        // 再置位的话下次启动会重复弹一遍「已全部删除」。
-        defaults.set(true, forKey: justErasedKey)
+        // 只在真要重启的这条路上记「重启后要说一句」：另外两条路当场就弹了结果对话框
+        scrubRequest.erased(storeAt: app.storeURL)
         defaults.set(result.syncFolder.rawValue, forKey: syncFolderResultKey)
-                defaults.set(true, forKey: pendingScrubKey)
-        guard PasteService.relaunch(arguments: ["-showSettings",
+        guard PasteService.relaunch(arguments: [restartedArgument, "-showSettings",
                                                 "-settingsTab", String(SettingsTab.history.rawValue)]) else {
-            // 标记留着不清：下次启动——用户自己退出再打开也算——照样把库文件清掉。
-            // 这一步幂等，清掉反而等于把唯一的文件级清除永久取消。
-            // 同步文件夹那句例外：这条路当场就弹结果对话框说了，下次启动不再重复。
+            // 要清哪份库的记录留着：下次启动——用户自己退出再打开也算——照样清理，
+            // 清掉反而等于把唯一的文件级清除永久取消。这期间存进来的内容不会被删（见 StoreScrub）。
+            // 其他两样清掉：这条路当场就弹结果对话框说了。下次启动时可能已经有新内容，不能再说一遍都删了
+            scrubRequest.toldAlready()
             defaults.removeObject(forKey: syncFolderResultKey)
             result.outcome = .relaunchFailed
             return result
@@ -206,18 +235,31 @@ enum DataEraser {
         return result   // 走不到：relaunch 成功时进程已经终止
     }
 
-    /// CloudKit 那一路的后半程：删库文件重建。
+    /// 要清哪份库、重启后说哪句话，都记在这里
+    static var scrubRequest: ScrubRequest { ScrubRequest(defaults: .standard) }
+
+    /// 为了清库自己重启时带的启动参数
+    private static let restartedArgument = "-finishErasing"
+
+    /// 启动时、建容器之前调用，把留下的请求做完
+    static func scrubIfRequested(storeAt url: URL) -> StoreScrub.Outcome {
+        scrubRequest.run(storeAt: url, justRestarted: ProcessInfo.processInfo.arguments.contains(restartedArgument),
+                         usedICloud: hasEverMirrored || SyncMode.current == .icloud)
+    }
+
+    /// CloudKit 那一路的后半程：删库文件重建；删除之后又存过东西的话，内容都留着，只清残留（见 StoreScrub）。
     ///
     /// Copyo 观测不到导出队列有没有排空——SwiftData 不暴露底下的
     /// NSPersistentCloudKitContainer，也没有任何受支持的方式去问它。所以这一步只能
     /// 由用户在认为推完之后自己按，界面上把这件事直说。
     @MainActor
     static func finishScrub() -> Bool {
-        let defaults = UserDefaults.standard
-        defaults.set(false, forKey: cloudWipePendingKey)
-        defaults.set(true, forKey: pendingScrubKey)
-        defaults.set(true, forKey: justErasedKey)
-        return PasteService.relaunch(arguments: ["-showSettings",
-                                                 "-settingsTab", String(SettingsTab.sync.rawValue)])
+        let app = AppDelegate.shared
+        scrubRequest.finishErasing(storeAt: app?.storeURL, iCloud: app?.cloudKitActive == true ? app?.cloudSyncHealth.faults : nil)
+        let relaunching = PasteService.relaunch(arguments: [restartedArgument, "-showSettings",
+                                                            "-settingsTab", String(SettingsTab.sync.rawValue)])
+        // 没重启成时当场就说了，理由同 eraseAll
+        if !relaunching { scrubRequest.toldAlready() }
+        return relaunching
     }
 }

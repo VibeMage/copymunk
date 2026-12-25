@@ -6,9 +6,8 @@ import UIKit
 ///
 /// 角标与设计 token 直接用 `CopyoShared/UI/` 里的 `KindBadge` / `CopyoTheme`，不再另抄一份。
 /// 但**卡片本体没有跟着共享**，与主应用的 `ClipCard` 仍是同一套视觉规格的两份实现：
-/// `ClipCard` 吃的是 `ClipItem`（`@Model`，绑在 `ModelContext` 上），而且经 `ClipItem+Display`
-/// 牵出 `ImageMetadataCache`——96MB 的 `totalCostLimit` + 全尺寸 `UIImage(data:)` 解码，
-/// 那边自己记着一张同步来的 5K Mac 截图解码后约 59MB，塞进 ~30MB 预算的扩展就是一次 jetsam。
+/// `ClipCard` 吃的是 `ClipItem`（`@Model`，绑在 `ModelContext` 上），而且牵出主应用的图片缓存
+/// `ClipImages`——几十 MB 的上限，降采样前还要先把整张图解开，一张同步来的 5K Mac 截图约 59MB，塞进 ~30MB 预算的扩展就是一次 jetsam。
 ///
 /// 两边用途也不同：这里展示的是**还没入库**的内容，没有来源色、没有固定标记、不接手势。
 struct SharePreviewCard: View {

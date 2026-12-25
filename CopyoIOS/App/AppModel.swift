@@ -320,25 +320,65 @@ final class AppModel {
         guard let clipID = QuickSaveCoordinator.consumeCopyRequest() else { return false }
         guard !isLibraryUnavailable else {
             toast.show(String(localized: "Can't open your history"),
-                       symbol: "exclamationmark.triangle.fill", kind: .warning)
+                       symbol: "exclamationmark.triangle.fill", kind: .warning, long: true)
             return true
         }
         // 解不开或库里已经没有：都是「小组件上那一格已经过期了」，给一句话，不要静默什么都不做
-        guard let id = SpotlightIndexer.modelID(from: clipID), let item = clip(with: id) else {
-            toast.show(String(localized: "That clip is no longer in Copymunk."), symbol: "questionmark.circle", kind: .info)
+        guard let id = SpotlightIndexer.modelID(from: clipID) else {
+            sayClipIsGone()
             return true
         }
-        copy(item)
+        if let item = findClip(with: id) { copy(item) }
         return true
     }
 
     // MARK: - 库打不开
 
-    /// 重新开库成功、本对象刚接手时调一次：补上一直没做的那次激活
-    /// （打不开期间没读过剪贴板，此刻手上那份正好补存），并让小组件重新取数
-    func resumeAfterReopening() {
-        WidgetRefresher.reloadRecentClips()
-        handleScenePhaseActive()
+    /// 复核过、确实读不出来的错误。`CopyoIOSApp` 看到它就换成「打不开」那一页
+    private(set) var libraryFailure: Error?
+    /// 换一个就让各处的 `@Query` 重新取一遍，见 `LibraryReadCheck`
+    private(set) var libraryEpoch = 0
+    @ObservationIgnored private var isCheckingLibrary = false
+    /// 一分钟内连着几次「逐条读都没问题，界面却又报错」，和最后一次的时刻
+    @ObservationIgnored private var libraryChecksPassed = (count: 0, last: Date.distantPast)
+
+    /// 界面上的 `@Query` 报错了。它把失败显示成「一条都没有」，不管的话用户以为历史没了。
+    ///
+    /// 可能只是一时的（设备刚锁上、库正忙），所以过一秒在后台用全新的 context 把每一条都读一遍再下结论。
+    /// 读得出来就让界面重取。连着三次都是读得出来、界面却照样报错，就不再重取，当作打不开：
+    /// 每次重取都会把用户退回第一层，不能没完没了
+    func libraryReadFailed(_ error: Error) async {
+        // 正在复核时别处也报错的不用管：读得出来的话所有界面都会重取
+        guard !isLibraryUnavailable, !launch.useDemoData, libraryFailure == nil, !isCheckingLibrary else { return }
+        isCheckingLibrary = true
+        defer { isCheckingLibrary = false }
+        if Date().timeIntervalSince(libraryChecksPassed.last) > 60 { libraryChecksPassed.count = 0 }
+        try? await Task.sleep(for: .seconds(libraryChecksPassed.count == 0 ? 1 : 5))
+        while true {
+            // 在后台时读不出来不能说明什么，等回到前台
+            while UIApplication.shared.applicationState == .background { try? await Task.sleep(for: .seconds(1)) }
+            let background = BackgroundTime()
+            defer { background.end() }
+            do {
+                try await CopyoStore.checkEveryClipReadable(container)
+                break
+            } catch {
+                // 查的途中进了后台，也不算数
+                guard UIApplication.shared.applicationState != .background else { continue }
+                libraryFailure = error
+                return
+            }
+        }
+        libraryChecksPassed = (libraryChecksPassed.count + 1, Date())
+        if libraryChecksPassed.count < 3 { libraryEpoch += 1 } else { libraryFailure = error }
+    }
+
+    /// 用户点了什么，但库一时读不出来：不能说成「这条不在了」。这次的动作没做，说一声，再去复核
+    private func sayLibraryIsUnreadable(_ error: Error) {
+        let full = isDiskFull
+        toast.show(full ? Self.outOfStorage : String(localized: "Can't open your history"),
+                   symbol: "exclamationmark.triangle.fill", kind: .warning, long: true)
+        Task { await libraryReadFailed(error) }
     }
 
     // MARK: - 搜索防抖
@@ -403,7 +443,8 @@ final class AppModel {
             case .quickSave:
                 toast.show(saved)
             case .foreground:
-                if isVisibleInHistory(item) { toast.announce(saved) } else { toast.show(saved) }
+                // 例行读取不顶掉还能点的「撤销」：删完切出去看一眼再回来，那条提示还在
+                if isVisibleInHistory(item) || toast.current?.action != nil { toast.announce(saved) } else { toast.show(saved) }
             }
         case .duplicate(let item):
             highlight(item)
@@ -427,7 +468,7 @@ final class AppModel {
             case .quickSave:
                 toast.show(already)
             case .foreground:
-                if isVisibleInHistory(item) { toast.announce(already) } else { toast.show(already) }
+                if isVisibleInHistory(item) || toast.current?.action != nil { toast.announce(already) } else { toast.show(already) }
             }
         case .needsBanner:
             pasteBannerGeneration += 1
@@ -436,17 +477,17 @@ final class AppModel {
             // 一键保存时读取被拒：横幅亮在历史页，人却可能在别处——按了按钮总得知道接下来怎么办
             if source == .quickSave, historyOnScreen == nil {
                 toast.show(String(localized: "Open History and tap Paste to save it"),
-                           symbol: "doc.on.clipboard", kind: .info)
+                           symbol: "doc.on.clipboard", kind: .info, long: true)
             }
         case .libraryUnavailable:
             toast.show(String(localized: "Not saved. Can't open your history."),
-                       symbol: "exclamationmark.triangle.fill", kind: .warning)
-        case .failed:
-            toast.show(String(localized: "Couldn't save"), symbol: "exclamationmark.triangle.fill", kind: .warning)
+                       symbol: "exclamationmark.triangle.fill", kind: .warning, long: true)
+        case .failed(let error):
+            sayNotSaved(error)
         case .empty:
             // 通道 A 的例行采集不吭声；用户亲手按下的必须有反馈
             if source.isExplicit {
-                toast.show(String(localized: "Nothing to save"), symbol: "doc.on.clipboard", kind: .info)
+                toast.show(String(localized: "Nothing to save"), symbol: "doc.on.clipboard", kind: .info, long: true)
             }
         case .unchanged:
             break
@@ -524,27 +565,128 @@ final class AppModel {
 
     // MARK: - 条目动作
 
+    /// 界面上的动作都要先过这一关，**排在读这一条的任何字段之前**。
+    ///
+    /// 长按菜单开着的时候，这一条可能被别的设备删掉。菜单不会自己收起，手上的对象也不会变成 nil，
+    /// 接着去读它、改它，SwiftData 会直接闪退。返回 false 时提示已经给过了
+    func confirmExists(_ item: ClipItem) -> Bool {
+        findClip(with: item.persistentModelID) != nil
+    }
+
+    /// 按标识符找用户点的那一条。返回 nil 时提示已经给过了
+    func findClip(with id: PersistentIdentifier) -> ClipItem? {
+        do {
+            if let item = try clip(with: id) { return item }
+            sayClipIsGone()
+        } catch {
+            sayLibraryIsUnreadable(error)
+        }
+        return nil
+    }
+
+    /// 改 Pinboard、往里固定之前也一样：菜单或确认框开着时，它可能被别的设备删掉
+    func confirmExists(_ board: Pinboard) -> Bool {
+        let id = board.persistentModelID
+        do {
+            if try modelContext.fetch(FetchDescriptor<Pinboard>()).contains(where: { $0.persistentModelID == id }) { return true }
+            leaveSidebarSelection(of: id)
+            toast.show(String(localized: "That pinboard is no longer in Copymunk."), symbol: "questionmark.circle", kind: .info, long: true)
+        } catch {
+            sayLibraryIsUnreadable(error)
+        }
+        return false
+    }
+
+    func sayClipIsGone() {
+        toast.show(String(localized: "That clip is no longer in Copymunk."), symbol: "questionmark.circle", kind: .info, long: true)
+    }
+
     func copy(_ item: ClipItem) {
+        guard confirmExists(item) else { return }
+        guard item.kind != .image else { return copyImage(item) }
+        cancelImageCopy()
         switch ClipboardWriter.write(item) {
         case .written:
             capture.markSeen()
             toast.show(String(localized: "Copied"))
             feedback(.success)
         case .unsupported:
-            toast.show(String(localized: "Mac only"), symbol: "desktopcomputer", kind: .info)
+            toast.show(String(localized: "Mac only"), symbol: "desktopcomputer", kind: .info, long: true)
         case .empty:
             break
         }
     }
 
+    /// 正在后台转格式、还没写进剪贴板的那张图
+    @ObservationIgnored private var imageCopy: (id: PersistentIdentifier, task: Task<Void, Never>, progress: Task<Void, Never>)?
+
+    /// 现在存的都是 PNG，直接写。Mac 早期版本存的是 JPEG / TIFF，大图转一次要好几秒，放到后台做
+    private func copyImage(_ item: ClipItem) {
+        let id = item.persistentModelID
+        // 还在转同一张时又点了一下：接着转，不从头再来
+        guard imageCopy?.id != id else { return }
+        cancelImageCopy()
+        // 还没落盘的条目别的 context 看不到，只能从它自己身上取
+        guard let data = ClipImages.readData(id, in: container) ?? item.imageData, !data.isEmpty else {
+            toast.show(String(localized: "This image hasn't finished downloading from iCloud."), symbol: "icloud.and.arrow.down", kind: .info, long: true)
+            return
+        }
+        guard !ClipImages.isPNG(data) else { return finishImageCopy(data) }
+
+        let changeCount = UIPasteboard.general.changeCount
+        // 点完就切去别的 App 粘贴的，让它转完再睡
+        let background = BackgroundTime()
+        let progress = Task {
+            // 转得快的不闪提示
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            toast.showProgress(String(localized: "Preparing image…"))
+        }
+        let task = Task {
+            defer { background.end() }
+            let png = await ClipImages.Converter.shared.png(from: data)
+            progress.cancel()
+            // 这期间又复制了别的：以后点的为准
+            guard !Task.isCancelled else { return }
+            imageCopy = nil
+            // 在别的 App 里复制过了，也不能盖掉
+            guard UIPasteboard.general.changeCount == changeCount else { return toast.dismissProgress() }
+            finishImageCopy(png)
+        }
+        imageCopy = (id, task, progress)
+    }
+
+    private func finishImageCopy(_ png: Data?) {
+        guard let png, UIImage(data: png) != nil else {
+            toast.show(String(localized: "Copymunk couldn't read that image."), symbol: "exclamationmark.triangle.fill", kind: .warning, long: true)
+            return
+        }
+        ClipboardWriter.write(png: png)
+        capture.markSeen()
+        toast.show(String(localized: "Copied"))
+        feedback(.success)
+    }
+
+    private func cancelImageCopy() {
+        imageCopy?.task.cancel()
+        // 它是另起的任务，不会跟着上面那个一起取消
+        imageCopy?.progress.cancel()
+        imageCopy = nil
+        toast.dismissProgress()
+    }
+
     func copyPlainText(_ item: ClipItem) {
+        guard confirmExists(item) else { return }
+        // 图片没有纯文本，照普通复制走，说的也是「已复制」
+        guard item.kind != .image else { return copyImage(item) }
+        cancelImageCopy()
         switch ClipboardWriter.writePlainText(item) {
         case .written:
             capture.markSeen()
             toast.show(String(localized: "Copied as plain text"))
             feedback(.success)
         case .unsupported:
-            toast.show(String(localized: "Mac only"), symbol: "desktopcomputer", kind: .info)
+            toast.show(String(localized: "Mac only"), symbol: "desktopcomputer", kind: .info, long: true)
         case .empty:
             break
         }
@@ -554,13 +696,22 @@ final class AppModel {
     /// 走 AppModel 而不是界面直接写 `UIPasteboard`，才能顺带 `markSeen()`——
     /// 少了这一步，下次回前台会把自己刚写进去的内容再存一遍。
     func copyAllAsPlainText(_ items: [ClipItem]) {
+        // 菜单开着时别的设备删掉的不能再读，见 `confirmExists`
+        let stored: Set<PersistentIdentifier>
+        do {
+            stored = Set(try modelContext.fetchIdentifiers(FetchDescriptor<ClipItem>()))
+        } catch {
+            return sayLibraryIsUnreadable(error)
+        }
         let text = items
+            .filter { stored.contains($0.persistentModelID) }
             .compactMap { item -> String? in
                 let body = (item.plainText ?? item.displayTitle).trimmingCharacters(in: .whitespacesAndNewlines)
                 return body.isEmpty ? nil : body
             }
             .joined(separator: "\n\n")
         guard !text.isEmpty else { return }
+        cancelImageCopy()
         UIPasteboard.general.string = text
         capture.markSeen()
         toast.show(String(localized: "Copied as plain text"))
@@ -568,8 +719,21 @@ final class AppModel {
     }
 
     func pin(_ item: ClipItem, to board: Pinboard) {
+        guard canSave(), confirmExists(item), confirmExists(board) else { return }
         item.pinboard = board
-        save()
+        guard save() else { return }
+        didPin(item)
+    }
+
+    /// 新建一个板并把条目放进去。一次保存：存不进去时不会留下一个空板
+    func pin(_ item: ClipItem, toNewPinboardNamed name: String) {
+        guard canSave(), confirmExists(item) else { return }
+        item.pinboard = insertPinboard(named: name)
+        guard save() else { return }
+        didPin(item)
+    }
+
+    private func didPin(_ item: ClipItem) {
         // 板名是索引关键词之一（见 `SpotlightIndexer.keywords`），归属一变就得重写那一条
         SpotlightIndexer.index(item)
         // 固定与否只在小尺寸小组件那一格（最新一条）的图钉上看得见，所以这次刷新多半画面不变。
@@ -582,29 +746,106 @@ final class AppModel {
 
     /// 右滑固定：没指定目标时进默认 Pinboard，没有默认就进第一个，一个都没有就现建一个。
     func pinToDefault(_ item: ClipItem) {
-        let board = defaultPinboard() ?? createPinboard(named: String(localized: "Pinboard"))
-        pin(item, to: board)
+        if let board = defaultPinboard() {
+            pin(item, to: board)
+        } else {
+            pin(item, toNewPinboardNamed: String(localized: "Pinboard"))
+        }
     }
 
     func unpin(_ item: ClipItem) {
+        guard canSave(), confirmExists(item) else { return }
         item.pinboard = nil
-        save()
+        guard save() else { return }
         SpotlightIndexer.index(item)
         refreshWidgets()
         toast.show(String(localized: "Unpinned"), symbol: "pin.slash")
     }
 
-    func delete(_ item: ClipItem) {
+    /// 返回这一条是不是没有了（本来就已经不在也算）。没删成时条目还在，提示也已经给过了
+    @discardableResult
+    func delete(_ item: ClipItem) -> Bool {
+        guard canSave() else { return false }
+        guard confirmExists(item) else { return true }
         // 标识符要在 delete 之前取：save 之后 `persistentModelID` 再也拿不回来，
         // 系统索引里那一条就成了孤儿，点开只剩一句「这条不在了」
         let id = item.persistentModelID
-        ImageMetadataCache.shared.invalidate(item)
+        let imageKey = ClipImages.key(for: item)
+        // 撤销要用的也得在 delete 之前抄好
+        let removed = RemovedClip(item, imageData: item.kind == .image ? ClipImages.readData(id, in: container) : nil)
         modelContext.delete(item)
-        save()
+        guard save() else { return false }
+        ClipImages.forget(imageKey)
         SpotlightIndexer.remove([id])
         refreshWidgets()
-        toast.show(String(localized: "Deleted"), symbol: "trash.fill")
+        // 这一条数据不全、找不回来时，前面还能撤销的几条照样留着
+        let restorable = removed.isRestorable ? RemovedClip.latest(removedClips + [removed]) : removedClips
+        if restorable.isEmpty {
+            toast.show(String(localized: "Deleted"), symbol: "trash.fill")
+        } else {
+            offerUndo(restorable)
+        }
         feedback(.success)
+        return true
+    }
+
+    // MARK: - 撤销删除
+
+    /// 刚删掉、还能撤销的。只在那条带「撤销」的提示还在的时候留着，提示一没就放掉：
+    /// 里面有整张图片，而且用户删掉的东西不该在内存里长留。总大小也有上限，见 `RemovedClip.latest`
+    @ObservationIgnored private var removedClips: [RemovedClip] = []
+
+    /// 提示还没消失又删了一条时，`clips` 是连同前面的一起，一次撤销全部找回。
+    /// 提示上写的是还能找回几条：大图删多了最早的几条已经放掉，还有没下载完就删的，都不能算进去
+    private func offerUndo(_ clips: [RemovedClip], failed: Bool = false) {
+        // 用插值而不是 `String(format:)`：各语言的单复数在目录里，插值才会按条数挑
+        let deleted = clips.count == 1 ? String(localized: "Deleted") : String(localized: "Deleted \(clips.count) clips")
+        toast.show(failed ? String(localized: "Couldn't save") : deleted,
+                   symbol: failed ? "exclamationmark.triangle.fill" : "trash.fill",
+                   kind: failed ? .warning : .success,
+                   action: .init(title: String(localized: "Undo")) { [weak self] in self?.undoDelete() },
+                   onEnd: { [weak self] in self?.removedClips = [] })
+        // 排在 show 后面：它会先给上一条收尾，把这里清空
+        removedClips = clips
+    }
+
+    /// 存进库里才算恢复。没存成就照实说，数据还留着，可以腾出空间再点一次
+    private func undoDelete() {
+        let clips = removedClips
+        guard !clips.isEmpty else { return }
+        do { try modelContext.prepareToSave() } catch { return offerUndo(clips, failed: true) }
+        let items: [ClipItem]
+        do {
+            items = try RemovedClip.restore(clips, into: modelContext)
+        } catch {
+            modelContext.undoUnsavedChanges()
+            offerUndo(clips, failed: true)
+            return
+        }
+        // 演示数据只在内存里，不往真实的设置里写
+        if !launch.useDemoData { CopyoAppGroup.noteRestored(items, in: modelContext) }
+        SpotlightIndexer.index(items)
+        refreshWidgets()
+        toast.show(String(localized: "Restored"), symbol: "arrow.uturn.backward.circle.fill")
+        feedback(.success)
+    }
+
+    /// 清空历史。只删没固定进 Pinboard 的条目，与 Mac 端「清空历史」的口径一致
+    func clearHistory() {
+        guard canSave() else { return }
+        let descriptor = FetchDescriptor<ClipItem>(predicate: #Predicate { $0.pinboard == nil })
+        guard let items = try? modelContext.fetch(descriptor) else { return sayNotSaved() }
+        // 标识符要在 delete 之前收好：save 之后 `persistentModelID` 取不回来，
+        // 系统索引里这一整批就成了点不开的孤儿，要等 30 天的过期兜底才消失
+        let indexed = items.map(\.persistentModelID)
+        let imageKeys = items.filter { $0.kind == .image }.map(ClipImages.key(for:))
+        for item in items { modelContext.delete(item) }
+        guard save() else { return }
+        imageKeys.forEach(ClipImages.forget)
+        SpotlightIndexer.remove(indexed)
+        // 清空多半是为了抹掉敏感内容，主屏上不能还留着它
+        refreshWidgets()
+        toast.show(String(localized: "History cleared"), symbol: "trash.fill")
     }
 
     func shareItems(for item: ClipItem) -> [Any] {
@@ -627,12 +868,43 @@ final class AppModel {
         return boards.first
     }
 
-    @discardableResult
-    func createPinboard(named name: String, iconName: String? = nil, colorHex: String? = nil) -> Pinboard {
+    /// 没存成时返回 nil，提示已经给过了
+    func createPinboard(named name: String, iconName: String? = nil, colorHex: String? = nil) -> Pinboard? {
+        guard canSave() else { return nil }
+        let board = insertPinboard(named: name, iconName: iconName, colorHex: colorHex)
+        guard save() else { return nil }
+        toast.show(String(localized: "Pinboard created"), symbol: "pin.fill")
+        return board
+    }
+
+    /// 改图标与颜色。这两样没有成功提示，改完当场就看得到
+    func setAppearance(of board: Pinboard, iconName: String? = nil, colorHex: String? = nil) {
+        guard canSave(), confirmExists(board) else { return }
+        if let iconName { board.iconName = iconName }
+        if let colorHex { board.colorHex = colorHex }
+        save()
+    }
+
+    func rename(_ board: Pinboard, to newName: String) {
+        guard canSave(), confirmExists(board) else { return }
+        let oldName = board.name
+        board.name = newName
+        guard save() else { return }
+        // 默认板设置按名字匹配，改名不跟着迁移的话这个板就悄悄不再是默认板了
+        if IOSSettings.defaultPinboardName == oldName {
+            IOSSettings.defaultPinboardName = newName
+        }
+        // 板名是 Spotlight 的索引关键词之一，改完要把这个板里的条目重新索引一遍——
+        // 不补的话系统搜索里搜旧板名照样能搜到这些条目、搜新板名反而搜不到，
+        // 而且要一直错到下一次整库续期（`SpotlightIndexer.refreshInterval`，两周）
+        SpotlightIndexer.index(board.items ?? [])
+        toast.show(String(localized: "Renamed"), symbol: "pencil")
+    }
+
+    private func insertPinboard(named name: String, iconName: String? = nil, colorHex: String? = nil) -> Pinboard {
         let nextIndex = (pinboards().map(\.sortIndex).max() ?? -1) + 1
         let board = Pinboard(name: name, sortIndex: nextIndex, iconName: iconName, colorHex: colorHex)
         modelContext.insert(board)
-        save()
         return board
     }
 
@@ -644,30 +916,39 @@ final class AppModel {
         presentsNewPinboard = true
     }
 
-    func delete(_ board: Pinboard) {
+    /// 返回有没有删成。没删成时板和里面的条目都原样还在
+    @discardableResult
+    func delete(_ board: Pinboard) -> Bool {
+        guard canSave(), confirmExists(board) else { return false }
         let id = board.persistentModelID
-        // 默认板设置存的是名字，删掉后不清就会匹配到别的同名板
-        if let name = IOSSettings.defaultPinboardName, name == board.name {
-            IOSSettings.defaultPinboardName = nil
-        }
+        let name = board.name
         // 关系是 nullify：删板不删条目，条目回到历史。
         // 所以这里**不能**把它们从索引里删掉，要反过来重索引一遍：索引里记着板名
         // （见 `SpotlightIndexer.keywords`），板没了那几条的关键词就是错的。
         // 名单要在删板之前收好，删完 `board.items` 就没了。
         let released = board.items ?? []
         modelContext.delete(board)
-        save()
+        guard save() else { return false }
+        // 默认板设置存的是名字，删掉后不清就会匹配到别的同名板
+        if name == IOSSettings.defaultPinboardName {
+            IOSSettings.defaultPinboardName = nil
+        }
         SpotlightIndexer.index(released)
         // 小组件那一份取的是「不带任何条件的最新 N 条」，固定与否本来就都在里面，
         // 而 nullify 既不删条目也不改 `createdAt`，所以**换不了人**。
         // 要刷是因为 `ClipSnapshot.isPinned` 变了——小尺寸上那枚图钉该没了。
         refreshWidgets()
-        // iPad 分栏：侧栏还选着这个板的话，detail 列会继续拿着一个已失效的模型对象重算 body，
-        // 读 name / items 时命中 SwiftData 的「model instance was invalidated」。复位到历史。
-        if sidebarSelection == .pinboard(id) {
-            sidebarSelection = .history(nil)
-            selectedTab = .history
-        }
+        leaveSidebarSelection(of: id)
+        toast.show(String(localized: "Pinboard deleted"), symbol: "trash.fill")
+        return true
+    }
+
+    /// iPad 分栏：侧栏还选着已经没了的板的话，detail 列会继续拿着一个已失效的模型对象重算 body，
+    /// 读 name / items 时命中 SwiftData 的「model instance was invalidated」。复位到历史。
+    private func leaveSidebarSelection(of id: PersistentIdentifier) {
+        guard sidebarSelection == .pinboard(id) else { return }
+        sidebarSelection = .history(nil)
+        selectedTab = .history
     }
 
     // MARK: - 设置
@@ -686,18 +967,28 @@ final class AppModel {
     /// 改小历史上限前要用户点头的那一问。上限要等点了头才写下，取消就等于什么都没发生
     struct HistoryLimitRequest: Equatable {
         let limit: Int
-        /// 会被删掉多少条（固定的不算）
+        /// 会被删掉多少条（固定的不算）。0 = 这台设备上还没有要删的，但其他设备上更早的内容会按新上限删
         let clipsToDelete: Int
     }
     private(set) var historyLimitRequest: HistoryLimitRequest?
     /// 确认框开着没有。与上面那一条分开：框收起的动画里标题还要用到条数，一起清掉会闪成「0 条」
     var asksAboutHistoryLimit = false
 
-    /// 用户在设置里选了一个上限：删不到东西就直接生效，删得到先问
+    /// 用户在设置里选了一个上限：现在就要删东西，或者改小之后会删到别的设备上的，先问
+    /// （`HistoryRetention.asksBeforeChanging`）。其他情况直接生效
     func requestHistoryLimit(_ limit: Int) {
         do {
-            let count = try ClipSaver.overflowCount(forLimit: limit, in: modelContext)
-            guard count == 0 else {
+            // 「不限」不用删东西，也要先过这一关：设置和历史在同一块盘上，盘满时设置同样写不进去，
+            // 界面上看着是「不限」，过几秒读回来还是旧上限，下一次保存照样删。
+            // 其他上限要先过这一关再数：没撤干净的清空还算着数，会数成 0 条，不问就往下删了
+            try modelContext.prepareToSave()
+            guard limit != HistoryRetention.unlimited else {
+                IOSSettings.historyLimit = limit
+                return
+            }
+            let count = try ClipSaver.overflowCount(forLimit: limit, restored: CopyoAppGroup.restoredClips, in: modelContext)
+            guard !HistoryRetention.asksBeforeChanging(to: limit, from: IOSSettings.historyLimit, clipsToDelete: count,
+                                                       deletionsReachOtherDevices: deletionsReachOtherDevices) else {
                 historyLimitRequest = HistoryLimitRequest(limit: limit, clipsToDelete: count)
                 asksAboutHistoryLimit = true
                 return
@@ -705,7 +996,7 @@ final class AppModel {
             applyHistoryLimit(limit)
         } catch {
             // 数不出会删几条就不能动手
-            toast.show(String(localized: "Couldn't save"), symbol: "exclamationmark.triangle.fill", kind: .warning)
+            sayNotSaved(error)
         }
     }
 
@@ -715,10 +1006,31 @@ final class AppModel {
         syncStatus.cloudKitActive || (IOSSettings.cloudSyncEnabled && CloudKitEntitlement.isPresent)
     }
 
+    /// 打开 iCloud 同步前要不要先问，要问的话返回用户选过的上限。
+    ///
+    /// 选过上限的设备一打开同步，下一次保存就会按这个上限清，其他设备上更早的内容也跟着没了。
+    /// 规则与 Mac 版 `HistoryLimit.confirmTurningOnICloud` 相同：没选过、选的是「不限」不问；
+    /// 这份构建没有 iCloud 权限时反正传不出去，也不问
+    static func limitToConfirmForSync(chosen: Int?) -> Int? {
+        guard let chosen, chosen > 0, CloudKitEntitlement.isPresent else { return nil }
+        return chosen
+    }
+
+    /// 会删东西的地方都要带上的那句：其他设备上也会一起删。传不出去时是 nil
+    var otherDevicesNote: String? {
+        guard deletionsReachOtherDevices else { return nil }
+        // 开关已经关了，但镜像要到重开才真的停。这时说「同步已开启」与眼前的开关对不上
+        guard IOSSettings.cloudSyncEnabled else {
+            return String(localized: "iCloud keeps syncing until you reopen Copymunk, so they will be deleted from your other devices too.")
+        }
+        return String(localized: "iCloud Sync is on, so they will be deleted from your other devices too.")
+    }
+
     /// 用户在确认框里点了删除。框开着的时候 iCloud 可能又同步进来一批，所以再数一次：
     /// 比框里写的多就用新的条数重新问，用户同意的不是这个数
     func confirmHistoryLimit(_ request: HistoryLimitRequest) {
-        if let count = try? ClipSaver.overflowCount(forLimit: request.limit, in: modelContext),
+        if (try? modelContext.prepareToSave()) != nil,
+           let count = try? ClipSaver.overflowCount(forLimit: request.limit, restored: CopyoAppGroup.restoredClips, in: modelContext),
            count <= request.clipsToDelete {
             return applyHistoryLimit(request.limit)
         }
@@ -730,13 +1042,14 @@ final class AppModel {
     }
 
     /// 立刻生效，不必等下一次采集。会删东西，界面走 `requestHistoryLimit(_:)`
-    func applyHistoryLimit(_ limit: Int) {
+    private func applyHistoryLimit(_ limit: Int) {
+        guard canSave() else { return }
         do {
-            SpotlightIndexer.remove(try ClipSaver.enforceHistoryLimit(limit, in: modelContext))
+            SpotlightIndexer.remove(try ClipSaver.enforceHistoryLimit(limit, restored: CopyoAppGroup.restoredClips, in: modelContext))
         } catch {
             // 没删成就不能把上限也改了：设置写着 100、库里还是 600 条
-            modelContext.rollback()
-            toast.show(String(localized: "Couldn't save"), symbol: "exclamationmark.triangle.fill", kind: .warning)
+            modelContext.undoUnsavedChanges()
+            sayNotSaved(error)
             return
         }
         IOSSettings.historyLimit = limit
@@ -745,11 +1058,25 @@ final class AppModel {
         // 发一次注定画面不变的刷新，白占 WidgetKit 每天那四五十次的配额。
     }
 
-    /// 设置页的系统搜索开关。
+    /// 拨 iCloud 同步开关。没存成就不改，提示已经给过。
+    ///
+    /// 设置和历史在同一块盘上，盘满时设置写不进文件，也不报错：界面上看着关了，
+    /// 下次打开又是开的，以为只留在这台设备上的内容会接着上传。所以先确认写得进去
+    @discardableResult
+    func setCloudSync(_ enabled: Bool) -> Bool {
+        guard canSave() else { return false }
+        IOSSettings.cloudSyncEnabled = enabled
+        return true
+    }
+
+    /// 设置页的系统搜索开关。没存成就不改，也不动索引，理由同 `setCloudSync(_:)`：
+    /// 清空了索引、开关却没关上的话，下次打开又会把整个历史写回去。
     ///
     /// 开 → 把现有历史整库写进索引（对账那条路自己会判断出「账本是空的，该整库重建」）；
     /// 关 → **立刻**清空索引。「以后不再加」不等于「现在看不到」，用户按下这一下要的是后者。
-    func applySpotlightIndexing(_ enabled: Bool) {
+    func setSpotlightIndexing(_ enabled: Bool) {
+        guard canSave() else { return }
+        IOSSettings.spotlightIndexingEnabled = enabled
         spotlightTask?.cancel()
         spotlightTask = nil
         // 演示 / 截图模式一律不碰真实索引（`SpotlightIndexer.isSuspended` 也挡了一道，
@@ -793,19 +1120,18 @@ final class AppModel {
         pendingDetailItemID = id
     }
 
-    /// 按标识符取回条目。取不到就是真的没有了（已删除，或换过 store 文件）。
+    /// 按标识符取回条目。nil 就是真的没有了（已删除，或换过 store 文件）；库读不出来时抛错，不能当成没有。
     ///
     /// **不能用 `modelContext.model(for:)`**：它返回的是非可选值，条目已删时给的是一个失效实例
     /// 而不是 nil，详情页一读属性就撞上 SwiftData 的「model instance was invalidated」——
     /// `SplitDetailColumn` 对 Pinboard 记的是同一条教训。
-    func clip(with id: PersistentIdentifier) -> ClipItem? {
+    func clip(with id: PersistentIdentifier) throws -> ClipItem? {
         var descriptor = FetchDescriptor<ClipItem>(predicate: #Predicate { $0.persistentModelID == id })
         descriptor.fetchLimit = 1
-        if let match = try? modelContext.fetch(descriptor).first { return match }
+        if let match = try modelContext.fetch(descriptor).first { return match }
         // 兜底整库扫一遍：按标识符建的 predicate 一旦翻译不出来就是「一条都不匹配」，
         // 静默退化成「这条不见了」。这一支只在上面没命中时才跑，而没命中本来就是少数情况。
-        let all = (try? modelContext.fetch(FetchDescriptor<ClipItem>())) ?? []
-        return all.first { $0.persistentModelID == id }
+        return try modelContext.fetch(FetchDescriptor<ClipItem>()).first { $0.persistentModelID == id }
     }
 
     // MARK: - 主屏小组件
@@ -917,12 +1243,56 @@ final class AppModel {
         }
     }
 
-    private func save() {
+    /// 存盘。没存成就把这次的改动全部撤掉再提示，返回 false：调用方必须就此打住，不能再报成功。
+    /// 不撤的话界面上已经是改过的样子，而主上下文会自动保存——等故障过去，
+    /// 刚说过「没存成」的删除反而悄悄生效
+    @discardableResult
+    private func save() -> Bool {
         do {
             try modelContext.save()
+            return true
         } catch {
-            toast.show(String(localized: "Couldn't save"), symbol: "exclamationmark.triangle.fill", kind: .warning)
+            modelContext.undoUnsavedChanges()
+            sayNotSaved(error)
+            return false
         }
+    }
+
+    /// 要改库里的东西，先过这一关，不行就提示并返回 false。必须排在最前面，
+    /// 见 `ModelContext.prepareToSave()`
+    private func canSave() -> Bool {
+        do {
+            // 历史打不开时用的是内存库，看不出空间满没满
+            if isLibraryUnavailable, isDiskFull { throw CocoaError(.fileWriteOutOfSpace) }
+            try modelContext.prepareToSave()
+            return true
+        } catch {
+            sayNotSaved(error)
+            return false
+        }
+    }
+
+    private func sayNotSaved(_ error: Error? = nil) {
+        let full = (error as? CocoaError)?.code == .fileWriteOutOfSpace || isDiskFull
+        toast.show(full ? Self.outOfStorage : Self.notSaved,
+                   symbol: "exclamationmark.triangle.fill", kind: .warning, long: true)
+    }
+
+    /// 现在盘上还写不写得下。上面的 `isStorageFull` 是库打不开那一刻记下的
+    private var isDiskFull: Bool {
+        guard isLibraryUnavailable else { return (try? CopyoStore.ensureNotFull(for: modelContext)) == nil }
+        // 要去真正的库旁边试。空间满到连库的目录都建不出来时没有它的位置，就在共享容器里试
+        let shared = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: CopyoStore.appGroupIdentifier)
+        guard let url = brokenStoreURL ?? shared?.appendingPathComponent(CopyoStore.storeName) else { return false }
+        return CopyoStore.isStorageFull(at: url)
+    }
+
+    /// 看不到轻提示的地方（引导页盖在上面）自己写出来的那句
+    var notSavedReason: String { isDiskFull ? Self.outOfStorage : Self.notSaved }
+
+    private static var notSaved: String { String(localized: "Couldn't save") }
+    private static var outOfStorage: String {
+        String(localized: "This device is out of storage. Free up some space, then try again.")
     }
 
     private func feedback(_ type: UINotificationFeedbackGenerator.FeedbackType) {

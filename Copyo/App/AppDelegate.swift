@@ -20,6 +20,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 这次启动解析出来的数据库位置。defaultStoreURL() 会建目录、还会跑一次旧库搬迁，
     /// 不适合在「删除所有数据」的对话框里反复调用，所以启动时存下来。
     private(set) var storeURL: URL?
+    let cloudSyncHealth = CloudSyncHealth()
+    /// 这次启动清没清「删除所有数据」留下的库文件
+    private var scrubOutcome = StoreScrub.Outcome.notNeeded
     /// 磁盘上的历史打不开，container 只是撑住界面的空内存库。这期间不记录、不同步，
     /// 面板、菜单栏和设置里凡是会动到历史的地方都改为说明这件事。演示模式不算
     private(set) var storeUnavailable = false
@@ -60,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // 上一次启动留下的 iCloud 错误到此为止，这一轮的真实结果在下面重新记录；
             // 不清的话用户换回 iCloud 时会看到一条早就修好的旧错误
             CloudSyncStatus.clearErrors()
+            cloudSyncHealth.start()
         }
 
         do {
@@ -122,14 +126,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // 「删除所有数据」会让应用自己退出再起来。LSUIElement 没有 Dock 图标也没有窗口，
         // 不给一句交代的话用户只看到菜单栏图标消失又出现，会以为崩了、然后再按一次。
-        if !demo && UserDefaults.standard.bool(forKey: DataEraser.justErasedKey) {
-            UserDefaults.standard.set(false, forKey: DataEraser.justErasedKey)
-            let done = NSAlert()
+        // 每次删除最多说一次，说哪句看清库的结果（见 ScrubRequest.Notice）：历史里已经有新内容时不能说都删了
+        if !demo { announceEraseIfOwed() }
+    }
+
+    /// - Returns: 用户是不是点了「在访达中显示」。那时焦点归访达
+    @discardableResult
+    func announceEraseIfOwed() -> Bool {
+        guard let notice = DataEraser.scrubRequest.takeNotice(after: scrubOutcome, historyOpened: !storeUnavailable) else { return false }
+        let finishesLater = String(localized: "Quit Copymunk from the menu bar icon and open it again — it finishes clearing the database file on the next launch.")
+        let done = NSAlert()
+        var details: [String?] = []
+        var nothingLeft = true
+        switch notice {
+        case .everythingDeleted:
             done.messageText = String(localized: "Everything on this Mac was deleted.")
-            // 重启之前同步文件夹删得怎么样，和不重启时当场说的是同一句
-            done.informativeText = Self.eraseNote(DataEraser.takeSyncFolderResult()) ?? ""
-            runEraseResult(done)
+        case .everythingDeletedFileRemains:
+            done.messageText = String(localized: "Everything on this Mac was deleted.")
+            details = [finishesLater]
+        case .newerClipsKept:
+            done.messageText = String(localized: "Copymunk finished clearing the database file. Clips you saved after deleting are kept.")
+            nothingLeft = false
+        case .leftoversRemain:
+            done.messageText = String(localized: "Copymunk couldn’t finish clearing the database file.")
+            details = [String(localized: "Clips you saved after deleting are all still here. Free up some space on this Mac, then quit Copymunk from the menu bar icon and open it again to finish.")]
+            nothingLeft = false
         }
+        // 重启之前同步文件夹删得怎么样，和不重启时当场说的是同一句
+        details.append(Self.eraseNote(DataEraser.takeSyncFolderResult()))
+        done.informativeText = details.compactMap { $0 }.joinedSentences()
+        return runEraseResult(done, nothingElseLeft: nothingLeft)
     }
 
     // MARK: - 数据库与依赖它的服务
@@ -141,11 +167,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 「删除所有数据」的收尾：SQLite 不会把释放的页清零，行删掉了正文还能从文件里
         // 捞出来（实测 400 条擦除后还剩 83 条可读，-wal 里另有 240 条）。容器一建起来
         // 就没有关闭的 API，所以只能趁现在、在 makeContainer 之前把库文件整个删掉重建。
-        // 先清标记再动文件：万一删到一半出事，下次启动不会卡在同一步上反复重来。
-        if UserDefaults.standard.bool(forKey: DataEraser.pendingScrubKey) {
-            UserDefaults.standard.set(false, forKey: DataEraser.pendingScrubKey)
-            CopyoStore.destroyStore(at: storeURL)
-        }
+        // 重试打开历史时也会走到这里，那时没有要删的，不能盖掉启动时的结果
+        let scrubbed = DataEraser.scrubIfRequested(storeAt: storeURL)
+        if scrubbed != .notNeeded { scrubOutcome = scrubbed }
         // 没有 iCloud entitlement 时 SwiftData 照样能建出 CloudKit 容器，只是一个字节都传不出去，
         // 下面的 catch 永远抓不到，所以必须自己先判一次并把原因写给设置页。
         let wantsCloudKit = syncMode == .icloud && CloudSyncStatus.hasCloudKitEntitlement
@@ -185,6 +209,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 历史打不开之后再试一次。成功就把界面和服务整套换到真正的历史上，不用重启 App
     func reopenStore() -> Bool {
+        // 说明框能叠着弹，后点的那个「重试」不能把正在用的库再清一遍，也不能再建一份容器
+        guard storeUnavailable else { return true }
         CloudSyncStatus.clearErrors()
         guard let opened = try? openStore(syncMode: SyncMode.current) else {
             checkStorage()
@@ -236,6 +262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // 按 Apple 文档（Syncing a Core Data store with CloudKit），下行数据由系统
             // 在后台完成，应用不需要把 didReceiveRemoteNotification 转发给容器。
             NSApplication.shared.registerForRemoteNotifications()
+            cloudSyncHealth.accountMayHaveChanged()
             observeRemoteChangesForLegacyColors()
         } else {
             // 这次会话不镜像到 CloudKit，就不该继续挂着推送注册。隐私政策里把 iCloud
@@ -626,10 +653,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.informativeText = HistoryClearing.failureReason(result.error)
         case .cloudWipePending:
             alert.messageText = String(localized: "Everything on this Mac was deleted.")
-            alert.informativeText = String(localized: "Copymunk is sending the deletion to your iCloud private database. Keep Copymunk open and signed in to iCloud. Copymunk cannot tell you when this has finished.")
+            alert.informativeText = DataEraser.sendingNote
         case .icloudCopyRemains:
             alert.messageText = String(localized: "Everything on this Mac was deleted.")
-            alert.informativeText = String(localized: "The copy in your iCloud private database was not touched, because iCloud sync is off. Set Sync to iCloud, reopen Copymunk and delete again to remove it too.")
+            alert.informativeText = [String(localized: "The copy in your iCloud private database was not touched, because iCloud sync is off."), DataEraser.howToClearICloud].joinedSentences()
         case .relaunchFailed:
             alert.messageText = String(localized: "Everything on this Mac was deleted.")
             alert.informativeText = String(localized: "Quit Copymunk from the menu bar icon and open it again — it finishes clearing the database file on the next launch.")
@@ -659,16 +686,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// 说删除的结果。旧历史的备份有没删掉的，就不能说「都删了」：换掉标题，列出还剩哪些
+    /// - Parameter nothingElseLeft: 删除之后没存过东西，才能说「其他内容都删了」
     /// - Returns: 用户是不是点了「在访达中显示」。那时焦点归访达
     @discardableResult
-    private func runEraseResult(_ alert: NSAlert) -> Bool {
-        let left = DataEraser.backups
+    private func runEraseResult(_ alert: NSAlert, nothingElseLeft: Bool = true) -> Bool {
+        let left = DataEraser.backupsLeft
         if !left.isEmpty {
+            // 标题要换掉。原来那句说的是清理成没成、之后存的还在不在，不能丢，挪到正文里
+            let onlyOldHistoryLeft = nothingElseLeft && DataEraser.scrubRequest.knowsBackupsLeft
+            let result = onlyOldHistoryLeft ? "" : alert.messageText
             alert.alertStyle = .critical
             alert.messageText = String(localized: "Some history backups were not deleted")
             let paths = left.map { ($0.path as NSString).abbreviatingWithTildeInPath }.joined(separator: "\n")
-            let note = String(localized: "Everything else on this Mac was deleted. These backups still contain your old history, so delete them yourself in Finder:\n\(paths)")
-            alert.informativeText = [note, alert.informativeText].filter { !$0.isEmpty }.joined(separator: "\n\n")
+            let note = onlyOldHistoryLeft
+                ? String(localized: "Everything else on this Mac was deleted. These backups still contain your old history, so delete them yourself in Finder:\n\(paths)")
+                : String(localized: "These backups may still contain your old history. Decide for yourself whether to delete them:\n\(paths)")
+            let details = [result, alert.informativeText].filter { !$0.isEmpty }.joinedSentences()
+            alert.informativeText = (onlyOldHistoryLeft ? [note, details] : [details, note])
+                .filter { !$0.isEmpty }.joined(separator: "\n\n")
             alert.addButton(withTitle: String(localized: "Got It"))
             alert.addButton(withTitle: String(localized: "Show in Finder"))
         }
@@ -683,7 +718,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !storeUnavailable else { return explainStoreUnavailable() }
         let alert = NSAlert()
         alert.messageText = String(localized: "Finish erasing this Mac?")
-        alert.informativeText = String(localized: "Copymunk restarts and clears the database file, so the entries you deleted cannot be recovered from this Mac. Anything the deletion has not reached in your iCloud private database stays there and will come back to this Mac.")
+        alert.informativeText = String(localized: "Copymunk restarts and clears the database file. Clips you saved after deleting are kept. Anything the deletion has not reached in your iCloud private database stays there and will come back to this Mac.")
         alert.alertStyle = .critical
         alert.addButton(withTitle: String(localized: "Restart Copymunk"))
         alert.addButton(withTitle: String(localized: "Cancel"))

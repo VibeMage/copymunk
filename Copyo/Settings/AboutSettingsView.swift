@@ -32,7 +32,8 @@ struct AboutView: View {
                     .foregroundStyle(CopyoTheme.label)
                     .padding(.top, 4)
                 // 两句是对外承诺（design-spec §04c：改动需同步改隐私说明）
-                VStack(spacing: 0) {
+                // 段间距要比行距大：译文长的语言两段各占好几行，不然看着是一整段
+                VStack(spacing: 10) {
                     if hotkeyWorks {
                         Text("Everything you’ve copied is here. Press \(hotkeyDisplay) to get it back anytime.")
                     } else {
