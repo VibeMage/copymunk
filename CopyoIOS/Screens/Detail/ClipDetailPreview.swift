@@ -11,7 +11,8 @@ struct ClipDetailPreview: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// 去过色的富文本。解码很贵，只在换条目、或这条被原地改过之后重做，见 `decodeRichText()`
-    @State private var richText: AttributedString?
+    /// 长的切成几块，见 `ChunkedText`；短的只有一块
+    @State private var richText: [AttributedString]?
 
     /// 「在 Safari 打开」胶囊：14pt 字与 30pt 高都不在系统样式表上，按 subheadline 缩
     @ScaledMetric(relativeTo: .subheadline) private var openLinkFontSize: CGFloat = 14
@@ -104,7 +105,12 @@ struct ClipDetailPreview: View {
     private var richTextContent: some View {
         Group {
             if let richText {
-                Text(richText)
+                LazyVStack(alignment: .leading, spacing: ChunkedText.defaultLineSpacing) {
+                    ForEach(richText.indices, id: \.self) { index in
+                        Text(richText[index])
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
             } else {
                 // 解不出来、以及解码还没跑完的第一帧，都退回纯文本：内容一模一样，只是还没上样式。
                 // 这里不能留空——留空的话「打开详情先看到一片空白」比看到没样式的正文更像坏了
@@ -148,7 +154,7 @@ struct ClipDetailPreview: View {
             attributed[range].foregroundColor = nil
             attributed[range].backgroundColor = nil
         }
-        richText = attributed
+        richText = ChunkedText.split(attributed)
     }
 
     private var linkContent: some View {
@@ -360,32 +366,72 @@ struct ChunkedText: View {
             // 短内容就白付了这笔钱。`utf8.count` 是现成的，而且只会比字符数大——
             // 宁可多切一篇 CJK 长文。过了门槛之后 `split` 本来就要整串走一趟，
             // 所以这道门槛省的是**短内容**那一次，不是长内容那一次
-            value = text.utf8.count > ChunkedText.chunkingThreshold ? ChunkedText.split(text) : nil
+            value = text.utf8.count > ChunkedText.chunkingThreshold
+                ? ChunkedText.ranges(in: text).enumerated().map { Chunk(id: $0.offset, text: String(text[$0.element])) }
+                : nil
             return value
         }
     }
 
-    /// 按行边界切块。**不能**直接 `prefix(4000)` 硬切：切在一行中间，后半块会从行首重新排版，
-    /// 折行位置和原文对不上；更糟的是可能把一个字形簇（emoji、组合字）劈成两半。
+    /// 每一块在原文里的范围。优先切在行与行之间，那个换行符不算进任何一块：两块本来就上下排。
     ///
-    /// 单独一行就超过一块的（压成一行的 JSON、minify 过的代码）原样留成一块——
-    /// 要切开它只能切进行内，正是上面要避开的事。这类内容仍然会整行排版，是已知的剩余情况。
-    private static func split(_ text: String) -> [Chunk] {
-        var chunks: [Chunk] = []
-        var pending: [Substring] = []
+    /// 单独一行就超过一块的（压成一行的 JSON、不分段的长文）只能切进行内，接缝那一行会提前折行。
+    /// 不切不行：一段文字画出来太高，系统会整段留白，什么都看不到
+    private static func ranges(in text: String) -> [Range<String.Index>] {
+        var ranges: [Range<String.Index>] = []
+        var pending: Range<String.Index>?
         var pendingCount = 0
-        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            if !pending.isEmpty, pendingCount + line.count > chunkSize {
-                chunks.append(Chunk(id: chunks.count, text: pending.joined(separator: "\n")))
-                pending = []
-                pendingCount = 0
-            }
-            pending.append(line)
-            // +1 是被 split 吃掉的那个换行符
-            pendingCount += line.count + 1
+        func flush() {
+            if let pending { ranges.append(pending) }
+            pending = nil
+            pendingCount = 0
         }
-        if !pending.isEmpty {
-            chunks.append(Chunk(id: chunks.count, text: pending.joined(separator: "\n")))
+        // 不能只认 "\n"：Windows 的 "\r\n" 在 Swift 里是一个字符，富文本里的软换行是 U+2028，都切不开
+        for line in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+            let count = line.count
+            if pendingCount + count > chunkSize { flush() }
+            if count > chunkSize * 2 {
+                ranges += pieces(of: line)
+            } else {
+                pending = (pending?.lowerBound ?? line.startIndex)..<line.endIndex
+                // +1 是被 split 吃掉的那个换行符
+                pendingCount += count + 1
+            }
+        }
+        flush()
+        return ranges
+    }
+
+    /// 把一整行切开。尽量切在空白或标点后面，附近找不到就按字数切；按 `Character` 走，不会劈开 emoji
+    private static func pieces(of line: Substring) -> [Range<String.Index>] {
+        var pieces: [Range<String.Index>] = []
+        var start = line.startIndex
+        while let limit = line.index(start, offsetBy: chunkSize, limitedBy: line.endIndex), limit < line.endIndex {
+            let nearby = line[line.index(limit, offsetBy: -200)..<limit]
+            let cut = nearby.lastIndex { $0.isWhitespace || $0.isPunctuation }.map(line.index(after:)) ?? limit
+            pieces.append(start..<cut)
+            start = cut
+        }
+        if start < line.endIndex { pieces.append(start..<line.endIndex) }
+        return pieces
+    }
+
+    /// 带格式的正文，切法与纯文本相同
+    static func split(_ text: AttributedString) -> [AttributedString] {
+        let plain = String(text.characters)
+        guard plain.utf8.count > chunkingThreshold else { return [text] }
+        var chunks: [AttributedString] = []
+        // 两边的字符一一对应，挨着往后数，整串只走一遍。按 Unicode 标量数，不受字怎么合并影响
+        var seen = plain.startIndex
+        var position = text.startIndex
+        func advance(to index: String.Index) -> AttributedString.Index {
+            position = text.unicodeScalars.index(position, offsetBy: plain.unicodeScalars.distance(from: seen, to: index))
+            seen = index
+            return position
+        }
+        for range in ranges(in: plain) {
+            let start = advance(to: range.lowerBound)
+            chunks.append(AttributedString(text[start..<advance(to: range.upperBound)]))
         }
         return chunks
     }
