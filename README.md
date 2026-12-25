@@ -80,9 +80,9 @@ To update, drag a newer DMG's app over the old one; your history in `~/Library/A
 - **Filters and Pinboards**: filter by All / Text / Link / Image / Color / File; pin the clips you use often into groups of your own; history-limit cleanup never touches them
 - **Source app badge**: each card shows a kind badge, the source app's icon and “source · time”; color clips are tinted with the color itself
 - **Drag and drop**: drag a card straight out into any app
-- **Privacy**: content that password managers and the like mark as Concealed/Transient is skipped automatically; you can also pick apps in Settings that are never recorded
-- **Sync (optional, pick one of three)**: Off / Folder / iCloud. The folder option writes your 500 most recent clips and your Pinboards out as snapshots into iCloud Drive
-  or any directory all of your devices can read and write (a company NAS, another cloud-sync folder, and so on), and **does not propagate deletions** — an entry you delete on one Mac
+- **Privacy**: content that password managers and the like mark as Concealed/Transient is skipped automatically; you can also choose apps for Copymunk to ignore in Settings
+- **Sync (optional, pick one of three)**: Off / Folder / iCloud. The folder option works between Macs: it writes your 500 most recent clips and your Pinboards out as snapshots into iCloud Drive
+  or any directory all of your Macs can read and write (a company NAS, another cloud-sync folder, and so on), and **does not propagate deletions** — an entry you delete on one Mac
   stays on your other Macs. The iCloud option syncs through your own iCloud private database, where additions, edits and deletions all take effect, so **a deletion disappears from every device at once**.
   Either way the data only ever passes through storage you own. Sync is off by default, so Copymunk can stay completely offline in a corporate environment
 - **Custom shortcut**: `⇧⌘V` by default; record your own in Settings (it needs at least one of `⌘`, `⌥` or `⌃`)

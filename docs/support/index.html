@@ -303,7 +303,7 @@
         </details>
         <details>
           <summary>Where is my data stored? Does anything leave my Mac?</summary>
-          <p>Everything stays on your Mac: the App Store version keeps its data in <code>~/Library/Containers/dev.vibemage.Copyo/</code>, the direct-download version in <code>~/Library/Application Support/Copyo/</code>. Copymunk has no analytics, no crash reporting and no servers of its own. See the <a href="../privacy/">privacy policy</a>.</p>
+          <p>Your history is stored on your Mac, and nothing leaves it unless you turn on sync. The App Store version keeps its data in <code>~/Library/Containers/dev.vibemage.Copyo/</code>, the direct-download version in <code>~/Library/Application Support/Copyo/</code>. Copymunk has no analytics, no crash reporting and no servers of its own. See the <a href="../privacy/">privacy policy</a>.</p>
         </details>
         <details>
           <summary>How does sync between my Macs work?</summary>
@@ -311,7 +311,7 @@
         </details>
         <details>
           <summary>Something I copied doesn't appear in the history.</summary>
-          <p>Content that apps mark as concealed or transient (passwords from password managers, for example) is skipped on purpose and never recorded.</p>
+          <p>Content that apps mark as concealed or transient (passwords from password managers, for example) is skipped on purpose. Copymunk also ignores copies made in the apps listed under Settings → History → Don’t Record These Apps. Version 1.3 can still record something in two cases: the app adds its concealed mark a moment late, or you switch to another app right after copying from an app on that list.</p>
         </details>
         <details>
           <summary>How do I delete items or clear the history?</summary>
@@ -321,7 +321,7 @@
           <summary>How do I uninstall Copymunk completely?</summary>
           <ol>
             <li>Quit Copymunk (right-click the menu bar icon → Quit Copymunk).</li>
-            <li>Move Copymunk to the Trash (or delete it from Launchpad for the App Store version).</li>
+            <li>Move Copymunk to the Trash.</li>
             <li>Delete the data folder listed above if you want the history removed too.</li>
           </ol>
         </details>
@@ -439,7 +439,7 @@
         </details>
         <details>
           <summary>数据存在哪里？会上传吗？</summary>
-          <p>全部保存在本机：App Store 版在 <code>~/Library/Containers/dev.vibemage.Copyo/</code>，直接下载版在 <code>~/Library/Application Support/Copyo/</code>。Copymunk 没有统计分析、没有崩溃上报，也没有自己的服务器。详见<a href="../privacy/">隐私政策</a>。</p>
+          <p>历史保存在本机，不开启同步就不会离开这台 Mac。App Store 版在 <code>~/Library/Containers/dev.vibemage.Copyo/</code>，直接下载版在 <code>~/Library/Application Support/Copyo/</code>。Copymunk 没有统计分析、没有崩溃上报，也没有自己的服务器。详见<a href="../privacy/">隐私政策</a>。</p>
         </details>
         <details>
           <summary>多台 Mac 之间怎么同步？</summary>
@@ -447,7 +447,7 @@
         </details>
         <details>
           <summary>有些复制的内容没有出现在历史里。</summary>
-          <p>被应用标记为隐藏或临时的内容（例如密码管理器里的密码）会被有意跳过，永远不会记录。</p>
+          <p>被应用标记为隐藏或临时的内容（例如密码管理器里的密码）会自动跳过。在 设置 → 历史 →「不记录这些 App」里列出的 App，Copymunk 也会忽略；但在 1.3 版里，有两种情况仍可能被记下：应用晚一步才标记为隐藏；或者从名单里的 App 复制后，马上切到别的 App。</p>
         </details>
         <details>
           <summary>怎么删除条目或清空历史？</summary>
@@ -457,7 +457,7 @@
           <summary>怎么彻底卸载 Copymunk？</summary>
           <ol>
             <li>退出 Copymunk（右键菜单栏图标 → 退出 Copymunk）。</li>
-            <li>把 Copymunk 移到废纸篓（App Store 版可在启动台中删除）。</li>
+            <li>把 Copymunk 移到废纸篓。</li>
             <li>若也要删除历史记录，删除上面列出的数据目录。</li>
           </ol>
         </details>

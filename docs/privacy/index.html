@@ -173,7 +173,7 @@
       <div class="card-body">
         <ul>
           <li><strong>Clipboard history</strong> is stored on your Mac. <strong>Syncing is off by default</strong>, and with it off nothing leaves your Mac.</li>
-          <li><strong>Concealed content</strong> — what password managers and similar apps mark as concealed, transient or auto-generated — is never recorded. You can also list apps to ignore by bundle ID.</li>
+          <li><strong>Concealed content</strong> — what password managers and similar apps mark as concealed, transient or auto-generated — is skipped. You can also choose apps for Copymunk to ignore in Settings.</li>
           <li><strong>Copied files</strong> are recorded as file paths only. Their contents are never copied into Copymunk's database and are never synced.</li>
           <li><strong>Recording a global shortcut</strong>: only while you are recording a new shortcut in Settings, and only while Copymunk is the frontmost app, Copymunk checks about every 20 ms which keys are held down, so it can tell you when macOS or another app has taken the combination you pressed. Each check reads whether each key is up or down, but only a key pressed while ⌘, ⌥ or ⌃ is held is ever acted on; the rest are ignored. It keeps nothing and stops as soon as recording ends (if you switch away mid-recording, it checks once more as you leave, then stops). Copymunk does not ask for Input Monitoring or Accessibility access. At any other time it receives only what any app receives: the keys you type into its own windows and the press of its own global shortcut.</li>
           <li><strong>Optional sync — you pick one of two, or neither:</strong>
@@ -230,7 +230,7 @@
       <div class="card-body">
         <ul>
           <li><strong>剪贴板历史</strong>保存在你的 Mac 上。<strong>同步默认关闭</strong>，关闭时不会有任何数据离开本机。</li>
-          <li>密码管理器一类应用标记为隐藏、临时或自动生成的内容<strong>从不记录</strong>；你还可以按 Bundle ID 指定要忽略的应用。</li>
+          <li>密码管理器一类应用标记为隐藏、临时或自动生成的内容<strong>会自动跳过</strong>；你还可以在设置里选择要忽略的应用。</li>
           <li><strong>复制的文件</strong>只记录路径，文件内容不会进入 Copymunk 的数据库，也不会被同步。</li>
           <li><strong>录制全局快捷键</strong>：只有在设置里录制新快捷键、并且 Copymunk 在最前面时，Copymunk 才会约每 20 毫秒查看一次哪些键正被按着，用来提醒你刚按的组合已被 macOS 或别的 App 占用。每次查看的是每个键是否按下，但只有在按着 ⌘、⌥ 或 ⌃ 时按下的键才会被拿来判断，其余的一概不理。它不保存任何内容，录制一结束就停止（录制中途切到别处时，会在切走的那一刻再查看一次，随即停止）。Copymunk 不申请「输入监控」或「辅助功能」权限；其他任何时候，它和任何 App 一样，只接收你在它自己窗口里按的键，以及它自己的全局快捷键被按下。</li>
           <li><strong>可选的同步——两种任选其一，也可以都不开：</strong>

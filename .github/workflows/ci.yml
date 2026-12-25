@@ -50,11 +50,12 @@ jobs:
         run: |
           xcodebuild -version
           swift --version
-          # 工程 objectVersion=77 + PBXFileSystemSynchronizedRootGroup，Xcode 15 连打开都打不开。
+          # 工程 objectVersion=77 + PBXFileSystemSynchronizedRootGroup，低于 16 的 Xcode 连打开都打不开，这里只拦这种；
+          # 编译要的是 Xcode 26 或更高版本（见 README）。
           # 要炸就炸在第一步，不要等编译了十分钟才报一堆看不懂的解析错误。
           major=$(xcodebuild -version | sed -n '1s/Xcode \([0-9]*\).*/\1/p')
           if [ -z "$major" ] || [ "$major" -lt 16 ]; then
-            echo "::error::需要 Xcode 16+，当前镜像是 $(xcodebuild -version | head -1)"
+            echo "::error::需要 Xcode 26 或更高版本，当前镜像是 $(xcodebuild -version | head -1)"
             exit 1
           fi
 

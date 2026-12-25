@@ -630,7 +630,7 @@ App 信息页显示「**该开发者已表明是此 App 的交易商**」。选�
 
 ## 二十一、CloudKit schema 已部署到 Production（2026-09-20）
 
-容器 `iCloud.dev.vibemage.Copyo` 的 schema 已部署：`CD_ClipItem`（22 字段）与
+容器 `iCloud.dev.vibemage.Copyo` 的 schema 已部署：`CD_ClipItem`（23 字段，2026-12-24 补了 `CD_plainText_ckAsset`，见下）与
 `CD_Pinboard`（12 字段），含 34 + 16 个索引。Production 环境逐字段核验通过。
 
 ### 做法
@@ -673,7 +673,10 @@ asset 变体全部逼出来。**最终部署的 Production schema 含：**
 CD_filePaths BYTES + CD_filePaths_ckAsset ASSET
 CD_imageData BYTES + CD_imageData_ckAsset ASSET
 CD_rtfData   BYTES + CD_rtfData_ckAsset   ASSET
+CD_plainText STRING + CD_plainText_ckAsset ASSET
 ```
+
+> **2026-12-24 补上的一列。** 当初的种子记录只把二进制属性撑大，没有想到**很长的字符串**也会走 asset：纯文字超过约 1 MB 时写 `CD_plainText_ckAsset`，而 Production 里没有这一列，那一条就传不上去。已在 Development 加上、部署到 Production，并逐字段核对：只多出这一列。以后加新的同步属性，文字和二进制都要把 `_ckAsset` 那一份一起逼出来；Production 只能加不能删。
 
 **以后给模型加任何二进制属性，都必须在部署前用一大一小两条记录各写一次**，否则
 Production 会缺 asset 字段。
@@ -1560,3 +1563,14 @@ Mac 1.2.2 (5) 与 iOS 1.1.1 (14) 都已上架（`READY_FOR_SALE`）。这一版�
 截图（Mac 各 5 张，iOS 6.5 英寸 6 张 + iPad 4 张）与 Mac 预览全部 `COMPLETE`；备注里的 Copyo 只剩容器 ID。
 维护者要求「没有问题后提审」，用一次性脚本为两个平台各建一个 reviewSubmission、挂版本、提交，状态均为 `WAITING_FOR_REVIEW`。
 `asc.rb` 仍不提供提交命令。
+
+## 三十四、Mac 1.3.1 (7)：德语和繁体中文启动闪退（2026-12-24 提审）
+
+- **为什么单独发**：1.3 在界面为德语或繁体中文、历史为空时，启动后几秒就闪退（刚装好就是这样）。面板建窗时大小是 0，由系统按内容撑，这两种语言「历史为空」那一屏的宽度来回变，排版停不下来。修复：建窗时给真实大小，不让系统按内容改。
+- **怎么来的**：从 1.3 的提交起只搬这一处修复，构建号 7；同样的修复已随 PR 5 进 `main`。分支和标签 `v1.3.1`。
+- **出包**：两份都在本机打。App Store 的 pkg 走 `build-appstore.sh`，直接下载版走 `build-release.sh`，签名并公证；归档在 `~/Library/Developer/Xcode/Archives/2026-12-24/`。
+- **验证**：正式包和 1.3 并排跑，1.3 照旧闪退，1.3.1 正常；18 种语言 × 两种宽度 × 有没有内容共 72 组；界面和 1.3 逐点比过，只有「关于」里的版本号不同。
+- **ASC**：描述、关键词、截图、视频和网址沿用 1.3；备注只把开头一句换成 `NEW IN 1.3.1: fixes a crash at launch in German and Traditional Chinese when the history was empty; no other change.`。通过后自动上架。
+- **直接下载版**：维护者同意后先发到 GitHub Releases（`v1.3.1`，标为 Latest）。
+- **标签不再触发打包**：GitHub 上的打包没有签名证书，1.3 和 1.3.1 两次都失败，PR 6 起推标签只留在本机打包这一条路，见 `docs/ci.md`。
+- **结果**：（待补：审核结果和上架日期）
