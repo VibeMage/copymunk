@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// App 审核附件用的演示录像：`scripts/record-review-video.sh` 一边 `simctl io recordVideo`
@@ -181,16 +182,31 @@ final class ReviewWalkthrough: XCTestCase {
     }
 
     /// 点网页上的复制按钮，等它的无障碍名字变成「Copied」确认复制成功。
-    /// 第一次打开 Safari 会冒一个功能提示气泡，第一下点在气泡上只是把它关掉，所以没成功就再点一次
+    /// 第一次打开 Safari 会冒一个功能提示气泡，第一下点在气泡上只是把它关掉，所以没成功就再点一次。
+    /// 「Copied」只显示 3 秒，机器慢时会错过，所以没看到字再看剪贴板变没变：变了就是点上了，没变才是没点上。
+    /// `changeCount` 不读内容，不会弹「允许粘贴」。两样都没有也先往下走，由后面等卡片那步判断
     private func copyOnPage(_ label: String, timeout: TimeInterval = 8) throws {
         let button = safari.webViews.buttons[label]
         try require(button, "web page button \(label)", timeout: timeout)
         pause(2)
+        let copied = safari.webViews.buttons["Copied"]
+        let before = UIPasteboard.general.changeCount
+        // 再点时按位置点：按钮这时可能正好改名叫「Copied」，按原来的名字会找不到
+        let frame = button.frame
+        let spot = safari.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX, dy: frame.midY))
         button.tap()
-        if !safari.webViews.buttons["Copied"].waitForExistence(timeout: 2) {
-            button.tap()
+        for wait: TimeInterval in [2, 10, 10] {
+            if copied.waitForExistence(timeout: wait) { return pause(1) }
+            if UIPasteboard.general.changeCount != before {
+                print("\(label): pasteboard changed, but “Copied” was not seen")
+                return pause(1)
+            }
+            print("\(label): no sign of a copy after \(wait)s, tapping again")
+            spot.tap()
         }
-        try require(safari.webViews.buttons["Copied"], "copied confirmation", timeout: 2)
+        // 最后又点了一下，给它一点时间
+        _ = copied.waitForExistence(timeout: 10)
         pause(1)
     }
 
