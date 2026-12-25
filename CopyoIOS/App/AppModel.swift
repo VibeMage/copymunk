@@ -827,31 +827,42 @@ final class AppModel {
 
     /// 提示还没消失又删了一条时，`clips` 是连同前面的一起，一次撤销全部找回。
     /// 提示上写的是还能找回几条：大图删多了最早的几条已经放掉，还有没下载完就删的，都不能算进去
-    /// - Parameter failure: 刚才撤销没存成，是因为这个
-    private func offerUndo(_ clips: [RemovedClip], after failure: Error? = nil) {
+    private func offerUndo(_ clips: [RemovedClip]) {
         // 用插值而不是 `String(format:)`：各语言的单复数在目录里，插值才会按条数挑
         let deleted = clips.count == 1 ? String(localized: "Deleted") : String(localized: "Deleted \(clips.count) clips")
-        toast.show(failure.map(notSavedText) ?? deleted,
-                   symbol: failure == nil ? "trash.fill" : "exclamationmark.triangle.fill",
-                   kind: failure == nil ? .success : .warning,
+        toast.show(deleted, symbol: "trash.fill",
                    action: .init(title: String(localized: "Undo")) { [weak self] in self?.undoDelete() },
                    onEnd: { [weak self] in self?.removedClips = [] })
         // 排在 show 后面：它会先给上一条收尾，把这里清空
         removedClips = clips
     }
 
-    /// 存进库里才算恢复。没存成就照实说，数据还留着，可以腾出空间再点一次
+    /// 存进库里才算恢复。没存成就把数据交给 `UndoRetry`：弹框说明原因，一直留到重试成功或用户点「取消」
     private func undoDelete() {
         let clips = removedClips
         guard !clips.isEmpty else { return }
-        do { try modelContext.prepareToSave() } catch { return offerUndo(clips, after: error) }
+        if let error = restore(clips) {
+            // 先接过去再收提示：提示一收，`removedClips` 就清空了
+            undoRetry.keep(clips, reason: notSavedText(error))
+            toast.dismiss()
+        }
+    }
+
+    /// 上次撤销没存成的，见 `UndoRetry`
+    @ObservationIgnored private(set) lazy var undoRetry = UndoRetry { [weak self] clips in
+        guard let self else { return nil }
+        return self.restore(clips).map(self.notSavedText)
+    }
+
+    /// - Returns: 没存成的原因。nil 就是都回来了
+    private func restore(_ clips: [RemovedClip]) -> Error? {
         let items: [ClipItem]
         do {
+            try modelContext.prepareToSave()
             items = try RemovedClip.restore(clips, into: modelContext)
         } catch {
             modelContext.undoUnsavedChanges()
-            offerUndo(clips, after: error)
-            return
+            return error
         }
         // 演示数据只在内存里，不往真实的设置里写
         if !launch.useDemoData { CopyoAppGroup.noteRestored(items, in: modelContext) }
@@ -859,6 +870,7 @@ final class AppModel {
         refreshWidgets()
         toast.show(String(localized: "Restored"), symbol: "arrow.uturn.backward.circle.fill")
         feedback(.success)
+        return nil
     }
 
     /// 清空历史。只删没固定进 Pinboard 的条目，与 Mac 端「清空历史」的口径一致
