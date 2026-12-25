@@ -136,9 +136,10 @@ struct SettingsScreen: View {
                         .font(.footnote)
                         .foregroundStyle(CopyoTheme.labelSecondary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.bottom, 8)
                 }
             }
+            // 多一句说明时这一行比下限高，上下要自己留白，不然贴着分隔线
+            .padding(.vertical, hasSyncAdvice ? 8 : 0)
             // 本来就是 minHeight，文字折行时自己长高；只把 44 换成跟着字号缩的值
             .frame(minHeight: statusRowMinHeight)
             // 这一行不在 Button 里，系统不会替它合并：不合的话读屏要停三次才说完
@@ -155,6 +156,11 @@ struct SettingsScreen: View {
                  ? String(localized: "Sign in to the same Apple Account on your Mac and iPad. Your clips travel through iCloud only, never through a third-party server.")
                  : String(localized: "Sign in to the same Apple Account on your Mac and iPhone. Your clips travel through iCloud only, never through a third-party server."))
         }
+    }
+
+    private var hasSyncAdvice: Bool {
+        if case .off(let reason) = model.syncStatus.status { return reason.advice != nil }
+        return false
     }
 
     private func changeCloudSync(_ enabled: Bool) {
