@@ -30,8 +30,10 @@
 #       用 API 密钥登录时必须这样做：自动签名会去申请 Apple 托管的云端证书，
 #       而这把密钥没有该权限（报 "Cloud signing permission error"）。
 #       描述文件「Copymunk Developer ID」（类型 MAC_APP_DIRECT）2026-10-15 用 ASC API 建好，
-#       绑定序列号 1F260DB77707FECA 的证书，和证书一起在 2027-02-01 到期，
-#       到期后续证书、重建描述文件，放进 ~/Library/Developer/Xcode/UserData/Provisioning Profiles/
+#       绑定序列号 1F260DB77707FECA 的证书。先到期的是证书：2027-02-01；描述文件本身到 2044-10-10，
+#       但它只认这张证书，换了证书就要重建，放进 ~/Library/Developer/Xcode/UserData/Provisioning Profiles/
+#       新的 Developer ID 证书只有账号持有人（Account Holder）能建，中间证书类型选 G2。
+#       已经装好的 App 不受证书到期影响。
 #
 # 前置条件（一次性，在 Xcode 里完成）:
 #   1. Xcode → Settings → Accounts 登录 Apple ID 并选中团队 9A94W79V84
