@@ -453,8 +453,8 @@ private struct HistoryContent: View {
     @ViewBuilder
     private func content(_ visible: [ClipItem]) -> some View {
         if isLibraryEmpty {
-            // 「开启 iCloud 同步」只在同步没开成时出现：同步默认开着，这时它是一颗名不副实的按钮
-            HistoryEmptyState(showsEnableSync: model.syncStatus.status.isOff,
+            // 「开启 iCloud 同步」只在用户自己关了同步时出现：空间满、没登录这些，开关本来就开着，点了也没用
+            HistoryEmptyState(showsEnableSync: model.syncStatus.status == .off(.disabledInSettings),
                               onEnableSync: { goToSettings() },
                               onHowToSave: { showsHowToSave = true })
             .frame(maxWidth: .infinity)
