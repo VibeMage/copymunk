@@ -1,0 +1,171 @@
+# 旧系统检查：把 App 真的装到 iOS 18.6、macOS 15 上跑一遍，逐页截图、走关键流程、从旧版升级。
+# 不是门禁：一轮要一个多小时，只在手动触发或推到 VibeMage/old-systems** 时跑。说明见 docs/ci.md 第十二节。
+# 不碰证书和 secret，产物里只有演示数据。
+name: 旧系统检查
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 要检查的分支、标签或提交，留空就是所选分支
+        required: false
+        default: ''
+  push:
+    branches: ['VibeMage/old-systems**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: old-systems-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build-ios:
+    name: 编 iOS 包
+    # App 和界面测试都在 macos-15 上用 Xcode 26.3 编，和后面跑测试的是同一份 Xcode。
+    # 用 macos-26 的 26.6 编也能传过来，但测试包里带着 26.6 的 XCTest，由 26.3 的 xcodebuild 去驱动，
+    # 出了错分不清是 App 的毛病还是两边对不上。两者都是 iOS 26 的 SDK，系统按它决定的行为一样。
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      # 脚本总是用触发这次运行的提交，要检查的代码单独检出：这样也能查还没有这些脚本的旧提交
+      - name: 检出脚本
+        uses: actions/checkout@v7
+        with:
+          path: tools
+          persist-credentials: false
+      - name: 检出要检查的代码
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          path: app
+          persist-credentials: false
+      - name: 检出 App Store 现在的版本（1.3.1 build 16）
+        uses: actions/checkout@v7
+        with:
+          ref: 1d7809d04b2d3bf0990f91448d154ed3064ad793
+          path: old
+          persist-credentials: false
+      - name: 编译
+        run: tools/scripts/ci/old-systems-build-ios.sh app old out
+      - name: 上传包
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-products
+          path: out/ios-products.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+      - name: 上传构建日志
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs-build-ios
+          path: out/logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  ios:
+    name: iOS ${{ matrix.os }} · ${{ matrix.device }}
+    needs: build-ios
+    runs-on: macos-15
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { slug: se3-18, os: '18.6', device: iPhone SE (3rd generation) }
+          - { slug: iphone16pro-18, os: '18.6', device: iPhone 16 Pro }
+          - { slug: ipad-18, os: '18.6', device: iPad (A16) }
+          # 对照：同一套脚本在新系统上也不过，就先怀疑脚本，不算旧系统的毛病
+          - { slug: iphone16pro-26, os: '26.2', device: iPhone 16 Pro }
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      CHECK_DEVICE: ${{ matrix.device }}
+      CHECK_OS: ${{ matrix.os }}
+      CHECK_SLUG: ${{ matrix.slug }}
+    steps:
+      - name: 检出脚本
+        uses: actions/checkout@v7
+        with:
+          path: tools
+          persist-credentials: false
+      - name: 检出要检查的代码
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          path: app
+          persist-credentials: false
+      - name: 取包
+        uses: actions/download-artifact@v8
+        with:
+          name: ios-products
+          path: products
+      - name: 检查
+        run: |
+          tar -xzf products/ios-products.tar.gz -C products
+          python3 -u tools/scripts/ci/old_systems_ios.py \
+            --products products/Products --source app --out "out/$CHECK_SLUG" \
+            --device "$CHECK_DEVICE" --os "$CHECK_OS"
+      - name: 上传结果
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: result-ios-${{ matrix.slug }}
+          path: out/
+          if-no-files-found: warn
+          retention-days: 14
+
+  mac:
+    name: Mac · ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, xcode: '26.3' }
+          # 对照，也顺带查 macOS 26
+          - { runner: macos-26, xcode: '26.6' }
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
+      CHECK_SLUG: mac-${{ matrix.runner }}
+    steps:
+      - name: 检出脚本
+        uses: actions/checkout@v7
+        with:
+          path: tools
+          persist-credentials: false
+      - name: 检出要检查的代码
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          path: app
+          persist-credentials: false
+      - name: 检出 v1.3.1
+        uses: actions/checkout@v7
+        with:
+          ref: v1.3.1
+          path: old
+          persist-credentials: false
+      - name: 编译
+        run: tools/scripts/ci/old-systems-build-mac.sh app old "out/$CHECK_SLUG"
+      - name: 检查
+        run: |
+          python3 -u tools/scripts/ci/old_systems_mac.py \
+            --new build-mac/new/Copymunk.app --old build-mac/old/Copymunk.app \
+            --tool build-mac/mactool --out "out/$CHECK_SLUG"
+      - name: 上传结果
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: result-${{ env.CHECK_SLUG }}
+          path: out/
+          if-no-files-found: warn
+          retention-days: 14
