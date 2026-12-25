@@ -80,24 +80,12 @@ final class ReviewWalkthrough: XCTestCase {
         try require(link, "web page link")
         link.tap()
         pause(4)
-        if #available(iOS 26, *) {
-            let more = safari.buttons["MoreMenuButton"]
-            try require(more, "Safari More button")
-            more.tap()
-            pause(1.5)
-            try tapMenuItem(in: safari, "Share", "Share…")
-        } else {
-            // iOS 18 的 Safari 没有「更多」，分享就在底部工具栏上
-            let share = safari.buttons["ShareButton"]
-            try require(share, "Safari Share button")
-            share.tap()
-        }
+        try openShareSheet()
         pause(1.5)
         try tapShareTarget("Copymunk")
-        let save = safari.buttons["Save"]
-        try require(save, "share extension Save", timeout: 10)
+        try require(safari.buttons["Save"].firstMatch, "share extension Save", timeout: 10)
         pause(3)
-        save.tap()
+        try shareExtensionSave().tap()
         pause(2)
         copyo.activate()
         try require(card(containing: "wikipedia"), "link card")
@@ -208,6 +196,60 @@ final class ReviewWalkthrough: XCTestCase {
         // 最后又点了一下，给它一点时间
         _ = copied.waitForExistence(timeout: 10)
         pause(1)
+    }
+
+    /// 打开 Safari 的分享面板。iOS 26 在「更多」菜单里，iOS 18 没有「更多」，分享就在底部工具栏上。
+    /// 往下看网页时工具栏会缩起来，两个都找不到就把页面拉回顶上，让它出来再找
+    private func openShareSheet() throws {
+        let more = safari.buttons["MoreMenuButton"].firstMatch
+        let share = safari.buttons["ShareButton"].firstMatch
+        for attempt in 0..<4 {
+            if more.waitForExistence(timeout: attempt == 0 ? 8 : 4), more.isHittable {
+                more.tap()
+                pause(1.5)
+                return try tapMenuItem(in: safari, "Share", "Share…")
+            }
+            if share.exists, share.isHittable { return share.tap() }
+            safari.webViews.firstMatch.swipeDown()
+            pause(1)
+        }
+        logSafariButtons("no More or Share button to tap")
+        throw StepMissing(what: "Safari More or Share button")
+    }
+
+    /// 我们分享页上的「Save」。iOS 18 上按名字能找到不止一个，所以按样子认：
+    /// 在「Save to Copymunk」标题下面，几乎和屏幕一样宽。认不出唯一的一个就停下，不随便点
+    private func shareExtensionSave() throws -> XCUIElement {
+        let saves = safari.buttons.matching(identifier: "Save").allElementsBoundByIndex
+        if saves.count == 1 { return saves[0] }
+        logSafariButtons("\(saves.count) buttons named Save")
+        let title = safari.staticTexts["Save to Copymunk"].firstMatch
+        try require(title, "share extension title")
+        let top = title.frame.maxY, width = safari.frame.width
+        let ours = saves.filter { $0.frame.minY > top && $0.frame.width > width * 0.7 }
+        // 同一个按钮可能在元素树里出现两次，位置一样就是同一个
+        guard let first = ours.first, ours.allSatisfy({ $0.frame == first.frame }) else {
+            throw StepMissing(what: "single share extension Save (\(ours.count) of \(saves.count) match)")
+        }
+        return ours.first { $0.isHittable } ?? first
+    }
+
+    /// 把 Safari 里（网页内容除外）每个按钮的名字、标识、位置和外面几层是什么打进日志。
+    /// CI 会把 `SAFARI` 开头的行抄进作业日志，不用下载截图也能看出原因
+    private func logSafariButtons(_ why: String) {
+        print("SAFARI \(why)")
+        guard let root = try? safari.snapshot() else { return print("SAFARI no snapshot") }
+        func walk(_ node: XCUIElementSnapshot, _ path: [String]) {
+            if node.elementType == .webView { return print("SAFARI web view \(node.frame) “\(node.label)”") }
+            if node.elementType == .button {
+                print("SAFARI button label=“\(node.label)” id=“\(node.identifier)” enabled=\(node.isEnabled) "
+                      + "\(node.frame) in \(path.suffix(4).joined(separator: " > "))")
+            }
+            let name = node.identifier.isEmpty ? node.label : node.identifier
+            let next = name.isEmpty ? path : path + ["\(node.elementType.rawValue):\(name.prefix(40))"]
+            node.children.forEach { walk($0, next) }
+        }
+        walk(root, [])
     }
 
     /// 收起搜索。iOS 26 起搜索栏右边是个「✕」而不是「取消」，名字随系统版本变，挨个试；
