@@ -376,6 +376,8 @@ private struct SidebarRow: View {
                 name
                     .lineLimit(nameLines)
                     .minimumScaleFactor(0.6)
+                    // 画在条数下面，旁白还是先念名字
+                    .accessibilitySortPriority(1)
             }
         }
     }
