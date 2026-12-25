@@ -380,6 +380,12 @@ def walkthrough():
     result, error = list(results.values())[0]
     # 它要经过 Safari 和系统的分享面板，断在那里不说明 App 有毛病，要看截图再定
     report.add("审核演示流程 ReviewWalkthrough", "pass" if result == "passed" else "blocked", error)
+    if result != "passed":
+        # 断在哪、当时 Safari 里有哪些按钮，抄进作业日志，不用下载产物就能查
+        text = open(os.path.join(OUT, "logs", "test-walkthrough.log")).read()
+        kept = [line.strip()[:300] for line in text.splitlines()
+                if re.search(r"^SAFARI |not found|tapping again|pasteboard changed", line)]
+        print("\n".join(kept[:150]))
     dead = crashes.new()
     if dead:
         report.add("审核演示流程 / 崩溃", "fail", "、".join(dead))
