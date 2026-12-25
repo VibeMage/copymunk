@@ -239,37 +239,171 @@ final class StoreScrubTests: XCTestCase {
         XCTAssertEqual(request.backupsLeft(among: [left]), [left])
     }
 
-    /// iCloud 关着时删的要提醒。照提示打开 iCloud 再删一遍，要等点了「完成擦除」、而且看得出能传到，提醒才消失
-    func testICloudReminderGoesAwayOnlyWhenTheDeletionCouldBeSent() {
-        var reminds: Bool { defaults.bool(forKey: ScrubRequest.icloudCopyMayRemainKey) }
-        request.erasedKeepingStore(at: store, sendingToICloud: false)
-        XCTAssertTrue(reminds)
-        request.erasedKeepingStore(at: store, sendingToICloud: true)
-        XCTAssertTrue(reminds, "传没传到还不知道")
-        request.finishErasing(storeAt: store, iCloud: working)
-        XCTAssertFalse(reminds)
-        request.erasedKeepingStore(at: store, sendingToICloud: true)
-        XCTAssertFalse(reminds)
-        request.finishErasing(storeAt: store, iCloud: nil)
-        XCTAssertTrue(reminds, "没传完就关了 iCloud")
+    private var reminds: Bool {
+        get { defaults.bool(forKey: ScrubRequest.icloudCopyMayRemainKey) }
+        set { defaults.set(newValue, forKey: ScrubRequest.icloudCopyMayRemainKey) }
+    }
+    private let deletedAt = Date(timeIntervalSince1970: 1_000)
+    /// 「删除所有数据」：库里有东西的，存盘时先记一次本机删除
+    private func erase(wasEmpty: Bool = false, icloud: Bool = true, downloaded: Bool = true) {
+        if !wasEmpty { request.deletedLocally(at: deletedAt) }
+        request.erasedKeepingStore(at: store, sendingToICloud: icloud, downloaded: downloaded)
+    }
+    private func export() { request.exported(startedAt: deletedAt + 1) }
+    private func finish(failing: Bool = false, attached: Bool = true) {
+        var sync = CloudSyncFaults()
+        if failing { sync.finished(store: "S", type: 2, succeeded: false, error: nil) }
+        request.finishErasing(storeAt: store, iCloud: attached ? sync : nil)
     }
 
-    func testICloudReminderStaysWhenTheDeletionMayNotHaveBeenSent() {
-        var full = working, setUpOnly = CloudSyncFaults()
-        full.finished(store: "S", type: 2, succeeded: false, error: NSError(domain: "CKErrorDomain", code: 25))
-        setUpOnly.finished(store: "S", type: 0, succeeded: true, error: nil)
-        for state in [full, setUpOnly, CloudSyncFaults()] {
-            request.finishErasing(storeAt: store, iCloud: working)
-            request.finishErasing(storeAt: store, iCloud: state)
-            XCTAssertTrue(defaults.bool(forKey: ScrubRequest.icloudCopyMayRemainKey))
+    /// iCloud 关着时删的要提醒。照提示打开 iCloud 再删一遍，要等导出成功、又点了「完成擦除」，提醒才消失
+    func testICloudReminderGoesAwayOnceTheDeletionWasSent() {
+        for attached in [true, false] {     // 传完才关掉 iCloud 的也算
+            erase(icloud: false)
+            XCTAssertTrue(reminds)
+            erase()
+            XCTAssertTrue(reminds, "传没传到还不知道")
+            export()
+            XCTAssertTrue(reminds, "还没点完成")
+            request = ScrubRequest(defaults: defaults)      // 传完之后重开过
+            finish(attached: attached)
+            XCTAssertFalse(reminds)
         }
     }
 
-    /// 这次启动传成过，也没有报错
-    private var working: CloudSyncFaults {
-        var sync = CloudSyncFaults()
-        sync.finished(store: "S", type: 2, succeeded: true, error: nil)
-        return sync
+    func testICloudReminderStaysWhenTheDeletionMayNotHaveBeenSent() {
+        let cases: [(String, () -> Void)] = [
+            ("没导出过", { self.erase(); self.finish() }),
+            ("和删除同一刻开始的导出", { self.erase(); self.request.exported(startedAt: self.deletedAt); self.finish() }),
+            ("删除之前就开始的导出", { self.erase(); self.request.exported(startedAt: self.deletedAt - 1); self.finish() }),
+            ("导出成功过，之后又在报错", { self.erase(); self.export(); self.finish(failing: true) }),
+            ("又删了一遍", { self.erase(); self.export(); self.erase(); self.finish() }),
+            ("传完之后又删了别的", { self.erase(); self.export(); self.request.deletedLocally(at: self.deletedAt + 2); self.export(); self.finish() }),
+            ("关掉 iCloud 又删了一遍", { self.erase(); self.export(); self.erase(icloud: false); self.finish(attached: false) }),
+        ]
+        for (name, steps) in cases {
+            reminds = false
+            steps()
+            XCTAssertTrue(reminds, name)
+        }
+    }
+
+    /// 刚清空历史、马上又删除所有数据：库是空的，但清空的那些还在排队，清库会把它们一起丢掉
+    func testErasingRightAfterClearingTheHistoryWaitsForThoseDeletions() {
+        // 没连上 iCloud
+        request.deletedLocally(at: deletedAt)
+        erase(wasEmpty: true, downloaded: false)
+        XCTAssertTrue(request.hasUnsentDeletions)
+        finish()
+        XCTAssertTrue(reminds)
+        // 连着、删之前传成过：清空的那些照样要等下一次导出
+        reminds = false
+        export()
+        request.deletedLocally(at: deletedAt + 2)
+        erase(wasEmpty: true)
+        XCTAssertTrue(request.hasUnsentDeletions)
+        request.exported(startedAt: deletedAt + 1)
+        finish()
+        XCTAssertTrue(reminds)
+        reminds = false
+        erase(wasEmpty: true)
+        request.exported(startedAt: deletedAt + 3)
+        finish()
+        XCTAssertFalse(reminds)
+    }
+
+    /// 真没有东西要传：以前的删除都导出过了
+    func testErasingAnEmptyHistoryDoesNotLeaveAReminder() {
+        erase(wasEmpty: true)
+        finish()
+        XCTAssertTrue(reminds, "还没有记录，当成刚删过")
+        export()
+        reminds = false
+        erase(wasEmpty: true, downloaded: false)
+        finish()
+        XCTAssertFalse(reminds)
+        // 连点两次，第二次才通了：用第二次的
+        reminds = true
+        erase(wasEmpty: true, downloaded: false)
+        erase(wasEmpty: true)
+        finish()
+        XCTAssertFalse(reminds)
+    }
+
+    /// 以前就在提醒的：没从 iCloud 下载过就删，云端留着的这台还没见过，删不到
+    func testAnOldReminderStaysUntilTheHistoryWasDownloadedBeforeErasing() {
+        for wasEmpty in [false, true] {
+            reminds = true
+            erase(wasEmpty: wasEmpty, downloaded: false)
+            export()
+            finish()
+            XCTAssertTrue(reminds)
+            erase(wasEmpty: wasEmpty)
+            export()
+            finish()
+            XCTAssertFalse(reminds)
+        }
+    }
+
+    /// 等着传的时候退出了账号：排着队的删除没了，重新登录后的导出不算
+    func testSigningOutWhileWaitingKeepsTheReminder() {
+        erase()
+        request.signedOut()
+        export()
+        finish()
+        XCTAssertTrue(reminds)
+        // 重新登录、下载回来、再删一遍，就好了
+        erase()
+        export()
+        finish()
+        XCTAssertFalse(reminds)
+        // 传到之后才退出的不影响
+        erase()
+        export()
+        request.signedOut()
+        finish()
+        XCTAssertFalse(reminds)
+    }
+
+    /// 本机的删除都靠存盘这一处记下来
+    func testSavingNotesDeletionsOnly() throws {
+        let container = try ModelContainer(for: ClipItem.self, Pinboard.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let context = ModelContext(container)
+        context.autosaveEnabled = false
+        var clock = deletedAt
+        let save = { try self.request.save(context) { clock += 10; return clock } }
+        let sentAfter = { (change: () throws -> Void) throws -> Bool in
+            self.request.exported(startedAt: clock + 1)
+            XCTAssertFalse(self.request.hasUnsentDeletions)
+            try change()
+            try save()
+            return !self.request.hasUnsentDeletions
+        }
+        let clip = ClipItem(kind: .text, plainText: "a"), board = Pinboard(name: "b", sortIndex: 0)
+        XCTAssertTrue(try sentAfter { context.insert(clip); context.insert(board) }, "只新增的不记")
+        XCTAssertTrue(try sentAfter { clip.pinboard = board }, "只改动的不记")
+        XCTAssertFalse(try sentAfter { context.delete(board) }, "删 Pinboard")
+        let start = clock
+        XCTAssertFalse(try sentAfter { context.delete(clip) }, "删一条")
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<ClipItem>()), 0)
+        // 记的是存完之后的时间：存盘途中开始的导出不算
+        XCTAssertEqual(clock, start + 20)
+        request.exported(startedAt: start + 15)
+        XCTAssertTrue(request.hasUnsentDeletions)
+        request.exported(startedAt: start + 21)
+        XCTAssertFalse(request.hasUnsentDeletions)
+    }
+
+    /// 旧版删的，没有记时间：之后导出成功过才清
+    func testReminderForAnEraseMadeByAnOlderVersion() {
+        defaults.set(true, forKey: ScrubRequest.cloudWipePendingKey)
+        finish()
+        XCTAssertTrue(reminds)
+        reminds = false
+        defaults.set(true, forKey: ScrubRequest.cloudWipePendingKey)
+        request.exported(startedAt: Date())
+        finish()
+        XCTAssertFalse(reminds)
     }
 
     // MARK: 什么时候可以整个删

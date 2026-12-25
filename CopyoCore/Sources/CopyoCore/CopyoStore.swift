@@ -73,6 +73,7 @@ public enum CopyoStore {
     /// 注意只读打开本身也可能抛：真正只读的 SQLite 在 WAL 需要恢复时会拒绝打开。调用方必须
     /// 为抛错准备好界面，不能 `try!`。
     public static func makeContainer(url: URL, cloudKit: Bool, allowsSave: Bool = true) throws -> ModelContainer {
+        try checkMetadata(ofStoreAt: url)
         let schema = Schema(CopyoSchema.models)
         let configuration = cloudKit
             ? ModelConfiguration(schema: schema,

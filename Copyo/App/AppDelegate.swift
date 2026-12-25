@@ -262,6 +262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // 按 Apple 文档（Syncing a Core Data store with CloudKit），下行数据由系统
             // 在后台完成，应用不需要把 didReceiveRemoteNotification 转发给容器。
             NSApplication.shared.registerForRemoteNotifications()
+            cloudSyncHealth.accountMayHaveChanged()
             observeRemoteChangesForLegacyColors()
         } else {
             // 这次会话不镜像到 CloudKit，就不该继续挂着推送注册。隐私政策里把 iCloud
@@ -652,7 +653,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.informativeText = HistoryClearing.failureReason(result.error)
         case .cloudWipePending:
             alert.messageText = String(localized: "Everything on this Mac was deleted.")
-            alert.informativeText = String(localized: "Copymunk is sending the deletion to your iCloud private database. Keep Copymunk open and signed in to iCloud. Copymunk cannot tell you when this has finished.")
+            alert.informativeText = DataEraser.sendingNote
         case .icloudCopyRemains:
             alert.messageText = String(localized: "Everything on this Mac was deleted.")
             alert.informativeText = [String(localized: "The copy in your iCloud private database was not touched, because iCloud sync is off."), DataEraser.howToClearICloud].joinedSentences()

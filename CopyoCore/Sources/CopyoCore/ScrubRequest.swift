@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 /// 「删除所有数据」到真正清库之间要跨一次重启，中间记的几样东西都在这里：
 /// 要清哪份库（见 `StoreScrub`）、哪些备份没删掉，和重启之后该说哪句话。
@@ -25,6 +26,18 @@ public struct ScrubRequest {
     static let owesNoticeKey = "justErasedAll"
     /// 删掉的内容 iCloud 上可能还有，设置页要提醒
     public static let icloudCopyMayRemainKey = "icloudCopyMayRemain"
+    /// 删除时 iCloud 正挂着，还在等它传过去，用户还没点「完成擦除」
+    public static let cloudWipePendingKey = "cloudWipePending"
+    /// 本机最近一次删除之后开始的导出成功过，也就是没有删除还没传到 iCloud。没有记录当成没传到。
+    /// 清空、删一条、按上限自动清理、删 Pinboard、「删除所有数据」都算：清库时排着队没传的删除会一起丢掉，
+    /// 不管是哪一种删的。所以不能看「现在是不是空的」，刚清空过的库也是空的
+    public static let deletionsSentKey = "localDeletionsSent"
+    /// 本机最近一次删除的时间。比它早开始的导出不算
+    static let lastDeletionKey = "lastLocalDeletion"
+    /// 有删除还没传到时退出过 iCloud 账号。退出会清掉排着队的，之后的导出成功说明不了那些删除传到了
+    static let lostAccountKey = "localDeletionsLostAccount"
+    /// 点「删除所有数据」之前，这次启动从 iCloud 下载成功过。没下载过的话，云端可能还有这台没见过、也就没删到的
+    static let cloudWipeDownloadedKey = "cloudWipeAfterDownload"
 
     private let defaults: UserDefaults
 
@@ -38,19 +51,68 @@ public struct ScrubRequest {
 
     /// 刚删完，但库文件现在不能删：删除还没传到 iCloud，或者 iCloud 上那份够不着。
     /// 以前没清成的请求也要撤掉，不然下次启动看到库是空的就整个删了，还没传出去的删除也跟着没了
-    /// - Parameter sendingToICloud: iCloud 正挂着，这次删除会传过去。传没传到这时还不知道，提醒等用户点「完成擦除」再说
-    public func erasedKeepingStore(at url: URL?, sendingToICloud: Bool) {
+    /// - Parameters:
+    ///   - sendingToICloud: iCloud 正挂着，这次删除会传过去。传没传到这时还不知道，提醒等用户点「完成擦除」再说
+    ///   - downloaded: 删除之前，这次启动从 iCloud 下载成功过
+    public func erasedKeepingStore(at url: URL?, sendingToICloud: Bool, downloaded: Bool = false) {
         noteBackupsLeft(besideStoreAt: url)
-        if !sendingToICloud { defaults.set(true, forKey: Self.icloudCopyMayRemainKey) }
         defaults.removeObject(forKey: Self.pendingKey)
         defaults.removeObject(forKey: Self.legacyPendingKey)
+        guard sendingToICloud else {
+            defaults.set(true, forKey: Self.icloudCopyMayRemainKey)
+            defaults.set(false, forKey: Self.cloudWipeDownloadedKey)
+            return
+        }
+        // 上一次还在等、又删了一次的：两次之间没有清库，哪一次之前下载过都算
+        let downloadedBefore = defaults.bool(forKey: Self.cloudWipePendingKey) && defaults.bool(forKey: Self.cloudWipeDownloadedKey)
+        defaults.set(true, forKey: Self.cloudWipePendingKey)
+        defaults.set(downloaded || downloadedBefore, forKey: Self.cloudWipeDownloadedKey)
+        // 重新登录之后又下载过的，云端留着的都回来了，这次一起删了
+        if downloaded { defaults.removeObject(forKey: Self.lostAccountKey) }
+    }
+
+    // MARK: 本机的删除传到 iCloud 没有
+
+    /// 存盘，这次删了东西的就记下来。存盘前后各记一次：之前那次防的是存完就退出，之后那次排除掉存盘途中开始的导出
+    public func save(_ context: ModelContext, now: () -> Date = Date.init) throws {
+        let deletes = !context.deletedModelsArray.isEmpty
+        if deletes { deletedLocally(at: now()) }
+        try context.save()
+        if deletes { deletedLocally(at: now()) }
+    }
+
+    /// 本机从库里删了东西
+    func deletedLocally(at date: Date) {
+        defaults.set(false, forKey: Self.deletionsSentKey)
+        defaults.set(date, forKey: Self.lastDeletionKey)
+    }
+
+    public var hasUnsentDeletions: Bool { !defaults.bool(forKey: Self.deletionsSentKey) }
+
+    /// 一次导出成功了。没登录 iCloud 时系统报不报成功，Apple 没有写明，所以调用之前要先确认账号可用
+    public func exported(startedAt start: Date) {
+        guard !defaults.bool(forKey: Self.lostAccountKey) else { return }
+        // 旧版没有记时间，那时的进程早就不在了，现在的都算之后
+        if let date = defaults.object(forKey: Self.lastDeletionKey) as? Date, start <= date { return }
+        defaults.set(true, forKey: Self.deletionsSentKey)
+    }
+
+    /// iCloud 账号退出了
+    public func signedOut() {
+        if hasUnsentDeletions { defaults.set(true, forKey: Self.lostAccountKey) }
     }
 
     /// 用户点了「完成擦除」，马上要重启去清
     /// - Parameter iCloud: 这次启动 iCloud 传得怎么样，没挂上是 nil。清库之后没传完的删除再也传不出去，
-    ///   所以看得出能传到才把提醒清掉，关着、有报错、说不准的都要提醒
+    ///   所以本机的删除都传到了、现在也没有报错，才不提醒。以前就在提醒的，还要删除之前下载过才清掉
     public func finishErasing(storeAt url: URL?, iCloud: CloudSyncFaults?) {
-        defaults.set(iCloud?.isReachingICloud != true, forKey: Self.icloudCopyMayRemainKey)
+        if hasUnsentDeletions || iCloud?.isEmpty == false {
+            defaults.set(true, forKey: Self.icloudCopyMayRemainKey)
+        } else if defaults.bool(forKey: Self.cloudWipeDownloadedKey) {
+            defaults.set(false, forKey: Self.icloudCopyMayRemainKey)
+        }
+        defaults.removeObject(forKey: Self.cloudWipePendingKey)
+        defaults.removeObject(forKey: Self.cloudWipeDownloadedKey)
         requestScrub(ofStoreAt: url)
     }
 

@@ -15,6 +15,7 @@ struct SyncSettingsView: View {
     @AppStorage(SyncMode.defaultsKey) private var syncModeRaw = SyncMode.off.rawValue
     @AppStorage(CloudSyncStatus.containerErrorKey) private var containerError = ""
     @AppStorage(DataEraser.cloudWipePendingKey) private var cloudWipePending = false
+    @AppStorage(ScrubRequest.deletionsSentKey) private var deletionsSent = false
     @AppStorage(DataEraser.icloudCopyMayRemainKey) private var icloudCopyMayRemain = false
 
     /// 刚在菜单里选的、还没写下的方式：选 iCloud 可能要先问，磁盘满时存不下。
@@ -129,13 +130,18 @@ struct SyncSettingsView: View {
             if cloudWipePending && cloudKitActive {
                 // 唯一一种「删除真的会到 iCloud」的情况，也是唯一一种没法观测进度的情况。
                 // 不挂这一行的话，确认框里那句「保持打开」用户根本没法照着做。
-                SettingsRow(title: Text("Copymunk is sending the deletion to your iCloud private database. Keep Copymunk open and signed in to iCloud. Copymunk cannot tell you when this has finished."),
+                SettingsRow(title: Text(verbatim: DataEraser.sendingNote),
                             lead: { SettingsStatusIcon(symbol: "arrow.triangle.2.circlepath.icloud", color: CopyoTheme.warning) },
+                            trailing: { finishErasingButton })
+            } else if cloudWipePending && deletionsSent && !icloudCopyMayRemain {
+                // 传过去之后才关掉 iCloud 的：iCloud 上没有了，只差清这台 Mac 的库文件
+                SettingsRow(title: Text("Finish erasing this Mac?"),
+                            lead: { SettingsStatusIcon(symbol: "exclamationmark.triangle.fill", color: CopyoTheme.warning) },
                             trailing: { finishErasingButton })
             } else {
                 // 删的时候 iCloud 同步关着，或者没传完就关了。用户一旦把 iCloud 打开，整份历史有可能
                 // 被导回来——这句话必须在选 iCloud 之前就看得到。
-                SettingsRow(title: Text(verbatim: [String(localized: "iCloud may still have some of the clips you deleted, and turning iCloud sync on can bring them back."), DataEraser.howToClearICloud].joinedSentences()),
+                SettingsRow(title: Text(verbatim: DataEraser.icloudReminder),
                             lead: { SettingsStatusIcon(symbol: "exclamationmark.triangle.fill", color: CopyoTheme.warning) },
                             trailing: { if cloudWipePending { finishErasingButton } })
             }
@@ -208,7 +214,8 @@ private struct CloudKitSyncSections: View {
     var needsRestartToStart: Bool
     @AppStorage(CloudSyncStatus.containerErrorKey) private var containerError = ""
     @AppStorage(CloudSyncStatus.pushErrorKey) private var pushError = ""
-    @State private var accountStatus: CKAccountStatus?
+    private var health: CloudSyncHealth? { AppDelegate.shared?.cloudSyncHealth }
+    private var accountStatus: CKAccountStatus? { health?.accountStatus }
 
     var body: some View {
         SettingsHeader("Status")
@@ -224,10 +231,10 @@ private struct CloudKitSyncSections: View {
                                     }
                                 }
                             })
-                    .task { accountStatus = await CloudSyncStatus.accountStatus() }
+                    .task { await health?.refreshAccount() }
                     // 用户很可能是看到提示后切出去登录 iCloud 再切回来的，回前台重查一次
                     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                        Task { accountStatus = await CloudSyncStatus.accountStatus() }
+                        health?.accountMayHaveChanged()
                     }
                 if let fault, isSyncing, accountIsUsable {
                     SettingsSeparator()
@@ -266,7 +273,7 @@ private struct CloudKitSyncSections: View {
 
     // MARK: 传不上去
 
-    private var fault: CloudSyncFaults.Kind? { AppDelegate.shared?.cloudSyncHealth.faults.worst?.kind }
+    private var fault: CloudSyncFaults.Kind? { health?.faults.worst?.kind }
 
     /// 这次启动没挂上 iCloud 就不会再试，不能说「会再试」。原因由下面「没能启动」那一行说
     private var isSyncing: Bool { AppDelegate.shared?.cloudKitActive == true }

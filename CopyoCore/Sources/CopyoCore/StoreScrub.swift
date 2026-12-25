@@ -62,10 +62,12 @@ public enum StoreScrub {
         } ?? false
     }
 
-    private static func withDatabase<Result>(at url: URL, flags: Int32, _ body: (OpaquePointer) -> Result?) -> Result? {
+    /// - Parameter immutable: 当成不会变的文件来读，不碰 `-wal` 和 `-shm`，也不加锁。有 `-wal` 时读到的内容可能是旧的
+    static func withDatabase<Result>(at url: URL, flags: Int32, immutable: Bool = false, _ body: (OpaquePointer) -> Result?) -> Result? {
         var database: OpaquePointer?
         defer { sqlite3_close(database) }
-        guard sqlite3_open_v2(url.path, &database, flags, nil) == SQLITE_OK, let database else { return nil }
+        let name = immutable ? url.absoluteString + "?immutable=1" : url.path
+        guard sqlite3_open_v2(name, &database, immutable ? flags | SQLITE_OPEN_URI : flags, nil) == SQLITE_OK, let database else { return nil }
         sqlite3_busy_timeout(database, 2000)
         return body(database)
     }

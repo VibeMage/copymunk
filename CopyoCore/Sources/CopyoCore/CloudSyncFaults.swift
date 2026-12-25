@@ -24,15 +24,10 @@ public struct CloudSyncFaults {
     }
 
     private var faults: [String: Fault] = [:]
-    /// 导入或导出成功过。只连上、还没传过东西的不算
-    private var hasTransferred = false
 
     public init() {}
 
     public var isEmpty: Bool { faults.isEmpty }
-
-    /// 看得出能传到 iCloud：真的传成过，而且没有哪一种还停在失败上。没登录、没网时可能什么都不报，那时也算传不到
-    public var isReachingICloud: Bool { hasTransferred && faults.isEmpty }
 
     /// 该说哪一个。空间满时别的失败多半也是它引起的，先说它
     public var worst: Fault? {
@@ -45,11 +40,18 @@ public struct CloudSyncFaults {
     /// 一次准备、导入或导出结束了
     /// - Parameter type: `NSPersistentCloudKitContainer.EventType` 的原始值
     public mutating func finished(store: String, type: Int, succeeded: Bool, error: Error?) {
-        if succeeded, type != 0 { hasTransferred = true }       // 0 是准备
+        if !succeeded, Self.isPutOff(error) { return }
         faults["\(store)|\(type)"] = succeeded ? nil : Fault(kind: Self.kind(of: error), error: error)
     }
 
     // MARK: - 分辨原因
+
+    /// 系统自己把这一次推迟或者并进了另一次，之后还会做：不算失败，也不算成功。
+    /// 里面另外带着 iCloud 或网络的错误的，还是失败
+    static func isPutOff(_ error: Error?) -> Bool {
+        guard let error = error as NSError?, error.domain == NSCocoaErrorDomain, [134_417, 134_419].contains(error.code) else { return false }
+        return !hasTransferError(in: error, depth: 0)
+    }
 
     /// 「空间已满」常常裹在别的错误里面：一次传很多条时，最外层只说「部分失败」，每一条各自的原因在里面；
     /// Core Data 也可能再包一层。所以把里面的全部翻出来看
@@ -70,18 +72,25 @@ public struct CloudSyncFaults {
     /// operationCancelled、zoneBusy、serverResponseLost、accountTemporarilyUnavailable
     private static let passing: Set<Int> = [3, 4, 6, 7, 9, 20, 23, 34, 36]
 
+    private static func hasTransferError(in error: NSError, depth: Int) -> Bool {
+        depth < 8 && ([cloudKitDomain, NSURLErrorDomain].contains(error.domain) || inner(of: error).contains { hasTransferError(in: $0, depth: depth + 1) })
+    }
+
     private static func cloudKitCodes(in error: NSError, depth: Int) -> Set<Int> {
         guard depth < 8 else { return [] }
-        var codes: Set<Int> = error.domain == cloudKitDomain ? [error.code] : []
-        for value in error.userInfo.values {
-            let inner: [NSError] = switch value {
+        return inner(of: error).reduce(into: error.domain == cloudKitDomain ? [error.code] : []) {
+            $0.formUnion(cloudKitCodes(in: $1, depth: depth + 1))
+        }
+    }
+
+    private static func inner(of error: NSError) -> [NSError] {
+        error.userInfo.values.flatMap { value -> [NSError] in
+            switch value {
             case let one as NSError: [one]
             case let many as [NSError]: many
             case let items as [AnyHashable: NSError]: Array(items.values)
             default: []
             }
-            for one in inner { codes.formUnion(cloudKitCodes(in: one, depth: depth + 1)) }
         }
-        return codes
     }
 }
