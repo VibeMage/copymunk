@@ -12008,6 +12008,119 @@
         }
       }
     },
+    "If you cancel, what you just deleted can't be recovered.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إذا ألغيت، فلن يمكن استعادة ما حذفته للتو."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn du abbrichst, lässt sich das gerade Gelöschte nicht wiederherstellen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you cancel, what you just deleted can’t be recovered."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si cancelas, no se podrá recuperar lo que acabas de eliminar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si vous annulez, ce que vous venez de supprimer ne pourra pas être récupéré."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jika Anda membatalkan, yang baru saja Anda hapus tidak dapat dipulihkan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se annulli, ciò che hai appena eliminato non potrà essere recuperato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャンセルすると、削除したばかりの項目は元に戻せなくなります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "취소하면 방금 삭제한 항목을 복구할 수 없습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als je annuleert, kan wat je net hebt verwijderd niet worden hersteld."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeśli anulujesz, właśnie usuniętych elementów nie będzie można przywrócić."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se você cancelar, não será possível recuperar o que acabou de apagar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если отменить, только что удалённое нельзя будет восстановить."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "หากยกเลิก จะกู้คืนสิ่งที่เพิ่งลบไปไม่ได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vazgeçerseniz az önce sildikleriniz geri yüklenemez."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nếu bạn hủy, nội dung vừa xóa sẽ không thể khôi phục được."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消后，刚删除的内容就找不回来了。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消後，剛刪除的內容就無法復原了。"
+          }
+        }
+      }
+    },
     "New clips won't reach your other devices until you free up some iCloud storage.": {
       "extractionState": "manual",
       "localizations": {

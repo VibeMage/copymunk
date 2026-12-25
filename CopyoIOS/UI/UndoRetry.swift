@@ -57,7 +57,10 @@ final class UndoRetry {
 
     private func showIfNeeded() {
         guard !clips.isEmpty, alert == nil, let top = Self.topController else { return }
-        let alert = UIAlertController(title: reason, message: nil, preferredStyle: .alert)
+        // 腾完空间过几分钟才回来的人，未必记得这是在说刚删的那条，点「取消」又会当场放掉
+        let alert = UIAlertController(title: reason,
+                                      message: String(localized: "If you cancel, what you just deleted can't be recovered."),
+                                      preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { [weak self] _ in self?.letGo() })
         let retry = UIAlertAction(title: String(localized: "Try Again"), style: .default) { [weak self] _ in self?.tryAgain() }
         alert.addAction(retry)
