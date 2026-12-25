@@ -69,7 +69,7 @@ final class ReviewWalkthrough: XCTestCase {
             pause(1.5)
         }
 
-        // 3. Safari 里打开链接，用「更多 › 分享」把这页存进 Copyo。
+        // 3. Safari 里打开链接，用「更多 › 分享」（iOS 18 是工具栏上的「分享」）把这页存进 Copyo。
         //    不走长按链接的菜单：那里的网页预览会一直加载，测试要干等一分钟，「分享」还在菜单折叠线以下
         safari.activate()
         pause(1)
@@ -79,11 +79,18 @@ final class ReviewWalkthrough: XCTestCase {
         try require(link, "web page link")
         link.tap()
         pause(4)
-        let more = safari.buttons["MoreMenuButton"]
-        try require(more, "Safari More button")
-        more.tap()
-        pause(1.5)
-        try tapMenuItem(in: safari, "Share", "Share…")
+        if #available(iOS 26, *) {
+            let more = safari.buttons["MoreMenuButton"]
+            try require(more, "Safari More button")
+            more.tap()
+            pause(1.5)
+            try tapMenuItem(in: safari, "Share", "Share…")
+        } else {
+            // iOS 18 的 Safari 没有「更多」，分享就在底部工具栏上
+            let share = safari.buttons["ShareButton"]
+            try require(share, "Safari Share button")
+            share.tap()
+        }
         pause(1.5)
         try tapShareTarget("Copymunk")
         let save = safari.buttons["Save"]

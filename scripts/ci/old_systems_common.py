@@ -146,6 +146,19 @@ def wait(ok, seconds, every=0.5):
     return None
 
 
+def store_has(store, text):
+    """库里有没有这段文字。库还没建好、正被写着读不了，都先算没有"""
+    if not store or not os.path.exists(store):
+        return False
+    db = sqlite3.connect(store, timeout=10)
+    try:
+        return db.execute("select count(*) from ZCLIPITEM where ZPLAINTEXT = ?", (text,)).fetchone()[0] > 0
+    except sqlite3.Error:
+        return False
+    finally:
+        db.close()
+
+
 def store_rows(store):
     """库里 (有几条, 几条固定着)。直接读文件，和界面上看到的互相印证。读不了就返回一句话"""
     if not store or not os.path.exists(store):

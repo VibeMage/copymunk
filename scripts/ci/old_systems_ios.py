@@ -169,7 +169,8 @@ def pages():
         fresh()
         page(f"first-launch-{theme}", [])
     simctl("ui", udid, "appearance", "light")
-    names = routes()
+    # App 里 history-menu 没有对应的动作，就停在历史页，菜单要真的长按才有，由 testCardMenu 去按
+    names = [n for n in routes() if n != "history-menu"]
     print(f"{len(names)} 个页面：{names}")
     seen = {}
     for theme in ("light", "dark"):
@@ -377,7 +378,7 @@ def walkthrough():
     if not results:
         return report.add("审核演示流程 ReviewWalkthrough", "blocked", "没有开始")
     result, error = list(results.values())[0]
-    # 它是照 iOS 26 的 Safari 写的，在 iOS 18 上断在 Safari 里不说明 App 有毛病，要看截图再定
+    # 它要经过 Safari 和系统的分享面板，断在那里不说明 App 有毛病，要看截图再定
     report.add("审核演示流程 ReviewWalkthrough", "pass" if result == "passed" else "blocked", error)
     dead = crashes.new()
     if dead:
@@ -398,6 +399,7 @@ server = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT), "--bi
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 guarded("逐页截图", pages)
 guarded("已有的界面测试", existing)
+guarded("长按菜单", lambda: flows("card-menu", "testCardMenu"))
 guarded("关键流程", lambda: (fresh(), flows("core", "testCoreFlow")))
 guarded("粘贴：允许", lambda: (fresh(), flows("paste-allow", "testPasteAllow")))
 guarded("粘贴：不允许", lambda: (fresh(), flows("paste-deny", "testPasteDeny")))
