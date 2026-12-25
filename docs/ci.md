@@ -281,6 +281,6 @@ git push origin v<版本>
 - iOS 的关键流程写在 `scripts/ci/OldSystemChecks.swift`，编译时才临时拷进 `CopyoIOSUITests/`，
   这样也能拿它去查还没有这个文件的旧提交
 - App Store 换了新版本之后，要改 workflow 里旧版的提交号
-- Mac 的脚本会删掉本机的历史，不在 GitHub 的机器上时会拒绝运行
+- Mac 的脚本会删掉本机的历史，iOS 的会改模拟器和剪贴板，不在 GitHub 的一次性机器上时都会拒绝运行
 - 作业一步都没跑就失败，是 GitHub 的 macOS 机器不够，重跑就行
 - 没覆盖的：真机、iCloud 同步（没有签名和账号）、上架配置的沙盒版
