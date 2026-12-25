@@ -827,12 +827,13 @@ final class AppModel {
 
     /// 提示还没消失又删了一条时，`clips` 是连同前面的一起，一次撤销全部找回。
     /// 提示上写的是还能找回几条：大图删多了最早的几条已经放掉，还有没下载完就删的，都不能算进去
-    private func offerUndo(_ clips: [RemovedClip], failed: Bool = false) {
+    /// - Parameter failure: 刚才撤销没存成，是因为这个
+    private func offerUndo(_ clips: [RemovedClip], after failure: Error? = nil) {
         // 用插值而不是 `String(format:)`：各语言的单复数在目录里，插值才会按条数挑
         let deleted = clips.count == 1 ? String(localized: "Deleted") : String(localized: "Deleted \(clips.count) clips")
-        toast.show(failed ? String(localized: "Couldn't save") : deleted,
-                   symbol: failed ? "exclamationmark.triangle.fill" : "trash.fill",
-                   kind: failed ? .warning : .success,
+        toast.show(failure.map(notSavedText) ?? deleted,
+                   symbol: failure == nil ? "trash.fill" : "exclamationmark.triangle.fill",
+                   kind: failure == nil ? .success : .warning,
                    action: .init(title: String(localized: "Undo")) { [weak self] in self?.undoDelete() },
                    onEnd: { [weak self] in self?.removedClips = [] })
         // 排在 show 后面：它会先给上一条收尾，把这里清空
@@ -843,13 +844,13 @@ final class AppModel {
     private func undoDelete() {
         let clips = removedClips
         guard !clips.isEmpty else { return }
-        do { try modelContext.prepareToSave() } catch { return offerUndo(clips, failed: true) }
+        do { try modelContext.prepareToSave() } catch { return offerUndo(clips, after: error) }
         let items: [ClipItem]
         do {
             items = try RemovedClip.restore(clips, into: modelContext)
         } catch {
             modelContext.undoUnsavedChanges()
-            offerUndo(clips, failed: true)
+            offerUndo(clips, after: error)
             return
         }
         // 演示数据只在内存里，不往真实的设置里写
@@ -1318,9 +1319,12 @@ final class AppModel {
     }
 
     private func sayNotSaved(_ error: Error? = nil) {
-        let full = (error as? CocoaError)?.code == .fileWriteOutOfSpace || isDiskFull
-        toast.show(full ? Self.outOfStorage : Self.notSaved,
+        toast.show(notSavedText(error),
                    symbol: "exclamationmark.triangle.fill", kind: .warning, long: true)
+    }
+
+    private func notSavedText(_ error: Error?) -> String {
+        (error as? CocoaError)?.code == .fileWriteOutOfSpace || isDiskFull ? Self.outOfStorage : Self.notSaved
     }
 
     /// 现在盘上还写不写得下。上面的 `isStorageFull` 是库打不开那一刻记下的
@@ -1333,7 +1337,7 @@ final class AppModel {
     }
 
     /// 看不到轻提示的地方（引导页盖在上面）自己写出来的那句
-    var notSavedReason: String { isDiskFull ? Self.outOfStorage : Self.notSaved }
+    var notSavedReason: String { notSavedText(nil) }
 
     private static var notSaved: String { String(localized: "Couldn't save") }
     private static var outOfStorage: String {
