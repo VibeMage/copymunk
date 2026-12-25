@@ -16,6 +16,7 @@ build() {   # build <源码> <名字>
     PROVISIONING_PROFILE_SPECIFIER="" >"$LOGS/build-$2.log" 2>&1 \
     || { grep -E '(error|fatal error):' "$LOGS/build-$2.log" | sort -u | head -30; exit 1; }
   mkdir -p "build-mac/$2"
+  rm -rf "build-mac/$2/Copymunk.app"   # 已经有的话，cp -R 会拷进它里面去，用到的还是旧包
   cp -R "build-mac/dd-$2/Build/Products/Debug/Copymunk.app" "build-mac/$2/Copymunk.app"
 }
 build "$1" new

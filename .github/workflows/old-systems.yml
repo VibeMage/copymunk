@@ -1,5 +1,5 @@
 # 旧系统检查：把 App 真的装到 iOS 18.6、macOS 15 上跑一遍，逐页截图、走关键流程、从旧版升级。
-# 不是门禁：一轮要一个多小时，只在手动触发或推到 VibeMage/old-systems** 时跑。说明见 docs/ci.md 第十二节。
+# 不是门禁：一轮约一小时，看排队，只在手动触发或推到 VibeMage/old-systems** 时跑。说明见 docs/ci.md 第十二节。
 # 不碰证书和 secret，产物里只有演示数据。
 name: 旧系统检查
 
@@ -17,7 +17,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: old-systems-${{ github.ref }}
+  # 带上 ref：都从 main 手动触发、先后查两个提交时，不要互相取消
+  group: old-systems-${{ github.ref }}-${{ inputs.ref }}
   cancel-in-progress: true
 
 defaults:
