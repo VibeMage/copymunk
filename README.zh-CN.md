@@ -193,7 +193,7 @@ Copyo/
 
 ## 参与贡献
 
-欢迎提 issue 和 PR，详见 [CONTRIBUTING.md](CONTRIBUTING.md)（英文）；首次贡献需要签署 [CLA](CLA.md)。
+欢迎提 issue 和 PR，详见 [CONTRIBUTING.md](CONTRIBUTING.md)（英文）；每个 PR 都要在说明里勾选同意 [CLA](CLA.md)。
 
 ## License
 

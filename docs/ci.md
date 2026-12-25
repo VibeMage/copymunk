@@ -2,15 +2,16 @@
 
 创建日期：2026-09-20 · 最后更新：2026-12-25
 
-## 一、两个 workflow 各做什么
+## 一、三个 workflow 各做什么
 
 | workflow | 触发 | 需要 secret | 产出 |
 | --- | --- | --- | --- |
 | `ci.yml` | 每个 PR、推送 main（纯文档改动除外）、手动 | 否 | 绿灯而已，外加构建日志 artifact |
 | `release.yml`：演练 | Actions 页面 Run workflow，跑在分支上或勾着 `dry_run` | 否，配了多少就走多远 | 只有 workflow artifact，**不创建 Release** |
 | `release.yml`：正式发布 | Actions 页面 Run workflow，选在标签上并取消勾选 `dry_run` | 是，缺了就**当场失败** | Release 上附 DMG / ZIP / SHA256SUMS.txt |
+| `cla.yml` | PR 新开、改说明、重开、推新提交 | 否 | 检查说明里有没有勾选同意 CLA，见第十一节 |
 
-这两条路径的区别是刻意的：**演练**配了什么就跑到哪一步，一个 secret 都没有时也能完整跑一遍；
+`release.yml` 这两条路径的区别是刻意的：**演练**配了什么就跑到哪一步，一个 secret 都没有时也能完整跑一遍；
 **正式发布**时签名或公证凑不齐就红给你看，而不是全绿地什么都不发（那样你会以为已经发了）。
 `dry_run` 默认勾着，在分支上跑时也一律按演练处理，所以正式发布不是误触能撞上的路径。
 
@@ -30,7 +31,7 @@ success，将来若把 `ci.yml` 设成 required check，纯文档 PR 会永远�
 编译链路，而不是一个要等六个 secret 都就位才第一次执行的黑盒。它刻意不往 Release 上挂东西——
 README 向用户承诺「官方发布均已使用 Developer ID 签名并通过 Apple 公证」，挂未签名的包会当场让这句话变成假的。
 
-`.github/dependabot.yml` 是配套的一小份配置：让 dependabot 每月检查一次这两个 workflow 里引用的
+`.github/dependabot.yml` 是配套的一小份配置：让 dependabot 每月检查一次这些 workflow 里引用的
 action 有没有新版本，有就自动提 PR。它不参与构建，删掉也不影响 CI 跑。
 
 ## 二、当前决定：签名留在本地，不配 secret（2026-09-21；2026-12-25 摘掉标签触发）
@@ -227,3 +228,30 @@ git push origin v<版本>
 4. **把 action 从版本 tag 改成 pin 到 commit SHA**。tag 是可以被重新指向的，pin 到 SHA 更稳妥：
    `gh api repos/actions/checkout/git/ref/tags/v5.0.0 --jq .object.sha`，然后写成
    `actions/checkout@<sha> # v5.0.0`。`.github/dependabot.yml` 对 SHA 和 tag 都能照常升级。
+
+## 十一、协议（CLA）检查
+
+`cla.yml` 只看一件事：PR 说明里那句同意 [CLA](../CLA.md) 的话有没有勾上。那句话由
+`.github/pull_request_template.md` 自动带进说明；`cla.yml` 里有一份一字不差的副本，**改一边要改另一边**。
+每个 PR 都要勾，所以不用另外维护谁签过的名单。`VibeMage` 和 `dependabot[bot]` 直接通过，日志里会写原因。
+
+2026-12-25 换成了这个做法。之前用机器人收评论签名，靠 `pull_request_target` 启动，而 GitHub 从 2026-12-02 起
+默认不让公开仓库用它，那个检查一次都没跑成过；它用的工具也在 2026 年 3 月归档、没人维护了。
+
+**它只是提醒，真正把关的是合并前的核对。** 有两点它管不到：
+
+- 检查用的是 PR 里带的那份 workflow，对方改掉 `cla.yml` 就能让它通过。
+- 它不一定会跑：第一次来的贡献者，要先由维护者在 PR 页面上批准；PR 和 `main` 有冲突时，要等冲突解决。
+  没有结果，不等于通过。
+
+它也看不出那个框是谁勾的：维护者自己也能改别人 PR 的说明。
+
+**合并外部 PR 之前**：
+
+1. 看说明里那句是不是 PR 作者本人勾的。说明右上角的编辑记录能看到每次是谁改的；
+   没有编辑记录，就是作者开 PR 时已经勾好的。
+2. 看 PR 的提交列表和 `Co-authored-by`。有别人写的内容就先不合，请那个人自己开 PR 提交那部分并勾选同意。
+   维护者自己的 PR 里带了别人的提交时也一样：检查只看开 PR 的人，`VibeMage` 开的会直接通过。
+3. 看这个 PR 有没有改 `.github/`。
+4. 合并说明里写一行协议版本、谁、哪个 PR、哪天勾的，作为记录留在 git 历史里，例如：
+   `CLA 1.0: agreed by <用户名> in #<PR 号> on <年-月-日>`。

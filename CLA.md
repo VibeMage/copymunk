@@ -4,7 +4,7 @@ Version 1.0
 
 Thank you for your interest in contributing to Copymunk. This Contributor License Agreement ("Agreement") documents the rights you grant to the Maintainer for your Contributions. It is a license, not a transfer of ownership: you keep the copyright in your Contributions and remain free to use them in any way you like.
 
-Please read it carefully. You sign it by posting the comment requested by the CLA bot on your first pull request.
+Please read it carefully. You sign it by ticking the agreement box in the description of your pull request.
 
 ## 1. Definitions
 

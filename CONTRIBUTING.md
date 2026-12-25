@@ -9,7 +9,9 @@ Thanks for helping make Copymunk better. Bug reports, translations and pull requ
 
 ## Contributor License Agreement
 
-Before your first pull request can be merged, you need to sign the [Contributor License Agreement](CLA.md). A bot will comment on the pull request with instructions: reply with the sentence it gives you, and you are done. You only sign once, and it covers all your future contributions.
+Before a pull request can be merged, you need to agree to the [Contributor License Agreement](CLA.md). Read it, then tick the agreement box at the end of the pull request description. The box is in every pull request, so there is no separate list of who has signed.
+
+The `CLA check` fails until the box is ticked, and runs again by itself after you tick it. If this is your first contribution, a maintainer may have to approve the checks each time before they run. If the box is missing from your description, the failed check shows the line to paste back.
 
 **Why a CLA?** Copymunk is released under the [GNU GPLv3](LICENSE), and it is also distributed through the Mac App Store and the iOS App Store. Apple's terms add restrictions that the GPL does not allow, so the project can only keep shipping there if the maintainer holds the necessary rights to every line of code. The CLA grants those rights. You keep the copyright to your work, and the project stays open source under the GPLv3.
 
