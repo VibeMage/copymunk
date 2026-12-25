@@ -31,6 +31,7 @@ struct ClipTransferable: Transferable, Sendable {
         DataRepresentation(exportedContentType: .png) { payload in
             // 图片还没从 iCloud 下载下来时读不到，照实报错，不给出一个空文件
             guard let image = payload.image, let data = ClipImages.exportPNG(image.id, in: image.container) else {
+                if let id = payload.image?.id { await MainActor.run { ClipImages.onExportFailed?(id) } }
                 throw CocoaError(.fileReadNoSuchFile)
             }
             return data
@@ -94,6 +95,7 @@ struct ClipShareLink<Label: View>: View {
     private let title: String
     private let preview: ClipPreviewImage?
     private let label: Label
+    @Environment(AppModel.self) private var model
 
     init(item: ClipItem, @ViewBuilder label: () -> Label) {
         payload = item.transferable
@@ -103,7 +105,10 @@ struct ClipShareLink<Label: View>: View {
     }
 
     var body: some View {
-        if let preview {
+        if let preview, ClipImages.isMissing(preview.request.key) {
+            // 图还没下载完，没有东西可分享。`ShareLink` 会照样打开一个空面板
+            Button { model.sayImageIsMissing() } label: { label }
+        } else if let preview {
             ShareLink(item: payload, preview: SharePreview(title, image: preview)) { label }
         } else {
             ShareLink(item: payload, preview: SharePreview(title)) { label }

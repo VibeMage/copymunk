@@ -62,9 +62,11 @@ private struct PinboardContent: View {
         let id: PersistentIdentifier
         let items: [Any]
 
-        init(item: ClipItem) {
+        /// 图片还没下载完、或者解不开，没有东西可分享时是 nil
+        init?(item: ClipItem) {
+            guard let items = PinboardContent.activityItems(for: item) else { return nil }
             id = item.persistentModelID
-            items = PinboardContent.activityItems(for: item)
+            self.items = items
         }
     }
 
@@ -276,7 +278,9 @@ private struct PinboardContent: View {
                 model.copyPlainText(item)
             }
             .accessibilityAction(named: String(localized: "Share")) {
-                if model.confirmExists(item) { sharePayload = SharePayload(item: item) }
+                guard model.confirmExists(item) else { return }
+                sharePayload = SharePayload(item: item)
+                if sharePayload == nil { model.sayWhyImageFailed(item) }
             }
             .accessibilityAction(named: String(localized: "Unpin")) {
                 model.unpin(item)
@@ -356,12 +360,13 @@ private struct PinboardContent: View {
     /// 为了对齐这一点而把名字也交回给系统，不值当。
     ///
     /// 写不成就退回原来的 `UIImage` / 纯文本——少一层格式，总好过分享面板弹不出来。
-    private static func activityItems(for item: ClipItem) -> [Any] {
-        if item.kind == .image, let data = item.exportedPNG {
+    private static func activityItems(for item: ClipItem) -> [Any]? {
+        if item.kind == .image {
+            guard let data = item.exportedPNG else { return nil }
             if let url = temporaryFile(data, named: shareFileName(for: item), pathExtension: "png") {
                 return [url]
             }
-            if let image = UIImage(data: data) { return [image] }
+            return UIImage(data: data).map { [$0] }
         }
         if item.kind == .richText, let rtf = item.rtfData,
            let url = temporaryFile(rtf, named: shareFileName(for: item), pathExtension: "rtf") {

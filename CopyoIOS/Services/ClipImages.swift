@@ -79,7 +79,14 @@ enum ClipImages {
     /// 画着占位块的视图在 body 里读它。iCloud 上条目先到、图片后到时它会变，视图随之再取一次
     static var retryToken: Int { Signals.shared.retry }
 
+    /// 试着读过、iCloud 还没下载下来的图。视图可以在 body 里读，图到了会跟着变
+    static func isMissing(_ key: String) -> Bool { Signals.shared.missing.contains(key) }
+
+    /// 分享、拖出去时取不到图，由 `AppModel` 接过去说一声
+    static var onExportFailed: ((PersistentIdentifier) -> Void)?
+
     static func forget(_ key: String) {
+        found(key)
         thumbnails.removeObject(forKey: key as NSString)
         glimpses[key] = nil
         infos[key] = nil
@@ -115,13 +122,16 @@ enum ClipImages {
     static func original(for request: Request) async -> UIImage? {
         observeRemoteChanges()
         let seq = remoteChangeSeq
-        let image = await withCheckedContinuation { continuation in
+        let (image, hasData) = await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                let image = readData(request.id, in: request.container).flatMap { UIImage(data: $0) }
-                continuation.resume(returning: image?.preparingForDisplay() ?? image)
+                let data = readData(request.id, in: request.container) ?? Data()
+                let image = UIImage(data: data)
+                continuation.resume(returning: (image?.preparingForDisplay() ?? image, !data.isEmpty))
             }
         }
         if image == nil { noteMissing(request.key, seq: seq) }
+        // 数据在、只是解不开的，不算没下载完
+        if hasData { found(request.key) }
         return image
     }
 
@@ -227,9 +237,11 @@ enum ClipImages {
             noteMissing(key, seq: seq)
             return nil
         case .failed:
+            found(key)
             failedKeys.insert(key)
             return nil
         case .image(let thumbnail, let glimpse, let cost):
+            found(key)
             infos[key] = thumbnail.info
             if let glimpse {
                 if glimpses.count >= glimpseLimit, let any = glimpses.keys.first { glimpses[any] = nil }
@@ -249,6 +261,13 @@ enum ClipImages {
     fileprivate final class Signals {
         static let shared = Signals()
         var retry = 0
+        /// 与 `missingKeys` 不同，等到真的读出来才去掉：远端来了变更不等于来的就是这张图
+        var missing: Set<String> = []
+    }
+
+    private static func found(_ key: String) {
+        // 先看一眼再改：一改就惊动所有读过它的视图
+        if Signals.shared.missing.contains(key) { Signals.shared.missing.remove(key) }
     }
 
     private static var missingKeys: Set<String> = []
@@ -258,6 +277,7 @@ enum ClipImages {
     /// 数据还没到的先记下，等远端变更来了统一再试。加载途中已经来过变更的不等下一次：
     /// 那条通知来时这一张还没登记，等下去可能就再也没有了
     private static func noteMissing(_ key: String, seq: Int) {
+        if !Signals.shared.missing.contains(key) { Signals.shared.missing.insert(key) }
         if seq != remoteChangeSeq {
             Signals.shared.retry &+= 1
         } else {
@@ -294,7 +314,7 @@ enum ClipImages {
     }
 
     nonisolated private static func decode(_ request: Request, box: CGSize) -> Decoded {
-        guard let data = readData(request.id, in: request.container) else { return .missing }
+        guard let data = readData(request.id, in: request.container), !data.isEmpty else { return .missing }
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int,

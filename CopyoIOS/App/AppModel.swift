@@ -209,6 +209,10 @@ final class AppModel {
             self?.handle(outcome, from: source)
             self?.refreshAllowPasteTip()
         }
+        ClipImages.onExportFailed = { [weak self] id in
+            // 取不到也可能是这一条刚被删掉，那就什么都不说
+            if let self, let item = try? self.clip(with: id) { self.sayWhyImageFailed(item) }
+        }
         refreshAllowPasteTip()
         // 通道 C 的截图入口：-simulateQuickSave 在这里预置请求，随后第一次 active 就会消费掉
         QuickSaveCoordinator.primeIfSimulated(launch)
@@ -605,6 +609,21 @@ final class AppModel {
         toast.show(String(localized: "That clip is no longer in Copymunk."), symbol: "questionmark.circle", kind: .info, long: true)
     }
 
+    /// 复制、分享、拖出去时图还没到
+    func sayImageIsMissing() {
+        toast.show(String(localized: "This image hasn't finished downloading from iCloud."), symbol: "icloud.and.arrow.down", kind: .info, long: true)
+    }
+
+    /// 图片给不出去：还没下载完，或者数据在、但解不开
+    func sayWhyImageFailed(_ item: ClipItem) {
+        let data = ClipImages.readData(item.persistentModelID, in: container) ?? item.imageData ?? Data()
+        if data.isEmpty { sayImageIsMissing() } else { sayImageIsUnreadable() }
+    }
+
+    private func sayImageIsUnreadable() {
+        toast.show(String(localized: "Copymunk couldn't read that image."), symbol: "exclamationmark.triangle.fill", kind: .warning, long: true)
+    }
+
     func copy(_ item: ClipItem) {
         guard confirmExists(item) else { return }
         guard item.kind != .image else { return copyImage(item) }
@@ -632,8 +651,7 @@ final class AppModel {
         cancelImageCopy()
         // 还没落盘的条目别的 context 看不到，只能从它自己身上取
         guard let data = ClipImages.readData(id, in: container) ?? item.imageData, !data.isEmpty else {
-            toast.show(String(localized: "This image hasn't finished downloading from iCloud."), symbol: "icloud.and.arrow.down", kind: .info, long: true)
-            return
+            return sayImageIsMissing()
         }
         guard !ClipImages.isPNG(data) else { return finishImageCopy(data) }
 
@@ -662,8 +680,7 @@ final class AppModel {
 
     private func finishImageCopy(_ png: Data?) {
         guard let png, UIImage(data: png) != nil else {
-            toast.show(String(localized: "Copymunk couldn't read that image."), symbol: "exclamationmark.triangle.fill", kind: .warning, long: true)
-            return
+            return sayImageIsUnreadable()
         }
         ClipboardWriter.write(png: png)
         capture.markSeen()
