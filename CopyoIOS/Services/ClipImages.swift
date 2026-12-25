@@ -82,6 +82,9 @@ enum ClipImages {
     /// 试着读过、iCloud 还没下载下来的图。视图可以在 body 里读，图到了会跟着变
     static func isMissing(_ key: String) -> Bool { Signals.shared.missing.contains(key) }
 
+    /// 数据在、但解不开的图。与 `isMissing` 一样，试着读过才知道
+    static func isUnreadable(_ key: String) -> Bool { Signals.shared.unreadable.contains(key) }
+
     /// 分享、拖出去时取不到图，由 `AppModel` 接过去说一声
     static var onExportFailed: ((PersistentIdentifier) -> Void)?
 
@@ -132,6 +135,7 @@ enum ClipImages {
         if image == nil { noteMissing(request.key, seq: seq) }
         // 数据在、只是解不开的，不算没下载完
         if hasData { found(request.key) }
+        if hasData, image == nil { noteUnreadable(request.key) }
         return image
     }
 
@@ -239,6 +243,7 @@ enum ClipImages {
         case .failed:
             found(key)
             failedKeys.insert(key)
+            noteUnreadable(key)
             return nil
         case .image(let thumbnail, let glimpse, let cost):
             found(key)
@@ -263,11 +268,17 @@ enum ClipImages {
         var retry = 0
         /// 与 `missingKeys` 不同，等到真的读出来才去掉：远端来了变更不等于来的就是这张图
         var missing: Set<String> = []
+        var unreadable: Set<String> = []
+    }
+
+    private static func noteUnreadable(_ key: String) {
+        if !Signals.shared.unreadable.contains(key) { Signals.shared.unreadable.insert(key) }
     }
 
     private static func found(_ key: String) {
         // 先看一眼再改：一改就惊动所有读过它的视图
         if Signals.shared.missing.contains(key) { Signals.shared.missing.remove(key) }
+        if Signals.shared.unreadable.contains(key) { Signals.shared.unreadable.remove(key) }
     }
 
     private static var missingKeys: Set<String> = []

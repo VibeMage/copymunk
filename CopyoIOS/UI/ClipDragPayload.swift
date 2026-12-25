@@ -105,9 +105,9 @@ struct ClipShareLink<Label: View>: View {
     }
 
     var body: some View {
-        if let preview, ClipImages.isMissing(preview.request.key) {
-            // 图还没下载完，没有东西可分享。`ShareLink` 会照样打开一个空面板
-            Button { model.sayImageIsMissing() } label: { label }
+        if let preview, ClipImages.isMissing(preview.request.key) || ClipImages.isUnreadable(preview.request.key) {
+            // 图还没下载完、或者解不开，没有东西可分享。`ShareLink` 会照样打开一个空面板
+            Button { model.sayWhyImageFailed(preview.request.id) } label: { label }
         } else if let preview {
             ShareLink(item: payload, preview: SharePreview(title, image: preview)) { label }
         } else {

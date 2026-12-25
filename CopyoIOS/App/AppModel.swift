@@ -626,6 +626,11 @@ final class AppModel {
         if data.isEmpty { sayImageIsMissing() } else { sayImageIsUnreadable() }
     }
 
+    /// 只有标识时用这个：分享按钮不留着条目，它可能刚被别处删掉
+    func sayWhyImageFailed(_ id: PersistentIdentifier) {
+        if let item = findClip(with: id) { sayWhyImageFailed(item) }
+    }
+
     private func sayImageIsUnreadable() {
         toast.show(String(localized: "Copymunk couldn't read that image."), symbol: "exclamationmark.triangle.fill", kind: .warning, long: true)
     }
