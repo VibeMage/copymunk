@@ -11,7 +11,7 @@ enum DataEraser {
     private static let syncFolderResultKey = "justErasedSyncFolder"
     /// 擦除时这次会话正挂着 CloudKit 镜像：删除已经排进导出队列，但我们无从知道它
     /// 什么时候推完。置位期间设置页挂一行说明，从 iCloud 切走时也换一段更重的提示。
-    static let cloudWipePendingKey = "cloudWipePending"
+    static let cloudWipePendingKey = ScrubRequest.cloudWipePendingKey
     /// 删掉的内容 iCloud 上可能还有，用户再打开 iCloud 同步有可能整份导回来。什么时候置上、清掉见 `ScrubRequest`
     static let icloudCopyMayRemainKey = ScrubRequest.icloudCopyMayRemainKey
     /// 这份库被 CloudKit 镜像打开过。1.0 (2) 之后的启动才记得下，
@@ -76,7 +76,30 @@ enum DataEraser {
     /// 怎么把 iCloud 上那份也清掉。设置页的提醒、删除前后的框说的是同一句：选了 iCloud 要重开才挂得上，
     /// 还没同步回来的内容删不到
     static var howToClearICloud: String {
-        String(localized: "To remove what is in iCloud too, turn iCloud sync on, reopen Copymunk, give it a few minutes to sync, then delete all data.")
+        String(localized: "To remove what is in iCloud too, turn iCloud sync on, reopen Copymunk, give it a few minutes to sync, delete all data, then click “Finish Erasing This Mac” in Sync settings.")
+    }
+
+    /// 设置页那条提醒的全文。iCloud 已经挂上的，步骤里不能再叫人打开、重新打开
+    @MainActor
+    static var icloudReminder: String {
+        let isOn = AppDelegate.shared?.cloudKitActive == true
+        return [
+            isOn ? String(localized: "iCloud may still have some of the clips you deleted, and they can come back to this Mac.")
+                : String(localized: "iCloud may still have some of the clips you deleted, and turning iCloud sync on can bring them back."),
+            isOn ? String(localized: "To remove them from iCloud too, give Copymunk a few minutes to sync, delete all data, then click “Finish Erasing This Mac” in Sync settings.")
+                : howToClearICloud,
+        ].joinedSentences()
+    }
+
+    /// iCloud 挂着时，删除传得怎么样了。设置页和删除之后的框说的是同一句
+    @MainActor
+    static var sendingNote: String {
+        // 已经导出成功过的，之后账号退出也不影响那次删除；还在报错的说不准，仍算没传完
+        let health = AppDelegate.shared?.cloudSyncHealth
+        let isSent = UserDefaults.standard.bool(forKey: ScrubRequest.cloudWipeSentKey) && health?.faults.isEmpty == true
+        return health?.problem != nil && !isSent
+            ? String(localized: "Copymunk can’t send the deletion to iCloud right now. Check the iCloud status in Sync settings, and keep Copymunk open so it can try again.")
+            : String(localized: "Copymunk is sending the deletion to your iCloud private database. Keep Copymunk open and signed in to iCloud. Copymunk cannot tell you when this has finished.")
     }
 
     /// 确认框正文。iCloud 那两句、文件夹那句、重启那句都是承诺，只能在成立的情况下出现。
@@ -144,12 +167,15 @@ enum DataEraser {
         // 框里却说「什么都没删」。
         // 这里绝不能用 try? 吞掉：失败的话行还原样在盘上、也还在用户的 iCloud 私有
         // 数据库里，不报出来用户会以为擦干净了。复制了还没存下的也只在删成之后才丢。
+        let hadContent: Bool
         do {
-            try app.history.removeAll()
+            hadContent = try app.history.removeAll()
         } catch {
             app.monitor.start()
             return Result(outcome: .failed, error: error)
         }
+
+        let erasedAt = Date()
 
         // 旧历史的备份一起删。删不掉的不在这里报：说结果的地方（重启之后那句也是）自己再看一遍还剩哪些
         for backup in backups { try? CopyoStore.removeBackup(at: backup) }
@@ -183,8 +209,10 @@ enum DataEraser {
         // ANSCKRECORDMETADATA 里（ZNEEDSCLOUDDELETE），文件一删，服务器上那份就
         // 永远没人去删了。宁可留下本地残留，也不能留下云端副本。
         if app.cloudKitActive {
-            defaults.set(true, forKey: cloudWipePendingKey)
-            scrubRequest.erasedKeepingStore(at: app.storeURL, sendingToICloud: true)
+            let health = app.cloudSyncHealth
+            let inSync = health.accountStatus == .available && health.faults.isReachingICloud
+            scrubRequest.erasedKeepingStore(at: app.storeURL, sendingToICloud: true, wasEmpty: !hadContent,
+                                            inSync: inSync, date: erasedAt)
             result.outcome = .cloudWipePending
             return result
         }
@@ -232,7 +260,6 @@ enum DataEraser {
     /// 由用户在认为推完之后自己按，界面上把这件事直说。
     @MainActor
     static func finishScrub() -> Bool {
-        UserDefaults.standard.set(false, forKey: cloudWipePendingKey)
         let app = AppDelegate.shared
         scrubRequest.finishErasing(storeAt: app?.storeURL, iCloud: app?.cloudKitActive == true ? app?.cloudSyncHealth.faults : nil)
         let relaunching = PasteService.relaunch(arguments: [restartedArgument, "-showSettings",

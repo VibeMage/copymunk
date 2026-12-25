@@ -50,6 +50,15 @@ final class CloudSyncHealth {
         faults.finished(store: event.storeIdentifier, type: event.type.rawValue,
                         succeeded: event.succeeded, error: event.error)
         updateProblem()
+        if event.succeeded, event.type != .setup, DataEraser.scrubRequest.isWaitingForICloud {
+            // 没登录时会不会照样报成功说不准，问过账号可用才算传到了
+            let isExport = event.type == .export, start = event.startDate
+            Task {
+                guard await CloudSyncStatus.accountStatus() == .available else { return }
+                DataEraser.scrubRequest.transferred(isExport: isExport, startedAt: start,
+                                                    isEmpty: AppDelegate.shared?.history.isEmpty == true)
+            }
+        }
         // 又传成了，账号却还记着用不了：多半早就恢复了，重新问一次
         if event.succeeded, accountProblem != nil { accountMayHaveChanged() }
     }

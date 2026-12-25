@@ -653,7 +653,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.informativeText = HistoryClearing.failureReason(result.error)
         case .cloudWipePending:
             alert.messageText = String(localized: "Everything on this Mac was deleted.")
-            alert.informativeText = String(localized: "Copymunk is sending the deletion to your iCloud private database. Keep Copymunk open and signed in to iCloud. Copymunk cannot tell you when this has finished.")
+            alert.informativeText = DataEraser.sendingNote
         case .icloudCopyRemains:
             alert.messageText = String(localized: "Everything on this Mac was deleted.")
             alert.informativeText = [String(localized: "The copy in your iCloud private database was not touched, because iCloud sync is off."), DataEraser.howToClearICloud].joinedSentences()

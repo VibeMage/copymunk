@@ -31,7 +31,8 @@ public struct CloudSyncFaults {
 
     public var isEmpty: Bool { faults.isEmpty }
 
-    /// 看得出能传到 iCloud：真的传成过，而且没有哪一种还停在失败上。没登录、没网时可能什么都不报，那时也算传不到
+    /// 看得出能传到 iCloud：真的传成过，而且没有哪一种还停在失败上。没网时可能什么都不报，那时也算传不到。
+    /// 没登录时报什么 Apple 没有写明，这里看不出来，要另外查账号
     public var isReachingICloud: Bool { hasTransferred && faults.isEmpty }
 
     /// 该说哪一个。空间满时别的失败多半也是它引起的，先说它

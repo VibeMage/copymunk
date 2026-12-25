@@ -15,6 +15,7 @@ struct SyncSettingsView: View {
     @AppStorage(SyncMode.defaultsKey) private var syncModeRaw = SyncMode.off.rawValue
     @AppStorage(CloudSyncStatus.containerErrorKey) private var containerError = ""
     @AppStorage(DataEraser.cloudWipePendingKey) private var cloudWipePending = false
+    @AppStorage(ScrubRequest.cloudWipeSentKey) private var cloudWipeSent = false
     @AppStorage(DataEraser.icloudCopyMayRemainKey) private var icloudCopyMayRemain = false
 
     /// 刚在菜单里选的、还没写下的方式：选 iCloud 可能要先问，磁盘满时存不下。
@@ -129,13 +130,18 @@ struct SyncSettingsView: View {
             if cloudWipePending && cloudKitActive {
                 // 唯一一种「删除真的会到 iCloud」的情况，也是唯一一种没法观测进度的情况。
                 // 不挂这一行的话，确认框里那句「保持打开」用户根本没法照着做。
-                SettingsRow(title: Text("Copymunk is sending the deletion to your iCloud private database. Keep Copymunk open and signed in to iCloud. Copymunk cannot tell you when this has finished."),
+                SettingsRow(title: Text(verbatim: DataEraser.sendingNote),
                             lead: { SettingsStatusIcon(symbol: "arrow.triangle.2.circlepath.icloud", color: CopyoTheme.warning) },
+                            trailing: { finishErasingButton })
+            } else if cloudWipePending && cloudWipeSent {
+                // 传过去之后才关掉 iCloud 的：iCloud 上没有了，只差清这台 Mac 的库文件
+                SettingsRow(title: Text("Finish erasing this Mac?"),
+                            lead: { SettingsStatusIcon(symbol: "exclamationmark.triangle.fill", color: CopyoTheme.warning) },
                             trailing: { finishErasingButton })
             } else {
                 // 删的时候 iCloud 同步关着，或者没传完就关了。用户一旦把 iCloud 打开，整份历史有可能
                 // 被导回来——这句话必须在选 iCloud 之前就看得到。
-                SettingsRow(title: Text(verbatim: [String(localized: "iCloud may still have some of the clips you deleted, and turning iCloud sync on can bring them back."), DataEraser.howToClearICloud].joinedSentences()),
+                SettingsRow(title: Text(verbatim: DataEraser.icloudReminder),
                             lead: { SettingsStatusIcon(symbol: "exclamationmark.triangle.fill", color: CopyoTheme.warning) },
                             trailing: { if cloudWipePending { finishErasingButton } })
             }

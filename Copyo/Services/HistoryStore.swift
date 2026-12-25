@@ -363,11 +363,14 @@ final class HistoryStore {
     }
 
     /// 「删除所有数据」：条目和 Pinboard 在同一次保存里删，读不出来也算没删成。手里的一起丢掉
-    func removeAll() throws {
+    /// - Returns: 库里原来有没有东西
+    func removeAll() throws -> Bool {
+        let hadContent: Bool
         do {
             try checkReady()
             let items = try context.fetch(FetchDescriptor<ClipItem>())
             let boards = try context.fetch(FetchDescriptor<Pinboard>())
+            hadContent = !items.isEmpty || !boards.isEmpty
             let ids = Set(items.map(\.persistentModelID))
             try write {
                 items.forEach(context.delete)
@@ -378,6 +381,12 @@ final class HistoryStore {
             throw failure(error)
         }
         discardHeld()
+        return hadContent
+    }
+
+    /// 库里什么都没有。读不出来时说不准，不算空
+    var isEmpty: Bool {
+        (try? context.count(FetchDescriptor<ClipItem>())) == 0 && (try? context.count(FetchDescriptor<Pinboard>())) == 0
     }
 
     /// 删掉库里的这些条
