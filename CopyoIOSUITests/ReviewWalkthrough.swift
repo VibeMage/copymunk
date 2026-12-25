@@ -199,13 +199,17 @@ final class ReviewWalkthrough: XCTestCase {
     }
 
     /// 打开 Safari 的分享面板。iOS 26 在「更多」菜单里，iOS 18 没有「更多」，分享就在底部工具栏上。
-    /// 往下看网页时工具栏会缩起来，两个都找不到就把页面拉回顶上，让它出来再找
+    /// 往下看网页时工具栏会缩起来，都找不到就把页面拉回顶上，让它出来再找。
+    /// iOS 26.2 的「更多」没有标识，只有名字 More，所以只在 Safari 底部那一条里按名字找，
+    /// 免得点到网页里或分享面板里的 More
     private func openShareSheet() throws {
         let more = safari.buttons["MoreMenuButton"].firstMatch
+        let namedMore = safari.otherElements["CapsuleViewController"].buttons["More"].firstMatch
         let share = safari.buttons["ShareButton"].firstMatch
         for attempt in 0..<4 {
-            if more.waitForExistence(timeout: attempt == 0 ? 8 : 4), more.isHittable {
-                more.tap()
+            let hasIdentifier = more.waitForExistence(timeout: attempt == 0 ? 8 : 4)
+            for button in hasIdentifier ? [more] : [namedMore] where button.exists && button.isHittable {
+                button.tap()
                 pause(1.5)
                 return try tapMenuItem(in: safari, "Share", "Share…")
             }
