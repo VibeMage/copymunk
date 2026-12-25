@@ -7,22 +7,19 @@ final class StoreScrubTests: XCTestCase {
 
     private var root: URL!
     private var store: URL!
-    private var suite: String!
     private var defaults: UserDefaults!
     private var request: ScrubRequest!
 
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("copyo-\(UUID().uuidString)")
         store = try CopyoStore.storeURL(in: root)
-        suite = "copyo-scrub-\(UUID().uuidString)"
-        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults = MemoryDefaults()
         request = ScrubRequest(defaults: defaults)
     }
 
     override func tearDown() {
         chflags(store.path, 0)
         try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.path)
-        UserDefaults.standard.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: root)
     }
 
