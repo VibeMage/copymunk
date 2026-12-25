@@ -6,7 +6,8 @@ import UIKit
 /// SwiftUI 的 `.draggable` 不说拖动什么时候开始和结束（`onDragSessionUpdated` 要 iOS 27）。
 /// 系统却会把每次拖动的开始和结束告诉窗口上收拖放的那一方，所以挂一个只看不收的
 struct DragObserver: UIViewRepresentable {
-    let onChange: (Bool) -> Void
+    /// 拖起来时给出手指在窗口里的位置，结束时给 nil
+    let onChange: (CGPoint?) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -31,7 +32,9 @@ struct DragObserver: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, UIDropInteractionDelegate {
-        var onChange: (Bool) -> Void = { _ in }
+        var onChange: (CGPoint?) -> Void = { _ in }
+        /// 一次拖动只报一次开始：手指离开窗口又回来会再进来一次，那时的位置不是起点
+        private var hasStarted = false
         private lazy var interaction = UIDropInteraction(delegate: self)
 
         func watch(_ window: UIWindow?) {
@@ -45,7 +48,11 @@ struct DragObserver: UIViewRepresentable {
             session.localDragSession != nil
         }
 
-        func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnter session: any UIDropSession) { onChange(true) }
+        func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnter session: any UIDropSession) {
+            guard !hasStarted, let window = interaction.view else { return }
+            hasStarted = true
+            onChange(session.location(in: window))
+        }
 
         /// 什么都不收，拖到哪里都和没有它一样
         func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: any UIDropSession) -> UIDropProposal {
@@ -53,6 +60,9 @@ struct DragObserver: UIViewRepresentable {
         }
 
         /// 放下、取消、拖到别的 App 里松手，都会来
-        func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnd session: any UIDropSession) { onChange(false) }
+        func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnd session: any UIDropSession) {
+            hasStarted = false
+            onChange(nil)
+        }
     }
 }

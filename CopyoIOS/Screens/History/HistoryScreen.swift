@@ -97,6 +97,8 @@ private struct HistoryContent: View {
     @State private var draggingItemID: PersistentIdentifier?
     /// 最近一张备好了拖动预览的，真的拖起来时就是它
     @State private var preparedDragID: PersistentIdentifier?
+    /// 那一张在窗口里的位置，还没量到时是 nil
+    @State private var preparedDragFrame: CGRect?
     /// 一个 Pinboard 都没有时，右滑固定 / 菜单新建都会先弹这个输入框（设计 03c 的形态）
     @State private var showsNewBoardAlert = false
     @State private var newBoardName = ""
@@ -248,8 +250,11 @@ private struct HistoryContent: View {
         .background(alignment: .topLeading) { commandShortcuts(visible) }
         .background {
             if isRegularLayout {
-                DragObserver { dragging in
-                    withAnimation(CopyoTheme.springAnimation) { draggingItemID = dragging ? preparedDragID : nil }
+                DragObserver { start in
+                    // 长按过的那一张会一直记着，拖的却可能是别的，比如搜索框里选中的字：
+                    // 从那一张卡片上拖起来的才算。手指动了一点系统才报告，四周放宽一些
+                    let isCard = start.map { preparedDragFrame?.insetBy(dx: -20, dy: -20).contains($0) ?? true } ?? false
+                    withAnimation(CopyoTheme.springAnimation) { draggingItemID = isCard ? preparedDragID : nil }
                 }
             }
         }
@@ -515,7 +520,12 @@ private struct HistoryContent: View {
                             isHighlighted: model.highlightedItemID == item.persistentModelID,
                             isGhost: draggingItemID == item.persistentModelID,
                             allowsDrag: isRegularLayout,
-                            onDragPrepared: { preparedDragID = item.persistentModelID },
+                            onDragPrepared: {
+                                if preparedDragID != item.persistentModelID { preparedDragFrame = nil }
+                                preparedDragID = item.persistentModelID
+                            },
+                            isDragPrepared: preparedDragID == item.persistentModelID,
+                            onDragSourceMoved: { preparedDragFrame = $0 },
                             onCopy: { copy(item) },
                             onCopyPlainText: { model.copyPlainText(item) },
                             onPin: { model.pin(item, to: $0) },
