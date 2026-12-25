@@ -9,12 +9,24 @@ struct ClipPreviewSheet: View {
     let item: ClipItem
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        StoredClip(item: item, onGone: { dismiss() }) {
+            page
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private var page: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack(spacing: 6) {
+                    // 大字号下角标占掉大半行，来源和时间换到下一行，否则会被挤得一个词断成几截
+                    let layout = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                        : AnyLayout(HStackLayout(spacing: 6))
+                    layout {
                         KindBadge(item: item)
                         Text(verbatim: "\(item.sourceDisplayName) · \(item.absoluteTime)")
                             .font(CopyoTheme.Fonts.meta)
@@ -34,21 +46,28 @@ struct ClipPreviewSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
     }
 
     @ViewBuilder
     private func body(for item: ClipItem) -> some View {
         switch item.kind {
         case .image:
-            if let image = item.thumbnail {
+            OriginalClipImage(item: item) { image, size in
                 Image(uiImage: image)
                     .resizable()
-                    .scaledToFit()
+                    .aspectRatio(size, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: CopyoTheme.Radius.inner, style: .continuous))
                     // 没有标签的 `Image` 旁白会整个跳过，这一屏就只剩标题可读了
                     .accessibilityLabel(String(localized: "Image"))
-                if let meta = item.imageMetadata {
+            } placeholder: {
+                // 图还没到：占住一块地方，别让这一屏只剩标题
+                CopyoTheme.fill
+                    .frame(height: 160)
+                    .clipShape(RoundedRectangle(cornerRadius: CopyoTheme.Radius.inner, style: .continuous))
+                    .accessibilityHidden(true)
+            }
+            ClipImageInfoReader(item: item) { meta in
+                if let meta {
                     Text(meta)
                         .font(CopyoTheme.Fonts.footnote)
                         .foregroundStyle(CopyoTheme.labelSecondary)

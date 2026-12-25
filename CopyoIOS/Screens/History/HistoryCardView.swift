@@ -45,7 +45,7 @@ struct HistoryCardView: View {
                 menuItems
             } preview: {
                 // 设计 01e：预览就是卡片本体放大 1.04，外面留点余量免得阴影被裁
-                ClipCard(item: item)
+                ClipCard(item: item, width: max(240, previewWidth))
                     .frame(width: max(240, previewWidth))
                     .scaleEffect(1.04)
                     .padding(10)
@@ -75,7 +75,7 @@ struct HistoryCardView: View {
             ClipDetailScreen(item: item)
                 .navigationTransition(.zoom(sourceID: item.persistentModelID, in: namespace))
         } label: {
-            ClipCard(item: item, isFocused: isFocused, isPressed: isPressed, isGhost: isGhost)
+            ClipCard(item: item, width: previewWidth, isFocused: isFocused, isPressed: isPressed, isGhost: isGhost)
         }
         .buttonStyle(.plain)
         // 轻点是复制不是进详情——把 tap 抢在 NavigationLink 之前处理。
@@ -96,7 +96,7 @@ struct HistoryCardView: View {
 
         if allowsDrag {
             link.draggable(item.transferable) {
-                ClipCard(item: item, isLifted: true)
+                ClipCard(item: item, width: max(240, previewWidth), isLifted: true)
                     .frame(width: max(240, previewWidth))
                     .onAppear { onDragChanged(true) }
                     .onDisappear { onDragChanged(false) }
@@ -173,16 +173,14 @@ struct HistoryCardView: View {
     }
 
     /// 分享按条目类型给最合适的表示：链接给 URL（对方能识别成网页）、
-    /// 图片给图片（能存进相册）、其余给纯文本。
+    /// 图片给库里的原始 PNG（能存进相册，与详情页的分享同一份）、其余给纯文本。
     @ViewBuilder
     private var shareButton: some View {
         let label = Label(String(localized: "Share"), systemImage: "square.and.arrow.up")
         if let url = item.linkURL {
             ShareLink(item: url) { label }
-        } else if item.kind == .image, let thumbnail = item.thumbnail {
-            let image = Image(uiImage: thumbnail)
-            ShareLink(item: image,
-                      preview: SharePreview(item.displayTitleLocalized, image: image)) { label }
+        } else if item.kind == .image {
+            ClipShareLink(item: item) { label }
         } else {
             ShareLink(item: item.displayBody.isEmpty ? item.displayTitleLocalized : item.displayBody) { label }
         }

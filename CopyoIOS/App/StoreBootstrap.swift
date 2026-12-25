@@ -64,13 +64,17 @@ struct StoreBootstrap {
                                       offReason: .failed(error.localizedDescription))
             }
         } catch {
-            return StoreBootstrap(container: makeInMemoryContainer(),
-                                  cloudKitActive: false,
-                                  offReason: .failed(error.localizedDescription),
-                                  isLibraryUnavailable: true,
-                                  brokenStoreURL: storeURL,
-                                  isStorageFull: storeURL.map(CopyoStore.isStorageFull(at:)) ?? false)
+            return unavailable(error, at: storeURL)
         }
+    }
+
+    static func unavailable(_ error: Error, at storeURL: URL?) -> StoreBootstrap {
+        StoreBootstrap(container: makeInMemoryContainer(),
+                       cloudKitActive: false,
+                       offReason: .failed(error.localizedDescription),
+                       isLibraryUnavailable: true,
+                       brokenStoreURL: storeURL,
+                       isStorageFull: storeURL.map(CopyoStore.isStorageFull(at:)) ?? false)
     }
 
     /// 把「这份库挂上过 iCloud 没有」写进 App Group。演示模式走不到这里

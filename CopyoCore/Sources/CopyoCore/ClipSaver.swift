@@ -60,12 +60,14 @@ public enum ClipSaver {
 
     /// 文本 / 富文本 / 链接 / 颜色。类型由 `ClipClassifier` 判定，调用方不需要自己分类。
     /// - Parameter historyLimit: 未固定条目的上限，nil 或 <= 0 表示不限制
+    /// - Parameter restored: 撤销删除找回来、没有固定的条目和找回的时间，见 `overflow`
     /// - Parameter onEvicted: 这次保存顺带清掉的旧条目的标识符，见 `enforceHistoryLimit`
     @discardableResult
     public static func save(text: String,
                             rtfData: Data? = nil,
                             source: ClipSource,
                             historyLimit: Int?,
+                            restored: [RestoredClip] = [],
                             in context: ModelContext,
                             onEvicted: (([PersistentIdentifier]) -> Void)? = nil) throws -> SaveResult {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -77,7 +79,7 @@ public enum ClipSaver {
                             sourceAppBundleID: source.bundleID,
                             sourceAppName: source.appName,
                             sourceColorHex: source.colorHex)
-        return try insert(item, historyLimit: historyLimit, in: context, onEvicted: onEvicted)
+        return try insert(item, historyLimit: historyLimit, restored: restored, in: context, onEvicted: onEvicted)
     }
 
     /// 图片。调用方负责先转成 PNG（iOS 侧用 UIImage.pngData()，Mac 侧用 NSBitmapImageRep）。
@@ -85,6 +87,7 @@ public enum ClipSaver {
     public static func save(imagePNG: Data,
                             source: ClipSource,
                             historyLimit: Int?,
+                            restored: [RestoredClip] = [],
                             in context: ModelContext,
                             onEvicted: (([PersistentIdentifier]) -> Void)? = nil) throws -> SaveResult {
         guard !imagePNG.isEmpty else { throw ClipSaverError.emptyContent }
@@ -95,15 +98,42 @@ public enum ClipSaver {
                             sourceColorHex: source.colorHex)
         // 去重比的是哈希，避免把 externalStorage 里的整张图读进内存
         item.imageHash = ContentHash.sha256(imagePNG)
-        return try insert(item, historyLimit: historyLimit, in: context, onEvicted: onEvicted)
+        return try insert(item, historyLimit: historyLimit, restored: restored, in: context, onEvicted: onEvicted)
     }
 
     /// 上限设成 `limit` 时会被清掉多少条。口径与 `enforceHistoryLimit` 同一处：固定的不算，0 = 不限。
     /// 界面靠它在改小上限之前把条数告诉用户。
-    public static func overflowCount(forLimit limit: Int, in context: ModelContext) throws -> Int {
+    public static func overflowCount(forLimit limit: Int,
+                                     restored: [RestoredClip] = [],
+                                     in context: ModelContext) throws -> Int {
         guard limit > 0 else { return 0 }
+        guard restored.isEmpty else { return try overflow(beyond: limit, restored: restored, in: context).count }
         let unpinned = #Predicate<ClipItem> { $0.pinboard == nil }
-        return max(0, try context.fetchCount(FetchDescriptor<ClipItem>(predicate: unpinned)) - limit)
+        return max(0, try context.count(FetchDescriptor<ClipItem>(predicate: unpinned)) - limit)
+    }
+
+    /// 上限为 `limit` 时该清掉的条目。
+    ///
+    /// 撤销删除找回来的（`restored`）从找回那一刻重新算起，规则在 `HistoryTrimming`：它们可能比整份历史
+    /// 都旧（原来固定着、板已经删了），按 `createdAt` 排的话，刚找回来，下一次保存就又被清掉了。
+    private static func overflow(beyond limit: Int,
+                                 restored: [RestoredClip],
+                                 in context: ModelContext) throws -> [ClipItem] {
+        guard limit > 0 else { return [] }
+        let unpinned = #Predicate<ClipItem> { $0.pinboard == nil }
+        guard try context.count(FetchDescriptor<ClipItem>(predicate: unpinned)) > limit else { return [] }
+        var descriptor = FetchDescriptor<ClipItem>(predicate: unpinned,
+                                                   sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+        guard !restored.isEmpty else {
+            descriptor.fetchOffset = limit
+            return try context.fetch(descriptor)
+        }
+        let items = try context.fetch(descriptor)
+        let entries = items.map { item in
+            HistoryTrimming.Entry(createdAt: item.createdAt,
+                                  releasedAt: restored.last { $0.id == item.persistentModelID }?.date)
+        }
+        return HistoryTrimming.overflow(limit: limit, entries: entries).map { items[$0] }
     }
 
     /// 只删未固定条目、按 createdAt 从旧到新删；固定到 Pinboard 的内容不占历史配额。
@@ -118,14 +148,9 @@ public enum ClipSaver {
     /// 若干条旧记录**，漏掉返回值就等于在系统搜索里留下一批点不开的孤儿。
     @discardableResult
     public static func enforceHistoryLimit(_ limit: Int,
+                                           restored: [RestoredClip] = [],
                                            in context: ModelContext) throws -> [PersistentIdentifier] {
-        guard try overflowCount(forLimit: limit, in: context) > 0 else { return [] }
-
-        let unpinned = #Predicate<ClipItem> { $0.pinboard == nil }
-        var descriptor = FetchDescriptor<ClipItem>(predicate: unpinned,
-                                                   sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
-        descriptor.fetchOffset = limit
-        let overflow = try context.fetch(descriptor)
+        let overflow = try overflow(beyond: limit, restored: restored, in: context)
         guard !overflow.isEmpty else { return [] }
         let evicted = overflow.map(\.persistentModelID)
         for item in overflow {
@@ -141,17 +166,22 @@ public enum ClipSaver {
     /// 给它加载荷会波及一堆和索引毫无关系的调用点。回调把「谁被清掉了」同步交出去就够了。
     private static func insert(_ newItem: ClipItem,
                                historyLimit: Int?,
+                               restored: [RestoredClip],
                                in context: ModelContext,
                                onEvicted: (([PersistentIdentifier]) -> Void)?) throws -> SaveResult {
         if let duplicate = try findDuplicate(of: newItem, in: context) {
+            let isText = newItem.kind != .image && newItem.kind != .file
+            let replacesRTF = isText && duplicate.rtfData != newItem.rtfData
+            // 排在所有改动之前：写不下就报错，已有的那一条一个字段都不动
+            if replacesRTF { try CopyoStore.ensureRoom(for: [newItem.rtfData], in: context) }
             duplicate.createdAt = Date()
             duplicate.sourceAppBundleID = newItem.sourceAppBundleID
             duplicate.sourceAppName = newItem.sourceAppName
             duplicate.sourceColorHex = newItem.sourceColorHex
             // 同一段文本这次可能带来不同的富文本表示（或不再有），同步最新的；
             // pinboard 不动，用户固定过的条目不会因为再复制一次而掉出 Pinboard
-            if newItem.kind != .image && newItem.kind != .file {
-                duplicate.rtfData = newItem.rtfData
+            if isText {
+                if replacesRTF { duplicate.rtfData = newItem.rtfData }
                 duplicate.kindRaw = newItem.kindRaw
             }
             // 扩展进程与 LSUIElement 应用的 autosave 都不可靠，一律显式保存
@@ -159,10 +189,11 @@ public enum ClipSaver {
             return .refreshed(duplicate)
         }
 
+        try CopyoStore.ensureRoom(for: [newItem.rtfData, newItem.imageData], in: context)
         context.insert(newItem)
         try context.save()
         if let historyLimit, historyLimit > 0 {
-            let evicted = try enforceHistoryLimit(historyLimit, in: context)
+            let evicted = try enforceHistoryLimit(historyLimit, restored: restored, in: context)
             if !evicted.isEmpty { onEvicted?(evicted) }
         }
         return .inserted(newItem)

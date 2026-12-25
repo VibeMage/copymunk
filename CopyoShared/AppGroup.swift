@@ -1,5 +1,6 @@
 import Foundation
 import CopyoCore
+import SwiftData
 
 /// 主应用与两个扩展共享容器的标识符，以及三个进程都要读写的那几个设置。
 ///
@@ -35,6 +36,8 @@ public enum CopyoAppGroup {
         public static let widgetSyncState = "widgetSyncState"
         /// 上一行那份快照写下的时刻（timeIntervalSince1970），过期就当作未知
         public static let widgetSyncStateAt = "widgetSyncStateAt"
+        /// 撤销删除找回来的条目：编码后的 `PersistentIdentifier` → 找回的时刻，见 `restoredClips`
+        public static let restoredClips = "restoredClips"
     }
 
     /// 小组件「点按复制」留下的那条请求
@@ -69,6 +72,32 @@ public enum CopyoAppGroup {
     /// 扩展进程读不到剪贴板，真正的读取由主应用回到前台后完成。
     public static func markQuickSaveRequested(at date: Date = Date()) {
         defaults.set(date.timeIntervalSince1970, forKey: Key.pendingQuickSaveAt)
+    }
+
+    // MARK: - 撤销删除找回来的条目
+
+    /// 找回来、没有固定的条目和找回的时间，清历史上限时用（规则见 `HistoryTrimming`）。
+    /// 分享扩展与快捷指令存东西时也会清上限，所以要放在这里，不能只留在主应用的内存里。
+    ///
+    /// 只记在这台设备上，没给数据模型加字段：加字段会改动 iCloud 的数据结构。
+    /// 代价是别的设备不知道，那边仍可能按原来的时间清掉它。
+    public static var restoredClips: [RestoredClip] {
+        let stored = defaults.dictionary(forKey: Key.restoredClips) as? [String: Double] ?? [:]
+        return stored.compactMap { id, time in
+            SpotlightIndexer.modelID(from: id).map { RestoredClip(id: $0, date: Date(timeIntervalSince1970: time)) }
+        }
+    }
+
+    /// 存盘之后调用，标识符那时才定下来。顺手去掉已经不在历史里的，这份记录不会越攒越多
+    public static func noteRestored(_ items: [ClipItem], in context: ModelContext, at date: Date = Date()) {
+        let unpinned = FetchDescriptor<ClipItem>(predicate: #Predicate { $0.pinboard == nil })
+        guard !items.isEmpty, let kept = try? context.fetchIdentifiers(unpinned) else { return }
+        let new = items.filter { $0.pinboard == nil }.map { RestoredClip(id: $0.persistentModelID, date: date) }
+        // 逐个比，不建 Set：原因见 `RestoredClip`
+        let old = restoredClips.filter { kept.contains($0.id) }
+        defaults.set(Dictionary((old + new).compactMap { clip in
+            SpotlightIndexer.identifier(for: clip.id).map { ($0, clip.date.timeIntervalSince1970) }
+        }, uniquingKeysWith: { $1 }), forKey: Key.restoredClips)
     }
 
     // MARK: - 小组件点按复制

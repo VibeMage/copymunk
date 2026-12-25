@@ -249,11 +249,14 @@ final class PasteboardCapture {
     /// `CopyoCore` 是跨平台代码，Mac 端不做系统索引。
     /// `.refreshed`（命中去重）也照样重索引——那一支原地改了 `createdAt` 与富文本表示。
     private func save(text: String, rtfData: Data?) -> Outcome {
+        // 放在下面那个 do 外面：这一步没过就什么都还没动，不用撤
+        do { try context.prepareToSave() } catch { return .failed(error) }
         do {
             let result = try ClipSaver.save(text: text,
                                             rtfData: rtfData,
                                             source: .local,
                                             historyLimit: IOSSettings.historyLimit,
+                                            restored: CopyoAppGroup.restoredClips,
                                             in: context,
                                             onEvicted: { SpotlightIndexer.remove($0) })
             SpotlightIndexer.index(result.item)
@@ -261,15 +264,20 @@ final class PasteboardCapture {
         } catch ClipSaverError.emptyContent {
             return .empty
         } catch {
+            // 新条目已经插进上下文了：不撤的话列表里会冒出一张没存进去的卡片，之后还可能被自动保存带进库
+            context.undoUnsavedChanges()
             return .failed(error)
         }
     }
 
     private func save(imagePNG: Data) -> Outcome {
+        // 放在下面那个 do 外面：这一步没过就什么都还没动，不用撤
+        do { try context.prepareToSave() } catch { return .failed(error) }
         do {
             let result = try ClipSaver.save(imagePNG: imagePNG,
                                             source: .local,
                                             historyLimit: IOSSettings.historyLimit,
+                                            restored: CopyoAppGroup.restoredClips,
                                             in: context,
                                             onEvicted: { SpotlightIndexer.remove($0) })
             SpotlightIndexer.index(result.item)
@@ -277,6 +285,8 @@ final class PasteboardCapture {
         } catch ClipSaverError.emptyContent {
             return .empty
         } catch {
+            // 新条目已经插进上下文了：不撤的话列表里会冒出一张没存进去的卡片，之后还可能被自动保存带进库
+            context.undoUnsavedChanges()
             return .failed(error)
         }
     }
