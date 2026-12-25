@@ -22,6 +22,10 @@ final class CloudSyncHealth {
     /// 单独存一份：每传完一次 `faults` 都会变，面板只该在原因变了时重画
     private(set) var problem: Problem?
 
+    /// 这次启动从 iCloud 下载成功过，中间没有退出账号
+    @ObservationIgnored private(set) var hasDownloaded = false
+    /// 退出过几次账号。退出之前的传输，等查完账号可能已经换了一个
+    @ObservationIgnored private var signOuts = 0
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     /// 查询可能同时发出几次，只认最后发出的那一次
     @ObservationIgnored private var accountQuery = 0
@@ -50,13 +54,14 @@ final class CloudSyncHealth {
         faults.finished(store: event.storeIdentifier, type: event.type.rawValue,
                         succeeded: event.succeeded, error: event.error)
         updateProblem()
-        if event.succeeded, event.type != .setup, DataEraser.scrubRequest.isWaitingForICloud {
-            // 没登录时会不会照样报成功说不准，问过账号可用才算传到了
-            let isExport = event.type == .export, start = event.startDate
+        if event.succeeded, event.type == .export ? DataEraser.scrubRequest.hasUnsentDeletions : event.type == .import && !hasDownloaded {
+            // 没登录时会不会照样报成功说不准，问过账号可用才算传成了
+            let isExport = event.type == .export, start = event.startDate, signOuts = signOuts
             Task {
-                guard await CloudSyncStatus.accountStatus() == .available else { return }
-                DataEraser.scrubRequest.transferred(isExport: isExport, startedAt: start,
-                                                    isEmpty: AppDelegate.shared?.history.isEmpty == true)
+                let status = await CloudSyncStatus.accountStatus()
+                if status == .noAccount { return accountMayHaveChanged() }
+                guard status == .available, signOuts == self.signOuts else { return }
+                if isExport { DataEraser.scrubRequest.exported(startedAt: start) } else { hasDownloaded = true }
             }
         }
         // 又传成了，账号却还记着用不了：多半早就恢复了，重新问一次
@@ -75,6 +80,11 @@ final class CloudSyncHealth {
         guard query == accountQuery else { return }
         // 没查成等于什么也没学到，保留已知的结论
         if status != .couldNotDetermine || accountStatus == nil { accountStatus = status }
+        if status == .noAccount {
+            hasDownloaded = false
+            signOuts += 1
+            DataEraser.scrubRequest.signedOut()
+        }
         updateProblem()
     }
 

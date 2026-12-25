@@ -26,7 +26,7 @@ final class StoreMetadataTests: XCTestCase {
 
     func testBrokenMetadataIsReportedAndTheFileIsLeftAlone() throws {
         let good = try plist()
-        var cases = ["Z_UUID = NULL", "Z_UUID = CAST(x'41C841' AS TEXT)"]
+        var cases = ["Z_UUID = NULL", "Z_UUID = CAST(x'41C841' AS TEXT)", "Z_UUID = x'41C841'"]
         for (key, value) in [("NSPersistenceFrameworkVersion", "x"), ("NSPersistenceMaximumFrameworkVersion", "x"),
                              ("NSStoreModelVersionHashesVersion", [1]), ("NSStoreModelVersionHashes", 7)] as [(String, Any)] {
             cases.append("Z_PLIST = " + (try hex(good.merging([key: value]) { $1 })))

@@ -96,7 +96,7 @@ enum DataEraser {
     static var sendingNote: String {
         // 已经导出成功过的，之后账号退出也不影响那次删除；还在报错的说不准，仍算没传完
         let health = AppDelegate.shared?.cloudSyncHealth
-        let isSent = UserDefaults.standard.bool(forKey: ScrubRequest.cloudWipeSentKey) && health?.faults.isEmpty == true
+        let isSent = !scrubRequest.hasUnsentDeletions && health?.faults.isEmpty == true
         return health?.problem != nil && !isSent
             ? String(localized: "Copymunk can’t send the deletion to iCloud right now. Check the iCloud status in Sync settings, and keep Copymunk open so it can try again.")
             : String(localized: "Copymunk is sending the deletion to your iCloud private database. Keep Copymunk open and signed in to iCloud. Copymunk cannot tell you when this has finished.")
@@ -167,15 +167,12 @@ enum DataEraser {
         // 框里却说「什么都没删」。
         // 这里绝不能用 try? 吞掉：失败的话行还原样在盘上、也还在用户的 iCloud 私有
         // 数据库里，不报出来用户会以为擦干净了。复制了还没存下的也只在删成之后才丢。
-        let hadContent: Bool
         do {
-            hadContent = try app.history.removeAll()
+            try app.history.removeAll()
         } catch {
             app.monitor.start()
             return Result(outcome: .failed, error: error)
         }
-
-        let erasedAt = Date()
 
         // 旧历史的备份一起删。删不掉的不在这里报：说结果的地方（重启之后那句也是）自己再看一遍还剩哪些
         for backup in backups { try? CopyoStore.removeBackup(at: backup) }
@@ -209,10 +206,7 @@ enum DataEraser {
         // ANSCKRECORDMETADATA 里（ZNEEDSCLOUDDELETE），文件一删，服务器上那份就
         // 永远没人去删了。宁可留下本地残留，也不能留下云端副本。
         if app.cloudKitActive {
-            let health = app.cloudSyncHealth
-            let inSync = health.accountStatus == .available && health.faults.isReachingICloud
-            scrubRequest.erasedKeepingStore(at: app.storeURL, sendingToICloud: true, wasEmpty: !hadContent,
-                                            inSync: inSync, date: erasedAt)
+            scrubRequest.erasedKeepingStore(at: app.storeURL, sendingToICloud: true, downloaded: app.cloudSyncHealth.hasDownloaded)
             result.outcome = .cloudWipePending
             return result
         }

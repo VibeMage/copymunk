@@ -15,7 +15,7 @@ struct SyncSettingsView: View {
     @AppStorage(SyncMode.defaultsKey) private var syncModeRaw = SyncMode.off.rawValue
     @AppStorage(CloudSyncStatus.containerErrorKey) private var containerError = ""
     @AppStorage(DataEraser.cloudWipePendingKey) private var cloudWipePending = false
-    @AppStorage(ScrubRequest.cloudWipeSentKey) private var cloudWipeSent = false
+    @AppStorage(ScrubRequest.deletionsSentKey) private var deletionsSent = false
     @AppStorage(DataEraser.icloudCopyMayRemainKey) private var icloudCopyMayRemain = false
 
     /// 刚在菜单里选的、还没写下的方式：选 iCloud 可能要先问，磁盘满时存不下。
@@ -133,7 +133,7 @@ struct SyncSettingsView: View {
                 SettingsRow(title: Text(verbatim: DataEraser.sendingNote),
                             lead: { SettingsStatusIcon(symbol: "arrow.triangle.2.circlepath.icloud", color: CopyoTheme.warning) },
                             trailing: { finishErasingButton })
-            } else if cloudWipePending && cloudWipeSent {
+            } else if cloudWipePending && deletionsSent && !icloudCopyMayRemain {
                 // 传过去之后才关掉 iCloud 的：iCloud 上没有了，只差清这台 Mac 的库文件
                 SettingsRow(title: Text("Finish erasing this Mac?"),
                             lead: { SettingsStatusIcon(symbol: "exclamationmark.triangle.fill", color: CopyoTheme.warning) },

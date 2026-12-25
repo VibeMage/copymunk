@@ -37,6 +37,23 @@ final class CloudSyncFaultsTests: XCTestCase {
         }
     }
 
+    /// 系统把一次传输推迟了：不算失败，也不算成功
+    func testATransferPutOffChangesNothing() {
+        for code in [134_417, 134_419] {
+            let putOff = NSError(domain: NSCocoaErrorDomain, code: code, userInfo: [NSUnderlyingErrorKey: NSError(domain: NSCocoaErrorDomain, code: 134_060)])
+            var faults = CloudSyncFaults()
+            faults.finished(store: "S", type: 2, succeeded: false, error: putOff)
+            XCTAssertTrue(faults.isEmpty)
+            faults.finished(store: "S", type: 2, succeeded: false, error: ck(25))
+            faults.finished(store: "S", type: 2, succeeded: false, error: putOff)
+            XCTAssertEqual(faults.worst?.kind, .storageFull)
+        }
+        // 里面带着真正的原因的不跳过
+        var faults = CloudSyncFaults()
+        faults.finished(store: "S", type: 2, succeeded: false, error: wrapped(partial(25)))
+        XCTAssertEqual(faults.worst?.kind, .storageFull)
+    }
+
     func testAFaultGoesAwayWhenTheSameKindOfTransferSucceeds() {
         let (setup, imports, exports) = (0, 1, 2)
         var faults = CloudSyncFaults()

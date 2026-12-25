@@ -45,7 +45,8 @@ extension CopyoStore {
     private static func isBrokenRow(_ row: OpaquePointer?) -> Bool {
         // 标识是空的，或者两列里有不成文字的文字
         if sqlite3_column_type(row, 0) == SQLITE_NULL { return true }
-        for column in Int32(0)...1 where sqlite3_column_type(row, column) == SQLITE_TEXT {
+        // 标识存成二进制的，Core Data 也照样当文字读
+        for column in Int32(0)...1 where sqlite3_column_type(row, column) == SQLITE_TEXT || column == 0 && sqlite3_column_type(row, 0) == SQLITE_BLOB {
             guard let text = sqlite3_column_text(row, column) else { continue }
             let bytes = UnsafeBufferPointer(start: text, count: Int(sqlite3_column_bytes(row, column)))
             if String(bytes: bytes, encoding: .utf8) == nil { return true }
