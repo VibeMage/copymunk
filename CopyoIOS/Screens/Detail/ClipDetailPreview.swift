@@ -11,7 +11,7 @@ struct ClipDetailPreview: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// 去过色的富文本。解码很贵，只在换条目、或这条被原地改过之后重做，见 `decodeRichText()`
-    /// 长的切成几块，见 `ChunkedText`；短的只有一块
+    /// 长的切成几块，见 `TextChunks`；短的只有一块
     @State private var richText: [AttributedString]?
 
     /// 「在 Safari 打开」胶囊：14pt 字与 30pt 高都不在系统样式表上，按 subheadline 缩
@@ -36,15 +36,18 @@ struct ClipDetailPreview: View {
         // 按「条目标识 + 入库时间」重跑，两者缺一不可，见 `decodeRichText()`。
         // `ClipDetailScreen` 每次 body 重算都会新造一个 `ClipDetailPreview` 值，
         // 但 `@State` 认的是视图标识而不是这个值，所以解码不会跟着白跑一遍
-        .task(id: RichTextKey(item: item)) { decodeRichText() }
+        .task(id: RichTextKey(item: item, limit: ChunkedText.limit(for: typeSize))) { decodeRichText() }
     }
 
     /// 重解富文本的触发键。见 `decodeRichText()` 里为什么不能只认 `persistentModelID`
     private struct RichTextKey: Hashable {
         let id: PersistentIdentifier
         let createdAt: Date
+        /// 开着详情改了字号，一块多大也跟着变
+        let limit: TextChunks.Limit
 
-        init(item: ClipItem) {
+        init(item: ClipItem, limit: TextChunks.Limit) {
+            self.limit = limit
             id = item.persistentModelID
             createdAt = item.createdAt
         }
@@ -154,7 +157,7 @@ struct ClipDetailPreview: View {
             attributed[range].foregroundColor = nil
             attributed[range].backgroundColor = nil
         }
-        richText = ChunkedText.split(attributed)
+        richText = TextChunks.split(attributed, limit: ChunkedText.limit(for: typeSize))
     }
 
     private var linkContent: some View {
@@ -314,17 +317,18 @@ struct ChunkedText: View {
     /// 详情页正文的行距（设计稿给的是行高，SwiftUI 用行距表达）
     static let defaultLineSpacing: CGFloat = 4
 
-    /// 每块的目标字数。切在行边界上，所以实际大小会在这个数上下浮动
-    private static let chunkSize = 4_000
-    /// 短于它就整串交给一个 `Text`。分块本身要花一次 split、多一层 `LazyVStack`，
-    /// 绝大多数剪贴板只有几行字，为它们付这笔钱是倒贴
-    private static let chunkingThreshold = 8_000
+    /// 每块多大。选字不能跨块，所以平时别切得太小；辅助功能字号下同样的字要高出近十倍，
+    /// 整块画下来太费内存，得切小
+    static func limit(for size: DynamicTypeSize) -> TextChunks.Limit {
+        size.isAccessibilitySize ? TextChunks.Limit(characters: 1_000, lines: 50) : TextChunks.Limit(characters: 4_000, lines: 200)
+    }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// 切分结果的备忘，见 `ChunkMemo`
     @State private var memo = ChunkMemo()
 
     var body: some View {
-        if let chunks = memo.chunks(for: text) {
+        if let chunks = memo.chunks(for: text, limit: Self.limit(for: typeSize)) {
             LazyVStack(alignment: .leading, spacing: lineSpacing) {
                 ForEach(chunks) { chunk in
                     Text(chunk.text)
@@ -341,8 +345,7 @@ struct ChunkedText: View {
 
     /// 切分结果的备忘。
     ///
-    /// 切一遍的实际代价：`split` 要把整串按行走一趟，其中 `line.count` 是逐字形簇数的，
-    /// 加起来就是一次全文扫描；`joined(separator:)` 再给每一块拷一份，合起来是第二份全文副本。
+    /// 切一遍要逐字扫一趟全文，再给每一块拷一份，合起来是第二份全文副本。
     /// 这件事**只值得做一次**。原来它是个计算属性、又正好在 body 里读，
     /// 于是滚动、转屏、弹删除确认框，每让 body 重算一次就整串重来一遍。
     ///
@@ -353,87 +356,20 @@ struct ChunkedText: View {
     /// 引用类型才能在 body 里就地算好、当帧就用上——写 `@State` 属性会在视图更新期间改状态。
     private final class ChunkMemo {
         private var key: String?
+        private var limit: TextChunks.Limit?
         private var value: [Chunk]?
 
         /// `nil` = 这段正文不值得分块，整串走一个 `Text`（原来的路径，短内容逐像素不变）。
         ///
         /// `key == text` 这次比较本身：同一份 String 走的是指针相等的快路，
         /// 最坏也只是一次 memcmp，和上面那趟「全文扫描 + 全文副本」不在一个量级。
-        func chunks(for text: String) -> [Chunk]? {
-            if let key, key == text { return value }
+        func chunks(for text: String, limit: TextChunks.Limit) -> [Chunk]? {
+            if limit == self.limit, let key, key == text { return value }
             key = text
-            // 不用 `text.count` 判长短：字符数要逐个切字形簇，为了决定该不该分块先扫一遍全文，
-            // 短内容就白付了这笔钱。`utf8.count` 是现成的，而且只会比字符数大——
-            // 宁可多切一篇 CJK 长文。过了门槛之后 `split` 本来就要整串走一趟，
-            // 所以这道门槛省的是**短内容**那一次，不是长内容那一次
-            value = text.utf8.count > ChunkedText.chunkingThreshold
-                ? ChunkedText.ranges(in: text).enumerated().map { Chunk(id: $0.offset, text: String(text[$0.element])) }
-                : nil
+            self.limit = limit
+            value = TextChunks.ranges(in: text, limit: limit)?.enumerated().map { Chunk(id: $0.offset, text: String(text[$0.element])) }
             return value
         }
-    }
-
-    /// 每一块在原文里的范围。优先切在行与行之间，那个换行符不算进任何一块：两块本来就上下排。
-    ///
-    /// 单独一行就超过一块的（压成一行的 JSON、不分段的长文）只能切进行内，接缝那一行会提前折行。
-    /// 不切不行：一段文字画出来太高，系统会整段留白，什么都看不到
-    private static func ranges(in text: String) -> [Range<String.Index>] {
-        var ranges: [Range<String.Index>] = []
-        var pending: Range<String.Index>?
-        var pendingCount = 0
-        func flush() {
-            if let pending { ranges.append(pending) }
-            pending = nil
-            pendingCount = 0
-        }
-        // 不能只认 "\n"：Windows 的 "\r\n" 在 Swift 里是一个字符，富文本里的软换行是 U+2028，都切不开
-        for line in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
-            let count = line.count
-            if pendingCount + count > chunkSize { flush() }
-            if count > chunkSize * 2 {
-                ranges += pieces(of: line)
-            } else {
-                pending = (pending?.lowerBound ?? line.startIndex)..<line.endIndex
-                // +1 是被 split 吃掉的那个换行符
-                pendingCount += count + 1
-            }
-        }
-        flush()
-        return ranges
-    }
-
-    /// 把一整行切开。尽量切在空白或标点后面，附近找不到就按字数切；按 `Character` 走，不会劈开 emoji
-    private static func pieces(of line: Substring) -> [Range<String.Index>] {
-        var pieces: [Range<String.Index>] = []
-        var start = line.startIndex
-        while let limit = line.index(start, offsetBy: chunkSize, limitedBy: line.endIndex), limit < line.endIndex {
-            let nearby = line[line.index(limit, offsetBy: -200)..<limit]
-            let cut = nearby.lastIndex { $0.isWhitespace || $0.isPunctuation }.map(line.index(after:)) ?? limit
-            pieces.append(start..<cut)
-            start = cut
-        }
-        if start < line.endIndex { pieces.append(start..<line.endIndex) }
-        return pieces
-    }
-
-    /// 带格式的正文，切法与纯文本相同
-    static func split(_ text: AttributedString) -> [AttributedString] {
-        let plain = String(text.characters)
-        guard plain.utf8.count > chunkingThreshold else { return [text] }
-        var chunks: [AttributedString] = []
-        // 两边的字符一一对应，挨着往后数，整串只走一遍。按 Unicode 标量数，不受字怎么合并影响
-        var seen = plain.startIndex
-        var position = text.startIndex
-        func advance(to index: String.Index) -> AttributedString.Index {
-            position = text.unicodeScalars.index(position, offsetBy: plain.unicodeScalars.distance(from: seen, to: index))
-            seen = index
-            return position
-        }
-        for range in ranges(in: plain) {
-            let start = advance(to: range.lowerBound)
-            chunks.append(AttributedString(text[start..<advance(to: range.upperBound)]))
-        }
-        return chunks
     }
 
     /// 一块正文。`id` 用序号而不是内容：连着两段空行的文本会切出两块一模一样的字符串，
