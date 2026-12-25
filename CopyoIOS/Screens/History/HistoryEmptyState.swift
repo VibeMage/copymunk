@@ -40,8 +40,10 @@ struct HistoryEmptyState: View {
                             Text(String(localized: "Turn on iCloud Sync"))
                                 .font(.system(.body, weight: .semibold))
                                 .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         .foregroundStyle(.white)
+                        .padding(.horizontal, 20)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                         .frame(minHeight: buttonMinHeight)
@@ -56,6 +58,9 @@ struct HistoryEmptyState: View {
                         .font(.system(.body, weight: .semibold))
                         .foregroundStyle(CopyoTheme.accent)
                         .multilineTextAlignment(.center)
+                        // 译文长的一行放不下就换行，不截断
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 20)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                         .frame(minHeight: buttonMinHeight)
