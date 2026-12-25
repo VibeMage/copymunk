@@ -179,7 +179,7 @@ Implementation notes:
 
 ## Contributing
 
-Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md); first-time contributors are asked to sign the [CLA](CLA.md).
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md); each pull request asks you to tick a box agreeing to the [CLA](CLA.md).
 
 ## License
 

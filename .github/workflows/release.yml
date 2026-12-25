@@ -1,22 +1,22 @@
-# 推送 v* 形式的 tag 触发：归档 → 以 Developer ID 手动签名导出 → Apple 公证 → staple
-# → 打包 DMG / ZIP → 创建 GitHub Release 并附上产物。
+# 只能手动触发（Actions 页面 → Release → Run workflow）。正式的安装包在本机用
+# scripts/build-release.sh 打，推标签不会触发这里；原因和改回的办法见 docs/ci.md 第二节。
+#
+# 完整流程：归档 → 以 Developer ID 手动签名导出 → Apple 公证 → staple
+# → 打包 DMG / ZIP →（只在下面说的那一种情况下）创建 GitHub Release 并附上产物。
 #
 # 这个 workflow 是一层薄壳：只负责 GitHub 特有的部分（secret 解码、临时钥匙串、
 # 描述文件安装、创建 Release），真正的构建逻辑全在 scripts/ci-release.sh 里，
 # 那样它可读、可 diff，也能在本机用同一组环境变量复现。
 #
-# 手动触发（Run workflow）是演练：缺哪一环就降级到哪一步，产物只作为 workflow
-# artifact 提供，绝不挂到 Release 上。没配任何 secret 时也能完整跑一遍，
-# 用来验证 checkout、Xcode 和编译链路。
+# 平时跑的是演练：缺哪一环就降级到哪一步，产物只作为 workflow artifact 提供，
+# 绝不挂到 Release 上。没配任何 secret 时也能完整跑一遍，用来验证 checkout、Xcode 和编译链路。
 #
-# 推 tag 则是在要一次正式发布，凑不齐签名或公证就当场失败，不会全绿地什么都不发 ——
-# README 向用户承诺「官方发布均已签名并公证」，挂一个未公证的包会当场破坏这句话，
-# 而静悄悄地不发则会让维护者以为已经发了。
+# 只有「选在某个标签上运行，并且取消勾选 dry_run」才是在要一次正式发布。这时凑不齐签名或公证
+# 就当场失败，不会全绿地什么都不发 —— README 向用户承诺「官方发布均已签名并公证」，
+# 挂一个未公证的包会当场破坏这句话，而静悄悄地不发则会让维护者以为已经发了。
 name: Release
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       dry_run:
@@ -93,8 +93,8 @@ jobs:
           fi
           echo "使用的 Xcode：$(xcodebuild -version | head -1)"
 
-          # 取版本号：tag 触发时 GITHUB_REF_NAME 就是 tag 名；
-          # 手动触发通常跑在分支上，这时没有 tag 可言，一律按演练处理。
+          # 取版本号：选在标签上运行时 GITHUB_REF_NAME 就是标签名；
+          # 平时跑在分支上，没有标签可言，一律按演练处理。
           is_tag=false
           case "$GITHUB_REF" in refs/tags/*) is_tag=true ;; esac
           tag="$GITHUB_REF_NAME"
@@ -121,9 +121,9 @@ jobs:
               exit 1
             fi
           else
-            # 手动触发：没有 tag，版本号以工程为准，且绝不创建 Release
+            # 跑在分支上：没有标签，版本号以工程为准，且绝不创建 Release
             version="$proj_version"
-            echo "::notice::非 tag 触发，按演练处理：只构建，不创建 Release"
+            echo "::notice::不在标签上运行，按演练处理：只构建，不创建 Release"
           fi
 
           # 判断这次能走到哪一步
@@ -142,17 +142,17 @@ jobs:
             publish=true
           fi
 
-          # 推 tag 就是在要一次正式发布。凑不齐条件时必须当场红掉而不是全绿地什么都不发 ——
+          # 在标签上运行又没勾 dry_run，就是在要一次正式发布。凑不齐条件时必须当场红掉而不是全绿地什么都不发 ——
           # 后者是最糟的一种结果：维护者以为发了，Release 页面上却空无一物。
-          # 演练（workflow_dispatch / dry_run）不受这条约束，缺什么就降级跑到哪一步。
+          # 演练（跑在分支上，或勾了 dry_run）不受这条约束，缺什么就降级跑到哪一步。
           if [ "$is_tag" = true ] && [ "$DRY_RUN" != "true" ] && [ "$publish" != true ]; then
             if [ "$signed" != true ]; then
-              echo "::error::推了 tag $tag，但没配置 DEVELOPER_ID_CERT_P12_BASE64，无法产出可发布的包。"
+              echo "::error::在标签 $tag 上要求正式发布（没勾 dry_run），但没配置 DEVELOPER_ID_CERT_P12_BASE64，无法产出可发布的包。"
             else
-              echo "::error::推了 tag $tag，但本次不会公证：ASC_KEY_P8_BASE64 / ASC_KEY_ID / ASC_ISSUER_ID 未配齐，或勾了 skip_notarize。"
+              echo "::error::在标签 $tag 上要求正式发布（没勾 dry_run），但本次不会公证：ASC_KEY_P8_BASE64 / ASC_KEY_ID / ASC_ISSUER_ID 未配齐，或勾了 skip_notarize。"
               echo "::error::拒绝把未公证的包挂上 Release —— README 向用户承诺官方发布均已签名并公证。"
             fi
-            echo "::error::配置方法与演练顺序见 docs/ci.md。想先空跑一遍请用 Actions 页面的 Run workflow。"
+            echo "::error::配置方法与演练顺序见 docs/ci.md。只想空跑一遍请重新 Run workflow，并勾上 dry_run。"
             exit 1
           fi
 

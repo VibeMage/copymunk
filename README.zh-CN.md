@@ -117,28 +117,16 @@ EXPORT_PROFILE="Copymunk Developer ID" NOTARIZE=1 ./scripts/build-release.sh
 macOS Debug、macOS Release-AppStore、iOS 模拟器三条，外加 `swift test --package-path CopyoCore`。
 不需要任何证书，fork 出去的 PR 也能跑绿。
 
-推送 `v<版本>` 形式的 tag 触发 `.github/workflows/release.yml`：校验 tag 与工程里的
-`MARKETING_VERSION` 一致 → 归档 → 以 Developer ID 手动签名导出 → Apple 公证 → staple
-→ 产出 DMG / ZIP，并自动创建 Release 附上产物。
+正式的安装包不在这里打：2026-09-21 决定不把 Developer ID 私钥放进 GitHub Secrets，
+由维护者用上面的 `build-release.sh` 在本机签名公证后手动上传，推标签不会触发任何构建。
 
-```bash
-# 先把 project.pbxproj 里的 MARKETING_VERSION 改成要发的版本并提交，再打 tag
-git tag v1.0.1 && git push origin v1.0.1
-```
+`.github/workflows/release.yml` 只留作手动演练（Actions 页面 Run workflow）：缺哪一环就降级到哪一步，
+没配任何 secret 时也能跑完，产物只作为 workflow artifact 提供、不会挂到 Release 上。
+它跑的是 `scripts/ci-release.sh`，因为无人值守的 runner 上没有 Apple Development 证书，
+也不是已注册的 Mac，走不通本机脚本的自动签名归档。唯一会去创建 Release 的情况，
+是选在某个标签上运行并取消勾选 `dry_run`；这时签名或公证凑不齐就当场失败，不会挂出未公证的包。
 
-CI 跑的不是上面那条 `build-release.sh`，而是 `scripts/ci-release.sh`：无人值守的 runner
-既没有 Xcode 里登录的 Apple ID，也没有已注册的 Mac，自动签名那条路在它上面走不通，
-所以 CI 改走手动签名 + 预装的 Developer ID 描述文件。两边产出的 .app 与 DMG 完全一致，
-CI 只额外多附一份 `SHA256SUMS.txt`。
-
-在 Actions 页面手动触发（Run workflow）是演练：缺哪一环就降级到哪一步，没配任何 secret
-时也能跑完，产物只作为 workflow artifact 提供、不会挂到 Release 上。推 tag 则是在要一次
-正式发布，签名或公证凑不齐就当场失败——这保证了 Release 页面上的 DMG 永远是签过名并
-公证过的。
-
-**目前签名仍在本机做**：2026-09-21 决定不把 Developer ID 私钥放进 GitHub Secrets，
-正式包用 `scripts/build-release.sh` 在本地签名公证后手动上传，因此不推 `v*` tag。
-CI 只做编译校验与手动演练。理由与改回条件见 [`docs/ci.md`](docs/ci.md) 第二节。
+理由与改回条件见 [`docs/ci.md`](docs/ci.md) 第二节。
 
 ### 更新
 
@@ -205,7 +193,7 @@ Copyo/
 
 ## 参与贡献
 
-欢迎提 issue 和 PR，详见 [CONTRIBUTING.md](CONTRIBUTING.md)（英文）；首次贡献需要签署 [CLA](CLA.md)。
+欢迎提 issue 和 PR，详见 [CONTRIBUTING.md](CONTRIBUTING.md)（英文）；每个 PR 都要在说明里勾选同意 [CLA](CLA.md)。
 
 ## License
 

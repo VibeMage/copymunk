@@ -3,12 +3,13 @@
 # 提交 Apple 公证并打包成 DMG + ZIP，产物落在 dist/。由 .github/workflows/release.yml 调用。
 #
 # 为什么不复用 scripts/build-release.sh：
-#   那个脚本走自动签名 + -allowProvisioningUpdates，依赖 Xcode 里登录过的 Apple ID 会话；
-#   更致命的是它归档时用 "Apple Development" 身份，那需要一张按设备列表签发的
-#   Mac App Development 描述文件，账号里必须至少注册过一台 Mac —— 一次性 runner
-#   这两个条件都永远不满足。Developer ID 描述文件按 App ID 签发、不含设备列表，正好绕开。
-#   两条路在归档身份、描述文件来源、公证凭据、日志策略上每一步都不同，硬合并买不到多少复用，
-#   却会把维护者唯一验证过的本地发版路径变脆 —— 改坏了不会在 CI 上红，会在下次发版时红。
+#   那个脚本归档时走自动签名，用 "Apple Development" 身份，要有这张证书，还要一张按设备列表签发的
+#   Mac App Development 描述文件（账号里至少注册过一台 Mac）。一次性 runner 上没有这张证书，
+#   它自己也不是已注册的 Mac。这里归档和导出都用 Developer ID 手动签名，
+#   而 Developer ID 描述文件按 App ID 签发、不含设备列表，正好绕开。
+#   两条路的归档签名、描述文件来源、公证凭据的存放位置、等公证结果的方式和日志策略都不同，
+#   硬合并买不到多少复用，却会把维护者唯一验证过的本地发版路径变脆 ——
+#   改坏了不会在 CI 上红，会在下次发版时红。
 #   代价是两份脚本要一起维护：产物命名与 DMG 布局刻意与 build-release.sh 逐字一致，改一边要改另一边。
 #
 # 用法（workflow 之外，本机也能用同一组环境变量复现）:
