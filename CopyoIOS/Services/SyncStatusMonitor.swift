@@ -32,6 +32,8 @@ enum SyncOffReason: Equatable {
     case accountTemporarilyUnavailable
     /// 本次启动带了 -localOnly
     case localOnlyLaunch
+    /// 用户的 iCloud 空间满了，腾出来之前什么都传不上去
+    case storageFull
     /// 容器建起来了但同步报错
     case failed(String)
 
@@ -43,8 +45,15 @@ enum SyncOffReason: Equatable {
         case .accountRestricted: String(localized: "iCloud is restricted on this device")
         case .accountTemporarilyUnavailable: String(localized: "iCloud is temporarily unavailable. Copymunk will try again.")
         case .localOnlyLaunch: String(localized: "Running in local-only mode")
+        case .storageFull: String(localized: "Your iCloud storage is full")
         case .failed(let detail): detail
         }
+    }
+
+    /// 一句话说不完时，接在后面的那句：会怎样、怎么办
+    var advice: String? {
+        guard case .storageFull = self else { return nil }
+        return String(localized: "New clips won't reach your other devices until you free up some iCloud storage.")
     }
 }
 
@@ -255,6 +264,8 @@ final class SyncStatusMonitor {
             next = .off(offReason)
         } else if case .unavailable(let reason) = account {
             next = .off(reason)
+        } else if faults.worst?.kind == .storageFull {
+            next = .off(.storageFull)
         } else if let fault = faults.first {
             next = .off(.failed(fault.error?.localizedDescription ?? String(localized: "iCloud sync failed")))
         } else if busyWanted {
