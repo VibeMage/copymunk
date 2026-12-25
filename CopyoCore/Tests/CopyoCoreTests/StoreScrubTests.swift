@@ -274,6 +274,7 @@ final class StoreScrubTests: XCTestCase {
     func testICloudReminderStaysWhenTheDeletionMayNotHaveBeenSent() {
         let cases: [(String, () -> Void)] = [
             ("没导出过", { self.erase(); self.finish() }),
+            ("和删除同一刻开始的导出", { self.erase(); self.request.exported(startedAt: self.deletedAt); self.finish() }),
             ("删除之前就开始的导出", { self.erase(); self.request.exported(startedAt: self.deletedAt - 1); self.finish() }),
             ("导出成功过，之后又在报错", { self.erase(); self.export(); self.finish(failing: true) }),
             ("又删了一遍", { self.erase(); self.export(); self.erase(); self.finish() }),
@@ -362,6 +363,35 @@ final class StoreScrubTests: XCTestCase {
         request.signedOut()
         finish()
         XCTAssertFalse(reminds)
+    }
+
+    /// 本机的删除都靠存盘这一处记下来
+    func testSavingNotesDeletionsOnly() throws {
+        let container = try ModelContainer(for: ClipItem.self, Pinboard.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let context = ModelContext(container)
+        context.autosaveEnabled = false
+        var clock = deletedAt
+        let save = { try self.request.save(context) { clock += 10; return clock } }
+        let sentAfter = { (change: () throws -> Void) throws -> Bool in
+            self.request.exported(startedAt: clock + 1)
+            XCTAssertFalse(self.request.hasUnsentDeletions)
+            try change()
+            try save()
+            return !self.request.hasUnsentDeletions
+        }
+        let clip = ClipItem(kind: .text, plainText: "a"), board = Pinboard(name: "b", sortIndex: 0)
+        XCTAssertTrue(try sentAfter { context.insert(clip); context.insert(board) }, "只新增的不记")
+        XCTAssertTrue(try sentAfter { clip.pinboard = board }, "只改动的不记")
+        XCTAssertFalse(try sentAfter { context.delete(board) }, "删 Pinboard")
+        let start = clock
+        XCTAssertFalse(try sentAfter { context.delete(clip) }, "删一条")
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<ClipItem>()), 0)
+        // 记的是存完之后的时间：存盘途中开始的导出不算
+        XCTAssertEqual(clock, start + 20)
+        request.exported(startedAt: start + 15)
+        XCTAssertTrue(request.hasUnsentDeletions)
+        request.exported(startedAt: start + 21)
+        XCTAssertFalse(request.hasUnsentDeletions)
     }
 
     /// 旧版删的，没有记时间：之后导出成功过才清

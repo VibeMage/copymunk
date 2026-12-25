@@ -59,7 +59,10 @@ final class CloudSyncHealth {
             let isExport = event.type == .export, start = event.startDate, signOuts = signOuts
             Task {
                 let status = await CloudSyncStatus.accountStatus()
-                if status == .noAccount { return accountMayHaveChanged() }
+                if status == .noAccount {
+                    signedOut()
+                    return accountMayHaveChanged()
+                }
                 guard status == .available, signOuts == self.signOuts else { return }
                 if isExport { DataEraser.scrubRequest.exported(startedAt: start) } else { hasDownloaded = true }
             }
@@ -77,15 +80,18 @@ final class CloudSyncHealth {
         accountQuery += 1
         let query = accountQuery
         let status = await CloudSyncStatus.accountStatus()
+        // 后面又问了一次的也要先记：到那时可能已经登录回来，中间退出过就没人知道了
+        if status == .noAccount { signedOut() }
         guard query == accountQuery else { return }
         // 没查成等于什么也没学到，保留已知的结论
         if status != .couldNotDetermine || accountStatus == nil { accountStatus = status }
-        if status == .noAccount {
-            hasDownloaded = false
-            signOuts += 1
-            DataEraser.scrubRequest.signedOut()
-        }
         updateProblem()
+    }
+
+    private func signedOut() {
+        hasDownloaded = false
+        signOuts += 1
+        DataEraser.scrubRequest.signedOut()
     }
 
     private var accountProblem: Problem? {

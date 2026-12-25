@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 /// 「删除所有数据」到真正清库之间要跨一次重启，中间记的几样东西都在这里：
 /// 要清哪份库（见 `StoreScrub`）、哪些备份没删掉，和重启之后该说哪句话。
@@ -72,8 +73,16 @@ public struct ScrubRequest {
 
     // MARK: 本机的删除传到 iCloud 没有
 
-    /// 本机刚从库里删了东西。存盘前后各记一次：之前那次防的是存完就退出，之后那次排除掉存盘途中开始的导出
-    public func deletedLocally(at date: Date = Date()) {
+    /// 存盘，这次删了东西的就记下来。存盘前后各记一次：之前那次防的是存完就退出，之后那次排除掉存盘途中开始的导出
+    public func save(_ context: ModelContext, now: () -> Date = Date.init) throws {
+        let deletes = !context.deletedModelsArray.isEmpty
+        if deletes { deletedLocally(at: now()) }
+        try context.save()
+        if deletes { deletedLocally(at: now()) }
+    }
+
+    /// 本机从库里删了东西
+    func deletedLocally(at date: Date) {
         defaults.set(false, forKey: Self.deletionsSentKey)
         defaults.set(date, forKey: Self.lastDeletionKey)
     }
@@ -84,7 +93,7 @@ public struct ScrubRequest {
     public func exported(startedAt start: Date) {
         guard !defaults.bool(forKey: Self.lostAccountKey) else { return }
         // 旧版没有记时间，那时的进程早就不在了，现在的都算之后
-        if let date = defaults.object(forKey: Self.lastDeletionKey) as? Date, start < date { return }
+        if let date = defaults.object(forKey: Self.lastDeletionKey) as? Date, start <= date { return }
         defaults.set(true, forKey: Self.deletionsSentKey)
     }
 
