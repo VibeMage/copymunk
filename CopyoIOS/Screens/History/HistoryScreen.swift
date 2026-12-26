@@ -44,6 +44,11 @@ struct HistoryScreen: View {
 /// 两套视图迟早会在卡片手势这类细节上走形。（底部快捷键提示条另外还要真接着键盘才出现。）
 private struct HistoryContent: View {
 
+    private struct PendingDetail: Equatable {
+        let id: PersistentIdentifier?
+        let kind: ClipKind?
+    }
+
     /// iPad 侧栏传入的类型筛选。只用来决定内容区标题——实际筛选看 `activeKind`
     let kindFilter: ClipKind?
     /// 真正生效的类型筛选：侧栏传进来的优先，否则是页内 chips 选的
@@ -384,8 +389,10 @@ private struct HistoryContent: View {
             // （系统把 Spotlight 的 activity 交给场景，通常早于首次布局），那样 onChange 一次都不会触发。
             .task(id: model.pendingDetailItemID) { await openPendingDetailIfNeeded() }
             // 已经开着一条详情时，历史页被它盖住，上面的 `task` 要等用户返回才会跑，只能在这里直接换
-            .onChange(of: model.pendingDetailItemID) { _, id in
-                guard let id, detailItem != nil else { return }
+            // iPad 侧栏的类型跟着一起变时不能换：系统会把这一列退回第一层，刚换上的也被收掉。
+            // 留着不取，退回来之后由上面的 `task` 打开
+            .onChange(of: PendingDetail(id: model.pendingDetailItemID, kind: kindFilter)) { old, new in
+                guard let id = new.id, id != old.id, new.kind == old.kind, detailItem != nil else { return }
                 model.pendingDetailItemID = nil
                 detailItem = model.findClip(with: id)
             }
