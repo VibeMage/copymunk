@@ -106,6 +106,8 @@ struct CopyoIOSApp: App {
         let reopened = AppModel(bootstrap: bootstrap, launch: launch)
         // 打不开时从系统搜索点进来的那一条，换好之后接着打开
         reopened.pendingDetailItemID = model.pendingDetailItemID
+        reopened.undoRetry.takeOver(from: model.undoRetry)
+        reopened.undoRetry.resume()
         model = reopened
         WidgetRefresher.reloadRecentClips()
         // 补上一直没做的那次激活：打不开期间没读过剪贴板，此刻手上那份正好补存
@@ -117,6 +119,8 @@ struct CopyoIOSApp: App {
         guard !model.isLibraryUnavailable, let error = model.libraryFailure else { return }
         let closed = AppModel(bootstrap: .unavailable(error, at: try? CopyoStore.appGroupStoreURL()), launch: launch)
         closed.pendingDetailItemID = model.pendingDetailItemID
+        // 库打不开时先不问，等重新开好了再弹
+        closed.undoRetry.takeOver(from: model.undoRetry)
         model = closed
     }
 }

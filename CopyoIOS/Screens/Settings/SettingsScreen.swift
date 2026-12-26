@@ -70,6 +70,10 @@ struct SettingsScreen: View {
             }
         }
         .onAppear(perform: applyDemoRouteOnce)
+        .onChange(of: model.pageJumps) { _, _ in
+            showsClearConfirm = false
+            asksAboutSync = false
+        }
     }
 
     // MARK: - 同步
@@ -106,26 +110,36 @@ struct SettingsScreen: View {
                 Text(syncLimitWarning)
             }
 
-            HStack(spacing: 8) {
-                Text(String(localized: "Status"))
-                    .font(.subheadline)
-                    .foregroundStyle(CopyoTheme.label)
-                Spacer(minLength: 8)
-                HStack(spacing: 5) {
-                    Image(systemName: syncSymbol)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(String(localized: "Status"))
                         .font(.subheadline)
-                        // 图标与右边的文字说的是同一件事，读屏再念一遍符号名是纯噪音
-                        .accessibilityHidden(true)
-                    Text(syncStatusText)
-                        .font(.subheadline)
-                        .multilineTextAlignment(.trailing)
-                        .lineLimit(2)
-                        // 「未登录 iCloud」这类原因本来就顶着两行的上限，放大后必然溢出；
-                        // 缩到 0.8 仍读得出问题出在哪，截断了就等于没提示
-                        .minimumScaleFactor(0.8)
+                        .foregroundStyle(CopyoTheme.label)
+                    Spacer(minLength: 8)
+                    HStack(spacing: 5) {
+                        Image(systemName: syncSymbol)
+                            .font(.subheadline)
+                            // 图标与右边的文字说的是同一件事，读屏再念一遍符号名是纯噪音
+                            .accessibilityHidden(true)
+                        Text(syncStatusText)
+                            .font(.subheadline)
+                            .multilineTextAlignment(.trailing)
+                            .lineLimit(2)
+                            // 「未登录 iCloud」这类原因本来就顶着两行的上限，放大后必然溢出；
+                            // 缩到 0.8 仍读得出问题出在哪，截断了就等于没提示
+                            .minimumScaleFactor(0.8)
+                    }
+                    .foregroundStyle(CopyoTheme.labelSecondary)
                 }
-                .foregroundStyle(CopyoTheme.labelSecondary)
+                if case .off(let reason) = model.syncStatus.status, let advice = reason.advice {
+                    Text(advice)
+                        .font(.footnote)
+                        .foregroundStyle(CopyoTheme.labelSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
+            // 多一句说明时这一行比下限高，上下要自己留白，不然贴着分隔线
+            .padding(.vertical, hasSyncAdvice ? 8 : 0)
             // 本来就是 minHeight，文字折行时自己长高；只把 44 换成跟着字号缩的值
             .frame(minHeight: statusRowMinHeight)
             // 这一行不在 Button 里，系统不会替它合并：不合的话读屏要停三次才说完
@@ -142,6 +156,11 @@ struct SettingsScreen: View {
                  ? String(localized: "Sign in to the same Apple Account on your Mac and iPad. Your clips travel through iCloud only, never through a third-party server.")
                  : String(localized: "Sign in to the same Apple Account on your Mac and iPhone. Your clips travel through iCloud only, never through a third-party server."))
         }
+    }
+
+    private var hasSyncAdvice: Bool {
+        if case .off(let reason) = model.syncStatus.status { return reason.advice != nil }
+        return false
     }
 
     private func changeCloudSync(_ enabled: Bool) {
@@ -163,6 +182,7 @@ struct SettingsScreen: View {
         case .idle: "icloud"
         case .synced: "checkmark.icloud"
         case .syncing: "arrow.triangle.2.circlepath.icloud"
+        case .off(.storageFull): "exclamationmark.icloud"
         case .off: "icloud.slash"
         }
     }

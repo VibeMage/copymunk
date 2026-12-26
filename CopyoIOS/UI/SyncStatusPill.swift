@@ -87,6 +87,8 @@ private struct SyncStatusPillBody: View {
         case .idle: "icloud"
         case .synced: "checkmark.icloud"
         case .syncing: "arrow.triangle.2.circlepath.icloud"
+        // 斜杠说的是「没开」。开着却传不上去要看得出不正常
+        case .off(.storageFull): "exclamationmark.icloud"
         case .off: "icloud.slash"
         }
     }

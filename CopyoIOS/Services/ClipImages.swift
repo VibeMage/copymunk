@@ -79,7 +79,18 @@ enum ClipImages {
     /// 画着占位块的视图在 body 里读它。iCloud 上条目先到、图片后到时它会变，视图随之再取一次
     static var retryToken: Int { Signals.shared.retry }
 
+    /// 试着读过、iCloud 还没下载下来的图。视图可以在 body 里读，图到了会跟着变
+    static func isMissing(_ key: String) -> Bool { Signals.shared.missing.contains(key) }
+
+    /// 数据在、但连图片头都读不出来的图。与 `isMissing` 一样，试着读过才知道。
+    /// 头是好的、只是这里没解出来的（尺寸极大）不算：原文件照样能给出去
+    static func isUnreadable(_ key: String) -> Bool { Signals.shared.unreadable.contains(key) }
+
+    /// 分享、拖出去时取不到图，由 `AppModel` 接过去说一声
+    static var onExportFailed: ((PersistentIdentifier) -> Void)?
+
     static func forget(_ key: String) {
+        found(key)
         thumbnails.removeObject(forKey: key as NSString)
         glimpses[key] = nil
         infos[key] = nil
@@ -115,13 +126,17 @@ enum ClipImages {
     static func original(for request: Request) async -> UIImage? {
         observeRemoteChanges()
         let seq = remoteChangeSeq
-        let image = await withCheckedContinuation { continuation in
+        let (image, hasData, isReadable) = await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                let image = readData(request.id, in: request.container).flatMap { UIImage(data: $0) }
-                continuation.resume(returning: image?.preparingForDisplay() ?? image)
+                let data = readData(request.id, in: request.container) ?? Data()
+                let image = UIImage(data: data)
+                continuation.resume(returning: (image?.preparingForDisplay() ?? image, !data.isEmpty, image != nil || pixelSize(of: data) != nil))
             }
         }
         if image == nil { noteMissing(request.key, seq: seq) }
+        // 数据在、只是解不开的，不算没下载完
+        if hasData { found(request.key) }
+        if hasData, !isReadable { noteUnreadable(request.key) }
         return image
     }
 
@@ -226,10 +241,13 @@ enum ClipImages {
         case .missing:
             noteMissing(key, seq: seq)
             return nil
-        case .failed:
+        case .failed(let isReadable):
+            found(key)
             failedKeys.insert(key)
+            if !isReadable { noteUnreadable(key) }
             return nil
         case .image(let thumbnail, let glimpse, let cost):
+            found(key)
             infos[key] = thumbnail.info
             if let glimpse {
                 if glimpses.count >= glimpseLimit, let any = glimpses.keys.first { glimpses[any] = nil }
@@ -249,6 +267,19 @@ enum ClipImages {
     fileprivate final class Signals {
         static let shared = Signals()
         var retry = 0
+        /// 与 `missingKeys` 不同，等到真的读出来才去掉：远端来了变更不等于来的就是这张图
+        var missing: Set<String> = []
+        var unreadable: Set<String> = []
+    }
+
+    private static func noteUnreadable(_ key: String) {
+        if !Signals.shared.unreadable.contains(key) { Signals.shared.unreadable.insert(key) }
+    }
+
+    private static func found(_ key: String) {
+        // 先看一眼再改：一改就惊动所有读过它的视图
+        if Signals.shared.missing.contains(key) { Signals.shared.missing.remove(key) }
+        if Signals.shared.unreadable.contains(key) { Signals.shared.unreadable.remove(key) }
     }
 
     private static var missingKeys: Set<String> = []
@@ -258,6 +289,7 @@ enum ClipImages {
     /// 数据还没到的先记下，等远端变更来了统一再试。加载途中已经来过变更的不等下一次：
     /// 那条通知来时这一张还没登记，等下去可能就再也没有了
     private static func noteMissing(_ key: String, seq: Int) {
+        if !Signals.shared.missing.contains(key) { Signals.shared.missing.insert(key) }
         if seq != remoteChangeSeq {
             Signals.shared.retry &+= 1
         } else {
@@ -285,7 +317,18 @@ enum ClipImages {
         case image(Thumbnail, glimpse: UIImage?, cost: Int)
         /// 行不在，或 iCloud 的图片还没下载下来：可能晚到，允许再试
         case missing
-        case failed
+        /// 没解出来。`isReadable` 是图片头好不好
+        case failed(isReadable: Bool)
+    }
+
+    /// 只读图片头，不解码
+    nonisolated private static func pixelSize(of data: Data) -> CGSize? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              CGImageSourceGetCount(source) > 0,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0 else { return nil }
+        return CGSize(width: width, height: height)
     }
 
     /// 解码线程写、主线程在作业收尾之后读，两边不会同时碰
@@ -294,11 +337,11 @@ enum ClipImages {
     }
 
     nonisolated private static func decode(_ request: Request, box: CGSize) -> Decoded {
-        guard let data = readData(request.id, in: request.container) else { return .missing }
+        guard let data = readData(request.id, in: request.container), !data.isEmpty else { return .missing }
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int,
-              let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0 else { return .failed }
+              let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0 else { return .failed(isReadable: false) }
         // 5–8 是转了 90° 的四种方向，摆正之后宽高互换
         let isRotated = (properties[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
         let size = isRotated ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
@@ -308,7 +351,7 @@ enum ClipImages {
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
             kCGImageSourceThumbnailMaxPixelSize: max(1, (max(size.width, size.height) * fill).rounded(.up))
-        ] as CFDictionary) else { return .failed }
+        ] as CFDictionary) else { return .failed(isReadable: true) }
         // 长截图铺满一个小框之后仍有上万像素高，屏幕上只看得到中间一段，就只留那一段
         var isCropped = false
         let limit = CGSize(width: box.width * 3, height: box.height * 3)

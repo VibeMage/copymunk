@@ -24,6 +24,8 @@ private struct PinboardContent: View {
     /// 这个板里的条目。不能读 `board.items`：别的设备同步来的增删不会反映到那个数组上，
     /// 已经删掉的会一直留在屏幕上，点开就是一条不存在的内容
     @Query private var storedItems: [ClipItem]
+    /// 这个板自己。别的设备把它删掉之后就查不到了
+    @Query private var storedBoard: [Pinboard]
 
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -43,7 +45,7 @@ private struct PinboardContent: View {
     /// 删除流程一旦开始就不再从模型读任何值：`dismiss()` 只是发起 pop，
     /// 返回动画的两三百毫秒里视图还在树上，body 会重算，而那时对象可能已经失效。
     @State private var isDeleting = false
-    @State private var deletingName = ""
+    @State private var lastName = ""
     /// 旁白的「分享」动作准备好的载荷（`nil` = 没在分享）。见 `ShareSheet` 上面的说明。
     /// 存**算好的** activityItems 而不是条目本身：拼载荷要写临时文件，
     /// 那次 I/O 属于「用户点了分享」这一下，不能留在 `.sheet` 的内容闭包里跟着视图更新反复跑
@@ -60,9 +62,11 @@ private struct PinboardContent: View {
         let id: PersistentIdentifier
         let items: [Any]
 
-        init(item: ClipItem) {
+        /// 图片还没下载完、或者解不开，没有东西可分享时是 nil
+        init?(item: ClipItem) {
+            guard let items = PinboardContent.activityItems(for: item) else { return nil }
             id = item.persistentModelID
-            items = PinboardContent.activityItems(for: item)
+            self.items = items
         }
     }
 
@@ -75,7 +79,11 @@ private struct PinboardContent: View {
         self.board = board
         let id = board.persistentModelID
         _storedItems = Query(filter: #Predicate<ClipItem> { $0.pinboard?.persistentModelID == id })
+        _storedBoard = Query(filter: #Predicate<Pinboard> { $0.persistentModelID == id })
     }
+
+    /// 板已经没了：正在自己删，或者被别的设备删掉了。这时不能再从 `board` 上读任何东西
+    private var isGone: Bool { isDeleting || storedBoard.isEmpty }
 
     /// iPad 分栏里的内容区（设计 09 / spec 3.14）：三列、页边 24、没有浮动标签栏。
     /// 只看分栏标志就够：窄到按 iPhone 排的 iPad 走的是标签栏布局，这一屏不会在 detail 列里
@@ -106,13 +114,13 @@ private struct PinboardContent: View {
     }
 
     private var items: [ClipItem] {
-        guard !isDeleting else { return [] }
+        guard !isGone else { return [] }
         return contentSort.sort(storedItems)
     }
 
-    /// 标题与确认框都走它：删除中读快照，不碰模型
+    /// 标题与确认框都走它：板没了之后读记下的名字，不碰模型
     private var displayName: String {
-        isDeleting ? deletingName : board.name
+        isGone ? lastName : board.name
     }
 
     /// 设计 03b 的副行：`6 条 · 按固定时间`
@@ -170,7 +178,12 @@ private struct PinboardContent: View {
         } message: {
             Text(String(localized: "Its clips go back to History and are not deleted."))
         }
-        .checksLibrary(after: _storedItems.fetchError)
+        .checksLibrary(after: _storedItems.fetchError ?? _storedBoard.fetchError)
+        .onChange(of: displayName, initial: true) { _, name in lastName = name }
+        .onChange(of: storedBoard.isEmpty, initial: true) { _, isEmpty in
+            if isEmpty, !isDeleting { leaveIfGone() }
+        }
+        .onChange(of: model.pageJumps) { _, _ in closePopups() }
         .sheet(item: $sharePayload) { payload in
             ShareSheet(activityItems: payload.items)
         }
@@ -183,9 +196,30 @@ private struct PinboardContent: View {
         }
     }
 
+    private func closePopups() {
+        showsRename = false
+        showsNewPinboard = false
+        showsDeleteConfirmation = false
+        sharePayload = nil
+        previewItem = nil
+    }
+
     /// 这个板被别的设备删掉之后，留在这一页只会继续读一个失效的对象，提示过就退出去
     private func ifStillExists(_ change: () -> Void) {
-        if model.confirmExists(board) { change() } else { dismiss() }
+        if model.confirmExists(board) { change() } else { leave() }
+    }
+
+    /// 开着的时候被别的设备删掉：上面叠着的框和详情一起收，退出这一页。
+    /// 查询读不出来时也是空的，那不算没了，由 `checksLibrary` 去管
+    private func leaveIfGone() {
+        guard _storedBoard.fetchError == nil, !model.confirmExists(board) else { return }
+        leave()
+    }
+
+    private func leave() {
+        closePopups()
+        detailItem = nil
+        dismiss()
     }
 
     /// 与 `ClipDetailScreen` 的删除对齐：先退出、等返回动画走完再删。
@@ -195,7 +229,6 @@ private struct PinboardContent: View {
     private func deleteBoard() {
         // 确认框开着的时候已经被别的设备删掉了：没什么可删的，离开这一页
         guard model.confirmExists(board) else { return dismiss() }
-        deletingName = board.name
         isDeleting = true
         let selection = model.sidebarSelection
         dismiss()
@@ -245,7 +278,9 @@ private struct PinboardContent: View {
                 model.copyPlainText(item)
             }
             .accessibilityAction(named: String(localized: "Share")) {
-                if model.confirmExists(item) { sharePayload = SharePayload(item: item) }
+                guard model.confirmExists(item) else { return }
+                sharePayload = SharePayload(item: item)
+                if sharePayload == nil { model.sayWhyImageFailed(item) }
             }
             .accessibilityAction(named: String(localized: "Unpin")) {
                 model.unpin(item)
@@ -325,12 +360,13 @@ private struct PinboardContent: View {
     /// 为了对齐这一点而把名字也交回给系统，不值当。
     ///
     /// 写不成就退回原来的 `UIImage` / 纯文本——少一层格式，总好过分享面板弹不出来。
-    private static func activityItems(for item: ClipItem) -> [Any] {
-        if item.kind == .image, let data = item.exportedPNG {
+    private static func activityItems(for item: ClipItem) -> [Any]? {
+        if item.kind == .image {
+            guard let data = item.exportedPNG else { return nil }
             if let url = temporaryFile(data, named: shareFileName(for: item), pathExtension: "png") {
                 return [url]
             }
-            if let image = UIImage(data: data) { return [image] }
+            return UIImage(data: data).map { [$0] }
         }
         if item.kind == .richText, let rtf = item.rtfData,
            let url = temporaryFile(rtf, named: shareFileName(for: item), pathExtension: "rtf") {
@@ -398,7 +434,7 @@ private struct PinboardContent: View {
             }
             .pickerStyle(.inline)
         } label: {
-            Label(PinboardMenuLabels.icon, systemImage: PinboardAppearance.symbol(for: board))
+            Label(PinboardMenuLabels.icon, systemImage: iconBinding.wrappedValue)
         }
         Menu {
             Picker(PinboardMenuLabels.color, selection: colorBinding) {
@@ -431,6 +467,8 @@ private struct PinboardContent: View {
         } label: {
             Label(PinboardMenuLabels.copyAll, systemImage: "doc.plaintext")
         }
+        // 空板、只有图片的板：没有文字可复制
+        .disabled(!items.contains { AppModel.copyableText(of: $0) != nil })
         Divider()
         Button(role: .destructive) {
             showsDeleteConfirmation = true
@@ -441,12 +479,12 @@ private struct PinboardContent: View {
 
     // 两个 Binding 的 getter 会随菜单一起重算，删除流程里同样不能碰模型
     private var iconBinding: Binding<String> {
-        Binding(get: { isDeleting ? PinboardAppearance.defaultSymbol : PinboardAppearance.symbol(for: board) },
+        Binding(get: { isGone ? PinboardAppearance.defaultSymbol : PinboardAppearance.symbol(for: board) },
                 set: { symbol in ifStillExists { model.setAppearance(of: board, iconName: symbol) } })
     }
 
     private var colorBinding: Binding<String> {
-        Binding(get: { isDeleting ? PinboardAppearance.palette[0] : PinboardAppearance.colorHex(for: board) },
+        Binding(get: { isGone ? PinboardAppearance.palette[0] : PinboardAppearance.colorHex(for: board) },
                 set: { hex in ifStillExists { model.setAppearance(of: board, colorHex: hex) } })
     }
 

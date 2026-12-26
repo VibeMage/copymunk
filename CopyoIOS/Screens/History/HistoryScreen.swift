@@ -95,6 +95,10 @@ private struct HistoryContent: View {
     @State private var previewItem: ClipItem?
     /// 正在被拖走的条目：原位留一张 35% 的影子（设计 09 的 ghost 卡）
     @State private var draggingItemID: PersistentIdentifier?
+    /// 最近一张备好了拖动预览的，真的拖起来时就是它
+    @State private var preparedDragID: PersistentIdentifier?
+    /// 那一张在窗口里的位置，还没量到时是 nil
+    @State private var preparedDragFrame: CGRect?
     /// 一个 Pinboard 都没有时，右滑固定 / 菜单新建都会先弹这个输入框（设计 03c 的形态）
     @State private var showsNewBoardAlert = false
     @State private var newBoardName = ""
@@ -218,6 +222,8 @@ private struct HistoryContent: View {
                 }
                 .ignoresSafeArea(edges: .bottom)
                 .allowsHitTesting(false)
+                // 空库又没有快捷键提示要衬时不画：大字号滚到底，它会把最后一颗按钮的末行洗淡
+                .opacity(isLibraryEmpty && !hardwareKeyboardAttached ? 0 : 1)
             }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { viewportSize = $0 }
@@ -244,6 +250,16 @@ private struct HistoryContent: View {
         .focused($gridFocused)
         .onKeyPress(phases: .down) { handleKeyPress($0, in: visible) }
         .background(alignment: .topLeading) { commandShortcuts(visible) }
+        .background {
+            if isRegularLayout {
+                DragObserver { start in
+                    // 长按过的那一张会一直记着，拖的却可能是别的，比如搜索框里选中的字：
+                    // 从那一张卡片上拖起来的才算。手指动了一点系统才报告，四周放宽一些
+                    let isCard = start.map { preparedDragFrame?.insetBy(dx: -20, dy: -20).contains($0) ?? true } ?? false
+                    withAnimation(CopyoTheme.springAnimation) { draggingItemID = isCard ? preparedDragID : nil }
+                }
+            }
+        }
         .background {
             // 工具栏里那枚胶囊量不到自然宽度（放不下时量到的是被压过的），另排一份看不见的来量
             if drawsOwnLargeTitle {
@@ -296,6 +312,8 @@ private struct HistoryContent: View {
         }
         .navigationDestination(item: $detailItem) { item in
             ClipDetailScreen(item: item)
+                // 直接换成另一条时，确认框、滚动位置这些不能从上一条带过来
+                .id(item.persistentModelID)
                 .navigationTransition(.zoom(sourceID: item.persistentModelID, in: zoomNamespace))
         }
         .sheet(item: $previewItem) { item in
@@ -326,6 +344,18 @@ private struct HistoryContent: View {
         // 用 `task(id:)` 而不是 `onChange`：冷启动时这条请求可能在本视图出现**之前**就写好了
         // （系统把 Spotlight 的 activity 交给场景，通常早于首次布局），那样 onChange 一次都不会触发。
         .task(id: model.pendingDetailItemID) { await openPendingDetailIfNeeded() }
+        // 已经开着一条详情时，历史页被它盖住，上面的 `task` 要等用户返回才会跑，只能在这里直接换
+        .onChange(of: model.pendingDetailItemID) { _, id in
+            guard let id, detailItem != nil else { return }
+            model.pendingDetailItemID = nil
+            detailItem = model.findClip(with: id)
+        }
+        .onChange(of: model.pageJumps) { _, _ in
+            previewItem = nil
+            showsNewBoardAlert = false
+            pendingPinItem = nil
+            showsHowToSave = false
+        }
     }
 
     // MARK: - 布局
@@ -425,17 +455,22 @@ private struct HistoryContent: View {
     @ViewBuilder
     private func content(_ visible: [ClipItem]) -> some View {
         if isLibraryEmpty {
-            // 「开启 iCloud 同步」只在同步没开成时出现：同步默认开着，这时它是一颗名不副实的按钮
-            HistoryEmptyState(showsEnableSync: model.syncStatus.status.isOff,
-                              onEnableSync: { goToSettings() },
-                              onHowToSave: { showsHowToSave = true })
-            .frame(maxWidth: .infinity)
-            // 设计 01b：整组比搜索栏与标签栏之间的中线略高约 15pt——居中之前底部垫 60，
-            // 整组就往上抬 30pt 的一半。系统搜索栏比设计矮的 36 更高、更靠下，所以比 15 × 2 多垫一点。
+            // 「开启 iCloud 同步」只在用户自己关了同步时出现：空间满、没登录这些，开关本来就开着，点了也没用
+            //
+            // 最少一屏高，内容放不下（大字号，或者小屏手机上译文长）就跟着长高、往下滚。
+            // 高度由旁边那块透明的撑出来，不能直接限在内容上：限死了字会被截断，两颗按钮叠在一起。
             // 用 containerRelativeFrame 拿滚动视图的可见高度，比自己减安全区准。
-            .padding(.bottom, 60)
-            .containerRelativeFrame(.vertical, alignment: .center) { height, _ in
-                max(240, height)
+            ZStack {
+                Color.clear
+                    .containerRelativeFrame(.vertical) { height, _ in max(240, height) }
+                HistoryEmptyState(showsEnableSync: model.syncStatus.status == .off(.disabledInSettings),
+                                  onEnableSync: { goToSettings() },
+                                  onHowToSave: { showsHowToSave = true })
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+                // 设计 01b：整组比搜索栏与标签栏之间的中线略高约 15pt——居中之前底部垫 60，
+                // 整组就往上抬 30pt 的一半。系统搜索栏比设计矮的 36 更高、更靠下，所以比 15 × 2 多垫一点。
+                .padding(.bottom, 60)
             }
         } else if visible.isEmpty {
             EmptyState(symbol: "magnifyingglass",
@@ -492,11 +527,12 @@ private struct HistoryContent: View {
                             isHighlighted: model.highlightedItemID == item.persistentModelID,
                             isGhost: draggingItemID == item.persistentModelID,
                             allowsDrag: isRegularLayout,
-                            onDragChanged: { dragging in
-                                withAnimation(CopyoTheme.springAnimation) {
-                                    draggingItemID = dragging ? item.persistentModelID : nil
-                                }
+                            onDragPrepared: {
+                                if preparedDragID != item.persistentModelID { preparedDragFrame = nil }
+                                preparedDragID = item.persistentModelID
                             },
+                            isDragPrepared: preparedDragID == item.persistentModelID,
+                            onDragSourceMoved: { preparedDragFrame = $0 },
                             onCopy: { copy(item) },
                             onCopyPlainText: { model.copyPlainText(item) },
                             onPin: { model.pin(item, to: $0) },

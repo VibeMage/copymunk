@@ -14,6 +14,9 @@ struct HistoryEmptyState: View {
     /// 默认档是 body 行高 22 + 2 × 14 的内距 = 50，逐像素不变。
     @ScaledMetric(relativeTo: .body) private var buttonMinHeight: CGFloat = 50
 
+    /// 按钮不高于 68 点时就是胶囊。大字号下一颗按钮有好几行，还用胶囊的话两端是大半圆，首尾两行会露到外面
+    private let buttonShape = RoundedRectangle(cornerRadius: 34, style: .continuous)
+
     var body: some View {
         VStack(spacing: 14) {
             illustration
@@ -22,6 +25,7 @@ struct HistoryEmptyState: View {
             Text(String(localized: "No clips yet"))
                 .font(CopyoTheme.Fonts.title2)
                 .foregroundStyle(CopyoTheme.label)
+                .multilineTextAlignment(.center)
 
             Text(message)
                 .font(CopyoTheme.Fonts.subheadline)
@@ -40,12 +44,14 @@ struct HistoryEmptyState: View {
                             Text(String(localized: "Turn on iCloud Sync"))
                                 .font(.system(.body, weight: .semibold))
                                 .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         .foregroundStyle(.white)
+                        .padding(.horizontal, 20)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                         .frame(minHeight: buttonMinHeight)
-                        .background(CopyoTheme.accent, in: Capsule())
+                        .background(CopyoTheme.accent, in: buttonShape)
                     }
                     .buttonStyle(.plain)
                 }
@@ -56,10 +62,13 @@ struct HistoryEmptyState: View {
                         .font(.system(.body, weight: .semibold))
                         .foregroundStyle(CopyoTheme.accent)
                         .multilineTextAlignment(.center)
+                        // 译文长的一行放不下就换行，不截断
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 20)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                         .frame(minHeight: buttonMinHeight)
-                        .background(CopyoTheme.fill, in: Capsule())
+                        .background(CopyoTheme.fill, in: buttonShape)
                 }
                 .buttonStyle(.plain)
             }

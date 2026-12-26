@@ -20,9 +20,12 @@ struct HistoryCardView: View {
     var isGhost: Bool = false
     /// iPad 才挂拖放，iPhone 上多一个长按手势会和上下文菜单抢
     var allowsDrag: Bool
-    /// 拖动开始 / 结束。SwiftUI 的 `.draggable` 不给回调，
-    /// 只能借拖动预览视图的 onAppear / onDisappear 判断——预览在拖起来时出现、松手后消失。
-    var onDragChanged: (Bool) -> Void = { _ in }
+    /// 拖动预览出现了，拖起来的话就是这一张。这时还不算拖起来：长按打开菜单时系统也会先备好它，
+    /// 之后什么时候撤掉没有准
+    var onDragPrepared: () -> Void = {}
+    /// 最近备好拖动预览的就是这一张：只有它需要一直报告自己在窗口里的位置
+    var isDragPrepared: Bool = false
+    var onDragSourceMoved: (CGRect) -> Void = { _ in }
 
     var onCopy: () -> Void
     var onCopyPlainText: () -> Void
@@ -98,8 +101,12 @@ struct HistoryCardView: View {
             link.draggable(item.transferable) {
                 ClipCard(item: item, width: max(240, previewWidth), isLifted: true)
                     .frame(width: max(240, previewWidth))
-                    .onAppear { onDragChanged(true) }
-                    .onDisappear { onDragChanged(false) }
+                    .onAppear { onDragPrepared() }
+            }
+            .onGeometryChange(for: CGRect?.self) { [isDragPrepared] proxy in
+                isDragPrepared ? proxy.frame(in: .global) : nil
+            } action: { frame in
+                if let frame { onDragSourceMoved(frame) }
             }
         } else {
             link

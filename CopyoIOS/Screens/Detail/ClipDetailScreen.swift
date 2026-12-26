@@ -68,8 +68,12 @@ struct ClipDetailScreen: View {
             Button(String(localized: "Cancel"), role: .cancel) {}
             Button(String(localized: "Delete"), role: .destructive, action: performDelete)
         } message: {
-            Text(String(localized: "It will be removed from Copymunk on all your devices."))
+            // 只留在这台设备上的，标题已经问清楚了，不用再说别的
+            if model.deletionsReachOtherDevices {
+                Text(String(localized: "It will be removed from Copymunk on all your devices."))
+            }
         }
+        .onChange(of: model.pageJumps) { _, _ in showsDeleteAlert = false }
     }
 
     // MARK: - 右上更多菜单

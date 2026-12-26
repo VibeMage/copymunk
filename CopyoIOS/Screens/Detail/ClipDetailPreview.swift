@@ -11,7 +11,8 @@ struct ClipDetailPreview: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// 去过色的富文本。解码很贵，只在换条目、或这条被原地改过之后重做，见 `decodeRichText()`
-    @State private var richText: AttributedString?
+    /// 长的切成几块，见 `TextChunks`；短的只有一块
+    @State private var richText: [AttributedString]?
 
     /// 「在 Safari 打开」胶囊：14pt 字与 30pt 高都不在系统样式表上，按 subheadline 缩
     @ScaledMetric(relativeTo: .subheadline) private var openLinkFontSize: CGFloat = 14
@@ -35,15 +36,18 @@ struct ClipDetailPreview: View {
         // 按「条目标识 + 入库时间」重跑，两者缺一不可，见 `decodeRichText()`。
         // `ClipDetailScreen` 每次 body 重算都会新造一个 `ClipDetailPreview` 值，
         // 但 `@State` 认的是视图标识而不是这个值，所以解码不会跟着白跑一遍
-        .task(id: RichTextKey(item: item)) { decodeRichText() }
+        .task(id: RichTextKey(item: item, limit: ChunkedText.limit(for: typeSize))) { decodeRichText() }
     }
 
     /// 重解富文本的触发键。见 `decodeRichText()` 里为什么不能只认 `persistentModelID`
     private struct RichTextKey: Hashable {
         let id: PersistentIdentifier
         let createdAt: Date
+        /// 开着详情改了字号，一块多大也跟着变
+        let limit: TextChunks.Limit
 
-        init(item: ClipItem) {
+        init(item: ClipItem, limit: TextChunks.Limit) {
+            self.limit = limit
             id = item.persistentModelID
             createdAt = item.createdAt
         }
@@ -104,7 +108,12 @@ struct ClipDetailPreview: View {
     private var richTextContent: some View {
         Group {
             if let richText {
-                Text(richText)
+                LazyVStack(alignment: .leading, spacing: ChunkedText.defaultLineSpacing) {
+                    ForEach(richText.indices, id: \.self) { index in
+                        Text(richText[index])
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
             } else {
                 // 解不出来、以及解码还没跑完的第一帧，都退回纯文本：内容一模一样，只是还没上样式。
                 // 这里不能留空——留空的话「打开详情先看到一片空白」比看到没样式的正文更像坏了
@@ -148,7 +157,7 @@ struct ClipDetailPreview: View {
             attributed[range].foregroundColor = nil
             attributed[range].backgroundColor = nil
         }
-        richText = attributed
+        richText = TextChunks.split(attributed, limit: ChunkedText.limit(for: typeSize))
     }
 
     private var linkContent: some View {
@@ -308,17 +317,18 @@ struct ChunkedText: View {
     /// 详情页正文的行距（设计稿给的是行高，SwiftUI 用行距表达）
     static let defaultLineSpacing: CGFloat = 4
 
-    /// 每块的目标字数。切在行边界上，所以实际大小会在这个数上下浮动
-    private static let chunkSize = 4_000
-    /// 短于它就整串交给一个 `Text`。分块本身要花一次 split、多一层 `LazyVStack`，
-    /// 绝大多数剪贴板只有几行字，为它们付这笔钱是倒贴
-    private static let chunkingThreshold = 8_000
+    /// 每块多大。选字不能跨块，所以平时别切得太小；辅助功能字号下同样的字要高出近十倍，
+    /// 整块画下来太费内存，得切小
+    static func limit(for size: DynamicTypeSize) -> TextChunks.Limit {
+        size.isAccessibilitySize ? TextChunks.Limit(characters: 1_000, lines: 50) : TextChunks.Limit(characters: 4_000, lines: 200)
+    }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// 切分结果的备忘，见 `ChunkMemo`
     @State private var memo = ChunkMemo()
 
     var body: some View {
-        if let chunks = memo.chunks(for: text) {
+        if let chunks = memo.chunks(for: text, limit: Self.limit(for: typeSize)) {
             LazyVStack(alignment: .leading, spacing: lineSpacing) {
                 ForEach(chunks) { chunk in
                     Text(chunk.text)
@@ -335,8 +345,7 @@ struct ChunkedText: View {
 
     /// 切分结果的备忘。
     ///
-    /// 切一遍的实际代价：`split` 要把整串按行走一趟，其中 `line.count` 是逐字形簇数的，
-    /// 加起来就是一次全文扫描；`joined(separator:)` 再给每一块拷一份，合起来是第二份全文副本。
+    /// 切一遍要逐字扫一趟全文，再给每一块拷一份，合起来是第二份全文副本。
     /// 这件事**只值得做一次**。原来它是个计算属性、又正好在 body 里读，
     /// 于是滚动、转屏、弹删除确认框，每让 body 重算一次就整串重来一遍。
     ///
@@ -347,47 +356,20 @@ struct ChunkedText: View {
     /// 引用类型才能在 body 里就地算好、当帧就用上——写 `@State` 属性会在视图更新期间改状态。
     private final class ChunkMemo {
         private var key: String?
+        private var limit: TextChunks.Limit?
         private var value: [Chunk]?
 
         /// `nil` = 这段正文不值得分块，整串走一个 `Text`（原来的路径，短内容逐像素不变）。
         ///
         /// `key == text` 这次比较本身：同一份 String 走的是指针相等的快路，
         /// 最坏也只是一次 memcmp，和上面那趟「全文扫描 + 全文副本」不在一个量级。
-        func chunks(for text: String) -> [Chunk]? {
-            if let key, key == text { return value }
+        func chunks(for text: String, limit: TextChunks.Limit) -> [Chunk]? {
+            if limit == self.limit, let key, key == text { return value }
             key = text
-            // 不用 `text.count` 判长短：字符数要逐个切字形簇，为了决定该不该分块先扫一遍全文，
-            // 短内容就白付了这笔钱。`utf8.count` 是现成的，而且只会比字符数大——
-            // 宁可多切一篇 CJK 长文。过了门槛之后 `split` 本来就要整串走一趟，
-            // 所以这道门槛省的是**短内容**那一次，不是长内容那一次
-            value = text.utf8.count > ChunkedText.chunkingThreshold ? ChunkedText.split(text) : nil
+            self.limit = limit
+            value = TextChunks.ranges(in: text, limit: limit)?.enumerated().map { Chunk(id: $0.offset, text: String(text[$0.element])) }
             return value
         }
-    }
-
-    /// 按行边界切块。**不能**直接 `prefix(4000)` 硬切：切在一行中间，后半块会从行首重新排版，
-    /// 折行位置和原文对不上；更糟的是可能把一个字形簇（emoji、组合字）劈成两半。
-    ///
-    /// 单独一行就超过一块的（压成一行的 JSON、minify 过的代码）原样留成一块——
-    /// 要切开它只能切进行内，正是上面要避开的事。这类内容仍然会整行排版，是已知的剩余情况。
-    private static func split(_ text: String) -> [Chunk] {
-        var chunks: [Chunk] = []
-        var pending: [Substring] = []
-        var pendingCount = 0
-        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            if !pending.isEmpty, pendingCount + line.count > chunkSize {
-                chunks.append(Chunk(id: chunks.count, text: pending.joined(separator: "\n")))
-                pending = []
-                pendingCount = 0
-            }
-            pending.append(line)
-            // +1 是被 split 吃掉的那个换行符
-            pendingCount += line.count + 1
-        }
-        if !pending.isEmpty {
-            chunks.append(Chunk(id: chunks.count, text: pending.joined(separator: "\n")))
-        }
-        return chunks
     }
 
     /// 一块正文。`id` 用序号而不是内容：连着两段空行的文本会切出两块一模一样的字符串，
