@@ -599,11 +599,14 @@ final class AppModel {
     }
 
     /// 改 Pinboard、往里固定之前也一样：菜单或确认框开着时，它可能被别的设备删掉
-    func confirmExists(_ board: Pinboard) -> Bool {
+    /// - Parameter keepingUndo: 不是用户点了什么才发现的，只是页面自己要退出：正带着「撤销」的提示就别顶掉，
+    ///   它一没，刚删的那一条就再也找不回来了
+    func confirmExists(_ board: Pinboard, keepingUndo: Bool = false) -> Bool {
         let id = board.persistentModelID
         do {
             if try modelContext.fetch(FetchDescriptor<Pinboard>()).contains(where: { $0.persistentModelID == id }) { return true }
             leaveSidebarSelection(of: id)
+            if keepingUndo, toast.current?.action != nil { return false }
             toast.show(String(localized: "That pinboard is no longer in Copymunk."), symbol: "questionmark.circle", kind: .info, long: true)
         } catch {
             sayLibraryIsUnreadable(error)
