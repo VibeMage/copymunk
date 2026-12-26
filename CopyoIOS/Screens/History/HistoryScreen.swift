@@ -105,7 +105,10 @@ private struct HistoryContent: View {
     @State private var pendingPinItem: ClipItem?
     @State private var didApplyDemoRoute = false
     /// 空态「怎样保存剪贴板」直接推到指引页（设计 04c），不是只把标签切到设置总览
-    @State private var showsHowToSave = false
+    /// 和设置页一样用 `item:` 推。用 `isPresented:` 时，电脑或手机忙起来 iOS 27 会反复重算那一页，
+    /// 主线程能停几十秒（2026-12-26 模拟器实测）
+    @State private var guide: Guide?
+    private enum Guide { case howToSave }
     /// 搜索栏是否处于激活态（取消按钮出现、大标题收起）。截图路由 history-search 靠它进 01f
     @State private var searchPresented = false
     /// 此刻有没有接着硬件键盘，只决定底部快捷键提示条出不出现——键盘处理本身不看它。
@@ -338,7 +341,7 @@ private struct HistoryContent: View {
                 // 万一通知早于 `coalesced` 清空，下一轮再读一次，免得提示条留在没键盘的屏幕上
                 DispatchQueue.main.async { hardwareKeyboardAttached = Self.isHardwareKeyboardAttached }
             }
-            .navigationDestination(isPresented: $showsHowToSave) {
+            .navigationDestination(item: $guide) { _ in
                 HowToSaveScreen()
             }
             .navigationDestination(item: $detailItem) { item in
@@ -390,7 +393,7 @@ private struct HistoryContent: View {
                 previewItem = nil
                 showsNewBoardAlert = false
                 pendingPinItem = nil
-                showsHowToSave = false
+                guide = nil
             }
     }
 
@@ -506,7 +509,7 @@ private struct HistoryContent: View {
                     .containerRelativeFrame(.vertical) { height, _ in max(240, height) }
                 HistoryEmptyState(showsEnableSync: model.syncStatus.status == .off(.disabledInSettings),
                                   onEnableSync: { goToSettings() },
-                                  onHowToSave: { showsHowToSave = true })
+                                  onHowToSave: { guide = .howToSave })
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
                 // 设计 01b：整组比搜索栏与标签栏之间的中线略高约 15pt——居中之前底部垫 60，
