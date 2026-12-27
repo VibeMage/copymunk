@@ -390,9 +390,10 @@ private struct HistoryContent: View {
             .task(id: model.pendingDetailItemID) { await openPendingDetailIfNeeded() }
             // 已经开着一条详情时，历史页被它盖住，上面的 `task` 要等用户返回才会跑，只能在这里直接换
             // iPad 侧栏的类型跟着一起变时不能换：系统会把这一列退回第一层，刚换上的也被收掉。
-            // 留着不取，退回来之后由上面的 `task` 打开
+            // 自己先退（系统不一定退），请求留着不取，退回来之后由上面的 `task` 打开
             .onChange(of: PendingDetail(id: model.pendingDetailItemID, kind: kindFilter)) { old, new in
-                guard let id = new.id, id != old.id, new.kind == old.kind, detailItem != nil else { return }
+                guard let id = new.id, id != old.id, detailItem != nil else { return }
+                guard new.kind == old.kind, isShowingSidebarKind else { return detailItem = nil }
                 model.pendingDetailItemID = nil
                 detailItem = model.findClip(with: id)
             }
@@ -402,6 +403,11 @@ private struct HistoryContent: View {
                 pendingPinItem = nil
                 guide = nil
             }
+    }
+
+    /// 侧栏已经选了别的类型、这一页还没跟上时是 false
+    private var isShowingSidebarKind: Bool {
+        !isSplitDetail || (model.sidebarSelection ?? .history(nil)).kindFilter == kindFilter
     }
 
     private func isOnPreparedCard(_ point: CGPoint) -> Bool {
