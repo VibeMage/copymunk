@@ -2,7 +2,9 @@ import SwiftUI
 
 /// 怎样保存剪贴板（设计 04c）：三条平台允许的通道，各一张卡片。
 struct HowToSaveScreen: View {
-    @State private var showsQuickSave = false
+    /// 用 `item:` 推，不用 `isPresented:`，理由见 `HistoryScreen` 的 `guide`
+    @State private var guide: Guide?
+    private enum Guide { case quickSave }
 
     var body: some View {
         GuideScroll(spacing: 14) {
@@ -41,7 +43,7 @@ struct HowToSaveScreen: View {
                              title: String(localized: "Quick Save"),
                              message: quickSaveMessage) {
                 Button {
-                    showsQuickSave = true
+                    guide = .quickSave
                 } label: {
                     InlineActionPill(title: String(localized: "Set Up Quick Save"))
                 }
@@ -53,7 +55,7 @@ struct HowToSaveScreen: View {
                 .padding(.top, 4)
         }
         .navigationTitle(String(localized: "How Copymunk Saves Clips"))
-        .navigationDestination(isPresented: $showsQuickSave) {
+        .navigationDestination(item: $guide) { _ in
             QuickSaveGuideScreen()
         }
     }

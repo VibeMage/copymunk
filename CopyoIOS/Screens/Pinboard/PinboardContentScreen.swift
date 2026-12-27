@@ -212,7 +212,7 @@ private struct PinboardContent: View {
     /// 开着的时候被别的设备删掉：上面叠着的框和详情一起收，退出这一页。
     /// 查询读不出来时也是空的，那不算没了，由 `checksLibrary` 去管
     private func leaveIfGone() {
-        guard _storedBoard.fetchError == nil, !model.confirmExists(board) else { return }
+        guard _storedBoard.fetchError == nil, !model.confirmExists(board, keepingUndo: true) else { return }
         leave()
     }
 

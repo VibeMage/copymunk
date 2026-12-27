@@ -44,6 +44,11 @@ struct HistoryScreen: View {
 /// 两套视图迟早会在卡片手势这类细节上走形。（底部快捷键提示条另外还要真接着键盘才出现。）
 private struct HistoryContent: View {
 
+    private struct PendingDetail: Equatable {
+        let id: PersistentIdentifier?
+        let kind: ClipKind?
+    }
+
     /// iPad 侧栏传入的类型筛选。只用来决定内容区标题——实际筛选看 `activeKind`
     let kindFilter: ClipKind?
     /// 真正生效的类型筛选：侧栏传进来的优先，否则是页内 chips 选的
@@ -105,7 +110,10 @@ private struct HistoryContent: View {
     @State private var pendingPinItem: ClipItem?
     @State private var didApplyDemoRoute = false
     /// 空态「怎样保存剪贴板」直接推到指引页（设计 04c），不是只把标签切到设置总览
-    @State private var showsHowToSave = false
+    /// 和设置页一样用 `item:` 推。用 `isPresented:` 时，电脑或手机忙起来 iOS 27 会反复重算那一页，
+    /// 主线程能停几十秒（2026-12-26 模拟器实测）
+    @State private var guide: Guide?
+    private enum Guide { case howToSave }
     /// 搜索栏是否处于激活态（取消按钮出现、大标题收起）。截图路由 history-search 靠它进 01f
     @State private var searchPresented = false
     /// 此刻有没有接着硬件键盘，只决定底部快捷键提示条出不出现——键盘处理本身不看它。
@@ -135,227 +143,276 @@ private struct HistoryContent: View {
         _items.fetchError ?? _libraryProbe.fetchError ?? _boards.fetchError
     }
 
+    /// 修饰符按原来的先后分成几段。写在一条链里时，编译器推断类型要六秒，Xcode 26.3 直接放弃
     var body: some View {
-        @Bindable var model = model
         // 求值一次往下传：键盘处理、焦点移动、删除后找邻居都要这份列表，
         // 各自再算一遍就是每次按键重跑一遍 filter + sort。
         let visible = visibleItems
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                // 列表顶端的零高标记：它在滚动视图坐标里的位置就是「滚了多远」。
-                // 用来判断自动存下的新条目（插在最前面）此刻看不看得见，见 `reportOnScreen`
-                Color.clear
-                    .frame(height: 0)
-                    .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY > -40 } action: { atTop in
-                        listAtTop = atTop
-                        reportOnScreen()
-                    }
-                if isRegularLayout {
-                    // 设计 09 的内容区标题：28 Bold 画在内容里，不是导航栏的 34pt 大标题
-                    Text(columnTitle)
-                        .font(.system(.title, weight: .bold))
-                        .foregroundStyle(CopyoTheme.label)
-                        .padding(.top, 4)
+        return withUpdates(withPresentations(withBars(withInput(withPlacement(page(visible)), visible))))
+    }
+
+    private func page(_ visible: [ClipItem]) -> some View {
+        ScrollView { rows(visible) }
+            .scrollDismissesKeyboard(.interactively)
+            .background(CopyoTheme.bgGrouped)
+            // 设计 3.12 的 fade：从**屏幕底边**往上 140pt，60% 处到 92% 背景色，
+            // 让最后一张卡片是「淡出」而不是被标签栏硬切一刀。iPad 分栏（设计 09）换成底部快捷键条
+            // 那一版：150pt，45% 处起为实心底，提示文字后面永远没有能读的字。
+            //
+            // `ignoresSafeArea` 必须挂在外层全尺寸的容器上：原来挂在 140pt 的渐变自己身上，
+            // 渐变先按安全区底边（标签栏上沿）定位、再被拉进标签栏与 home indicator 那一段，
+            // 实际高了七十多点，标签栏上方好几行字、色块都被洗淡——纯色 #FF9F0A 看上去成了渐变色。
+            .overlay { bottomFade }
+    }
+
+    private func rows(_ visible: [ClipItem]) -> some View {
+        @Bindable var model = model
+        return VStack(alignment: .leading, spacing: 0) {
+            // 列表顶端的零高标记：它在滚动视图坐标里的位置就是「滚了多远」。
+            // 用来判断自动存下的新条目（插在最前面）此刻看不看得见，见 `reportOnScreen`
+            Color.clear
+                .frame(height: 0)
+                .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY > -40 } action: { atTop in
+                    listAtTop = atTop
+                    reportOnScreen()
                 }
-                if showsFilterChips {
-                    HistoryFilterChips(selection: $model.kindFilter)
-                        .padding(.top, chipsTopInset)
-                }
-                if model.pasteBannerVisible {
-                    PasteBanner(saved: model.pasteBannerSaved,
-                                onPaste: { model.handlePasteControl(itemProviders: $0) },
-                                onDismiss: { model.dismissPasteBanner() })
-                    .padding(.top, 14)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                } else if model.allowPasteTipVisible {
-                    AllowPasteTip(onOpenSettings: { model.openedPasteSettingsFromTip() },
-                                  onDismiss: { model.dismissAllowPasteTip() })
-                    .padding(.top, 14)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                }
-                if isSearching {
-                    Text(resultCountText(visible))
-                        .font(CopyoTheme.Fonts.footnote)
-                        .foregroundStyle(CopyoTheme.labelSecondary)
-                        .padding(.top, 14)
-                }
-                content(visible)
-                    // 空态自己按可见高度居中，再加 16 会把整块往下推（设计 01b 的空态比中线略高）
-                    .padding(.top, isLibraryEmpty ? 0 : 16)
-            }
-            .padding(.horizontal, pageInset)
-            .padding(.bottom, bottomContentInset)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .background(CopyoTheme.bgGrouped)
-        // 设计 3.12 的 fade：从**屏幕底边**往上 140pt，60% 处到 92% 背景色，
-        // 让最后一张卡片是「淡出」而不是被标签栏硬切一刀。iPad 分栏（设计 09）换成底部快捷键条
-        // 那一版：150pt，45% 处起为实心底，提示文字后面永远没有能读的字。
-        //
-        // `ignoresSafeArea` 必须挂在外层全尺寸的容器上：原来挂在 140pt 的渐变自己身上，
-        // 渐变先按安全区底边（标签栏上沿）定位、再被拉进标签栏与 home indicator 那一段，
-        // 实际高了七十多点，标签栏上方好几行字、色块都被洗淡——纯色 #FF9F0A 看上去成了渐变色。
-        .overlay {
-            if !isRegularLayout {
-                VStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    LinearGradient(stops: [
-                        .init(color: CopyoTheme.bgGrouped.opacity(0), location: 0),
-                        .init(color: CopyoTheme.bgGrouped.opacity(0.92), location: 0.6),
-                        .init(color: CopyoTheme.bgGrouped.opacity(0.92), location: 1)
-                    ], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 140)
-                }
-                .ignoresSafeArea(edges: .bottom)
-                .allowsHitTesting(false)
-                // iPhone Duo 外屏的标签栏在侧边，底下没有东西要让，再盖一层只会把卡片洗白
-                .opacity(tabBarAtBottom ? 1 : 0)
-            } else {
-                VStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    LinearGradient(stops: [
-                        .init(color: CopyoTheme.bgGrouped.opacity(0), location: 0),
-                        .init(color: CopyoTheme.bgGrouped.opacity(0.92), location: 0.3),
-                        .init(color: CopyoTheme.bgGrouped, location: 0.45)
-                    ], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 150)
-                }
-                .ignoresSafeArea(edges: .bottom)
-                .allowsHitTesting(false)
-                // 空库又没有快捷键提示要衬时不画：大字号滚到底，它会把最后一颗按钮的末行洗淡
-                .opacity(isLibraryEmpty && !hardwareKeyboardAttached ? 0 : 1)
-            }
-        }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { viewportSize = $0 }
-        // 没有公开接口能直接问标签栏在哪一边，只能从安全区看。底部只剩 home indicator 时最多 34，
-        // 标签栏在底部至少再多 49；在侧边时（iPhone Duo 外屏）那一侧有 84，横屏的刘海最多 62。
-        // 两边都看不出来就不改：进出详情页时标签栏会消失一阵，那不等于它换了位置，渐隐不该跟着闪
-        .onGeometryChange(for: Bool?.self) { proxy in
-            let insets = proxy.safeAreaInsets
-            if insets.bottom > 40 { return true }
-            return max(insets.leading, insets.trailing) > 70 ? false : nil
-        } action: { atBottom in
-            if let atBottom { tabBarAtBottom = atBottom }
-        }
-        // 告诉 AppModel 历史页此刻在不在屏幕上、按什么筛、是否停在顶部、是否按时间排：
-        // 自动存下的新条目确定看得见时只用高亮表达「已保存」，否则补一条底部提示（见 `AppModel.handle`）
-        .onAppear { isOnScreen = true; reportOnScreen() }
-        .onDisappear { isOnScreen = false; reportOnScreen() }
-        .onChange(of: activeKind) { _, _ in reportOnScreen() }
-        .onChange(of: sortOrder) { _, _ in reportOnScreen() }
-        .onChange(of: previewItem == nil) { _, _ in reportOnScreen() }
-        // 焦点挂在滚动视图上：硬件键盘的方向键 / ↵ / 空格 / ⌫ 都要先有焦点才收得到
-        .focusable()
-        .focusEffectDisabled()
-        .focused($gridFocused)
-        .onKeyPress(phases: .down) { handleKeyPress($0, in: visible) }
-        .background(alignment: .topLeading) { commandShortcuts(visible) }
-        .background {
             if isRegularLayout {
-                DragObserver { start in
-                    // 长按过的那一张会一直记着，拖的却可能是别的，比如搜索框里选中的字：
-                    // 从那一张卡片上拖起来的才算。手指动了一点系统才报告，四周放宽一些
-                    let isCard = start.map { preparedDragFrame?.insetBy(dx: -20, dy: -20).contains($0) ?? true } ?? false
-                    withAnimation(CopyoTheme.springAnimation) { draggingItemID = isCard ? preparedDragID : nil }
+                // 设计 09 的内容区标题：28 Bold 画在内容里，不是导航栏的 34pt 大标题
+                Text(columnTitle)
+                    .font(.system(.title, weight: .bold))
+                    .foregroundStyle(CopyoTheme.label)
+                    .padding(.top, 4)
+            }
+            if showsFilterChips {
+                HistoryFilterChips(selection: $model.kindFilter)
+                    .padding(.top, chipsTopInset)
+            }
+            if model.pasteBannerVisible {
+                PasteBanner(saved: model.pasteBannerSaved,
+                            onPaste: { model.handlePasteControl(itemProviders: $0) },
+                            onDismiss: { model.dismissPasteBanner() })
+                .padding(.top, 14)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            } else if model.allowPasteTipVisible {
+                AllowPasteTip(onOpenSettings: { model.openedPasteSettingsFromTip() },
+                              onDismiss: { model.dismissAllowPasteTip() })
+                .padding(.top, 14)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            if isSearching {
+                Text(resultCountText(visible))
+                    .font(CopyoTheme.Fonts.footnote)
+                    .foregroundStyle(CopyoTheme.labelSecondary)
+                    .padding(.top, 14)
+            }
+            content(visible)
+                // 空态自己按可见高度居中，再加 16 会把整块往下推（设计 01b 的空态比中线略高）
+                .padding(.top, isLibraryEmpty ? 0 : 16)
+        }
+        .padding(.horizontal, pageInset)
+        .padding(.bottom, bottomContentInset)
+    }
+
+    @ViewBuilder
+    private var bottomFade: some View {
+        if !isRegularLayout {
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                LinearGradient(stops: [
+                    .init(color: CopyoTheme.bgGrouped.opacity(0), location: 0),
+                    .init(color: CopyoTheme.bgGrouped.opacity(0.92), location: 0.6),
+                    .init(color: CopyoTheme.bgGrouped.opacity(0.92), location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+                .frame(height: 140)
+            }
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false)
+            // iPhone Duo 外屏的标签栏在侧边，底下没有东西要让，再盖一层只会把卡片洗白
+            .opacity(tabBarAtBottom ? 1 : 0)
+        } else {
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                LinearGradient(stops: [
+                    .init(color: CopyoTheme.bgGrouped.opacity(0), location: 0),
+                    .init(color: CopyoTheme.bgGrouped.opacity(0.92), location: 0.3),
+                    .init(color: CopyoTheme.bgGrouped, location: 0.45)
+                ], startPoint: .top, endPoint: .bottom)
+                .frame(height: 150)
+            }
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false)
+            // 空库又没有快捷键提示要衬时不画：大字号滚到底，它会把最后一颗按钮的末行洗淡
+            .opacity(isLibraryEmpty && !hardwareKeyboardAttached ? 0 : 1)
+        }
+    }
+
+    /// 量尺寸、看标签栏在哪一边、报告历史页在不在屏幕上
+    private func withPlacement(_ content: some View) -> some View {
+        content
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { viewportSize = $0 }
+            // 没有公开接口能直接问标签栏在哪一边，只能从安全区看。底部只剩 home indicator 时最多 34，
+            // 标签栏在底部至少再多 49；在侧边时（iPhone Duo 外屏）那一侧有 84，横屏的刘海最多 62。
+            // 两边都看不出来就不改：进出详情页时标签栏会消失一阵，那不等于它换了位置，渐隐不该跟着闪
+            .onGeometryChange(for: Bool?.self) { proxy in
+                let insets = proxy.safeAreaInsets
+                if insets.bottom > 40 { return true }
+                return max(insets.leading, insets.trailing) > 70 ? false : nil
+            } action: { atBottom in
+                if let atBottom { tabBarAtBottom = atBottom }
+            }
+            // 告诉 AppModel 历史页此刻在不在屏幕上、按什么筛、是否停在顶部、是否按时间排：
+            // 自动存下的新条目确定看得见时只用高亮表达「已保存」，否则补一条底部提示（见 `AppModel.handle`）
+            .onAppear { isOnScreen = true; reportOnScreen() }
+            .onDisappear { isOnScreen = false; reportOnScreen() }
+            .onChange(of: activeKind) { _, _ in reportOnScreen() }
+            .onChange(of: sortOrder) { _, _ in reportOnScreen() }
+            .onChange(of: previewItem == nil) { _, _ in reportOnScreen() }
+    }
+
+    /// 键盘焦点、快捷键、拖动
+    private func withInput(_ content: some View, _ visible: [ClipItem]) -> some View {
+        content
+            // 焦点挂在滚动视图上：硬件键盘的方向键 / ↵ / 空格 / ⌫ 都要先有焦点才收得到
+            .focusable()
+            .focusEffectDisabled()
+            .focused($gridFocused)
+            .onKeyPress(phases: .down) { handleKeyPress($0, in: visible) }
+            .background(alignment: .topLeading) { commandShortcuts(visible) }
+            .background {
+                if isRegularLayout {
+                    DragObserver { start in
+                        // 长按过的那一张会一直记着，拖的却可能是别的，比如搜索框里选中的字：
+                        // 从那一张卡片上拖起来的才算。手指动了一点系统才报告，四周放宽一些
+                        let isCard = start.map(isOnPreparedCard) ?? false
+                        withAnimation(CopyoTheme.springAnimation) { draggingItemID = isCard ? preparedDragID : nil }
+                    }
                 }
             }
-        }
-        .background {
-            // 工具栏里那枚胶囊量不到自然宽度（放不下时量到的是被压过的），另排一份看不见的来量
-            if drawsOwnLargeTitle {
-                HistorySyncPill {}
-                    .fixedSize()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { syncPillWidth = $0 }
-                    .hidden()
-                    .accessibilityHidden(true)
+            .background {
+                // 工具栏里那枚胶囊量不到自然宽度（放不下时量到的是被压过的），另排一份看不见的来量
+                if drawsOwnLargeTitle {
+                    HistorySyncPill {}
+                        .fixedSize()
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { syncPillWidth = $0 }
+                        .hidden()
+                        .accessibilityHidden(true)
+                }
             }
-        }
-        // regular 布局下标题自绘在内容里（上面那一行 28 Bold），导航栏只留工具栏
-        .navigationTitle(isRegularLayout ? "" : CopyoTab.history.title)
-        .navigationBarTitleDisplayMode(isRegularLayout || drawsOwnLargeTitle ? .inline : .large)
-        // 搜索框只在 compact 出现：设计 09 的搜索在侧栏，且侧栏那条已经带 ⌘F 提示。
-        // 关键词由 AppModel.sidebarSearchText 喂进 searchText，过滤逻辑两边共用。
-        .modifier(HistorySearchable(enabled: !isRegularLayout,
-                                    text: $model.searchText,
-                                    isPresented: $searchPresented,
-                                    focus: $searchFocused))
-        .toolbar {
-            if drawsOwnLargeTitle {
-                HistoryLargeTitle(maxWidth: viewportSize.width - syncPillWidth - 48)
+    }
+
+    /// 导航栏、搜索框、工具栏、底部提示条
+    private func withBars(_ content: some View) -> some View {
+        @Bindable var model = model
+        return content
+            // regular 布局下标题自绘在内容里（上面那一行 28 Bold），导航栏只留工具栏
+            .navigationTitle(isRegularLayout ? "" : CopyoTab.history.title)
+            .navigationBarTitleDisplayMode(isRegularLayout || drawsOwnLargeTitle ? .inline : .large)
+            // 搜索框只在 compact 出现：设计 09 的搜索在侧栏，且侧栏那条已经带 ⌘F 提示。
+            // 关键词由 AppModel.sidebarSearchText 喂进 searchText，过滤逻辑两边共用。
+            .modifier(HistorySearchable(enabled: !isRegularLayout,
+                                        text: $model.searchText,
+                                        isPresented: $searchPresented,
+                                        focus: $searchFocused))
+            .toolbar {
+                if drawsOwnLargeTitle {
+                    HistoryLargeTitle(maxWidth: viewportSize.width - syncPillWidth - 48)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    HistorySyncPill { goToSettings() }
+                }
+                // 胶囊自己就是一层玻璃；iOS 26 工具栏再给它套一层共享玻璃，就成了双层胶囊
+                .copyoOwnGlass()
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                HistorySyncPill { goToSettings() }
+            .safeAreaInset(edge: .bottom) {
+                // 只在 regular 宽度且真接着键盘时出现：没键盘的 iPad 用户按不出空格，
+                // 提示「空格 预览」只会让人困惑；iPhone 接了键盘也不出，理由见 `HistoryShortcutHints`
+                if isRegularLayout && hardwareKeyboardAttached {
+                    HistoryShortcutHints()
+                }
             }
-            // 胶囊自己就是一层玻璃；iOS 26 工具栏再给它套一层共享玻璃，就成了双层胶囊
-            .copyoOwnGlass()
-        }
-        .safeAreaInset(edge: .bottom) {
-            // 只在 regular 宽度且真接着键盘时出现：没键盘的 iPad 用户按不出空格，
-            // 提示「空格 预览」只会让人困惑；iPhone 接了键盘也不出，理由见 `HistoryShortcutHints`
-            if isRegularLayout && hardwareKeyboardAttached {
-                HistoryShortcutHints()
+    }
+
+    /// 键盘插拔，以及从这一页打开的页面和弹框
+    private func withPresentations(_ content: some View) -> some View {
+        content
+            // 键盘插拔时提示条跟着出现或消失。读 `coalesced` 而不是直接置 true / false：
+            // 接着两把键盘时拔掉一把也会发 DidDisconnect，那时其实还有键盘
+            .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in
+                hardwareKeyboardAttached = Self.isHardwareKeyboardAttached
             }
-        }
-        // 键盘插拔时提示条跟着出现或消失。读 `coalesced` 而不是直接置 true / false：
-        // 接着两把键盘时拔掉一把也会发 DidDisconnect，那时其实还有键盘
-        .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in
-            hardwareKeyboardAttached = Self.isHardwareKeyboardAttached
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect)) { _ in
-            hardwareKeyboardAttached = Self.isHardwareKeyboardAttached
-            // 拔出这一支模拟器测不到（模拟器的 GCKeyboard 是宿主 Mac 键盘转发的，一直连着）。
-            // 万一通知早于 `coalesced` 清空，下一轮再读一次，免得提示条留在没键盘的屏幕上
-            DispatchQueue.main.async { hardwareKeyboardAttached = Self.isHardwareKeyboardAttached }
-        }
-        .navigationDestination(isPresented: $showsHowToSave) {
-            HowToSaveScreen()
-        }
-        .navigationDestination(item: $detailItem) { item in
-            ClipDetailScreen(item: item)
-                // 直接换成另一条时，确认框、滚动位置这些不能从上一条带过来
-                .id(item.persistentModelID)
-                .navigationTransition(.zoom(sourceID: item.persistentModelID, in: zoomNamespace))
-        }
-        .sheet(item: $previewItem) { item in
-            ClipPreviewSheet(item: item)
-        }
-        .alert(String(localized: "New Pinboard"), isPresented: $showsNewBoardAlert) {
-            TextField(String(localized: "Name"), text: $newBoardName)
-            Button(String(localized: "Cancel"), role: .cancel) { pendingPinItem = nil }
-            Button(String(localized: "Create")) { createBoardAndPin() }
-        } message: {
-            Text(String(localized: "It syncs to the Pinboard tab on your Mac."))
-        }
-        .animation(CopyoTheme.springAnimation, value: model.pasteBannerVisible)
-        .animation(CopyoTheme.springAnimation, value: model.allowPasteTipVisible)
-        .animation(CopyoTheme.springAnimation, value: model.pasteBannerSaved)
-        // 盯的是「这一次高亮请求」而不是条目 ID：同一条内容再存一次（去重命中），ID 没变，
-        // 盯 ID 的话第二次就不亮了，看上去像什么都没发生（Codex 复盘 E）
-        .onChange(of: model.highlightToken, initial: true) { _, token in
-            showHighlightRing(for: model.highlightedItemID, token: token)
-        }
-        .onChange(of: isRegularLayout, initial: true) { _, regular in
-            // iPad / 外接键盘：宽度一够就把焦点收下来，用户不必先点一下卡片。
-            // 用 onChange 而不是 onAppear：首次布局时还没量到宽度，那会儿判断一定是 false。
-            if regular { gridFocused = true }
-        }
-        .checksLibrary(after: queryError)
-        .task { await applyDemoRouteIfNeeded() }
-        // 用 `task(id:)` 而不是 `onChange`：冷启动时这条请求可能在本视图出现**之前**就写好了
-        // （系统把 Spotlight 的 activity 交给场景，通常早于首次布局），那样 onChange 一次都不会触发。
-        .task(id: model.pendingDetailItemID) { await openPendingDetailIfNeeded() }
-        // 已经开着一条详情时，历史页被它盖住，上面的 `task` 要等用户返回才会跑，只能在这里直接换
-        .onChange(of: model.pendingDetailItemID) { _, id in
-            guard let id, detailItem != nil else { return }
-            model.pendingDetailItemID = nil
-            detailItem = model.findClip(with: id)
-        }
-        .onChange(of: model.pageJumps) { _, _ in
-            previewItem = nil
-            showsNewBoardAlert = false
-            pendingPinItem = nil
-            showsHowToSave = false
-        }
+            .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect)) { _ in
+                hardwareKeyboardAttached = Self.isHardwareKeyboardAttached
+                // 拔出这一支模拟器测不到（模拟器的 GCKeyboard 是宿主 Mac 键盘转发的，一直连着）。
+                // 万一通知早于 `coalesced` 清空，下一轮再读一次，免得提示条留在没键盘的屏幕上
+                DispatchQueue.main.async { hardwareKeyboardAttached = Self.isHardwareKeyboardAttached }
+            }
+            .navigationDestination(item: $guide) { _ in
+                HowToSaveScreen()
+            }
+            .navigationDestination(item: $detailItem) { item in
+                ClipDetailScreen(item: item)
+                    // 直接换成另一条时，确认框、滚动位置这些不能从上一条带过来
+                    .id(item.persistentModelID)
+                    .navigationTransition(.zoom(sourceID: item.persistentModelID, in: zoomNamespace))
+            }
+            .sheet(item: $previewItem) { item in
+                ClipPreviewSheet(item: item)
+            }
+            .alert(String(localized: "New Pinboard"), isPresented: $showsNewBoardAlert) {
+                TextField(String(localized: "Name"), text: $newBoardName)
+                Button(String(localized: "Cancel"), role: .cancel) { pendingPinItem = nil }
+                Button(String(localized: "Create")) { createBoardAndPin() }
+            } message: {
+                Text(String(localized: "It syncs to the Pinboard tab on your Mac."))
+            }
+    }
+
+    /// 动画，以及跟着状态走的动作
+    private func withUpdates(_ content: some View) -> some View {
+        content
+            .animation(CopyoTheme.springAnimation, value: model.pasteBannerVisible)
+            .animation(CopyoTheme.springAnimation, value: model.allowPasteTipVisible)
+            .animation(CopyoTheme.springAnimation, value: model.pasteBannerSaved)
+            // 盯的是「这一次高亮请求」而不是条目 ID：同一条内容再存一次（去重命中），ID 没变，
+            // 盯 ID 的话第二次就不亮了，看上去像什么都没发生（Codex 复盘 E）
+            .onChange(of: model.highlightToken, initial: true) { _, token in
+                showHighlightRing(for: model.highlightedItemID, token: token)
+            }
+            .onChange(of: isRegularLayout, initial: true) { _, regular in
+                // iPad / 外接键盘：宽度一够就把焦点收下来，用户不必先点一下卡片。
+                // 用 onChange 而不是 onAppear：首次布局时还没量到宽度，那会儿判断一定是 false。
+                if regular { gridFocused = true }
+            }
+            .checksLibrary(after: queryError)
+            .task { await applyDemoRouteIfNeeded() }
+            // 用 `task(id:)` 而不是 `onChange`：冷启动时这条请求可能在本视图出现**之前**就写好了
+            // （系统把 Spotlight 的 activity 交给场景，通常早于首次布局），那样 onChange 一次都不会触发。
+            .task(id: model.pendingDetailItemID) { await openPendingDetailIfNeeded() }
+            // 已经开着一条详情时，历史页被它盖住，上面的 `task` 要等用户返回才会跑，只能在这里直接换
+            // iPad 侧栏的类型跟着一起变时不能换：系统会把这一列退回第一层，刚换上的也被收掉。
+            // 自己先退（系统不一定退），请求留着不取，退回来之后由上面的 `task` 打开
+            .onChange(of: PendingDetail(id: model.pendingDetailItemID, kind: kindFilter)) { old, new in
+                guard let id = new.id, id != old.id, detailItem != nil else { return }
+                guard new.kind == old.kind, isShowingSidebarKind else { return detailItem = nil }
+                model.pendingDetailItemID = nil
+                detailItem = model.findClip(with: id)
+            }
+            .onChange(of: model.pageJumps) { _, _ in
+                previewItem = nil
+                showsNewBoardAlert = false
+                pendingPinItem = nil
+                guide = nil
+            }
+    }
+
+    /// 侧栏已经选了别的类型、这一页还没跟上时是 false
+    private var isShowingSidebarKind: Bool {
+        !isSplitDetail || (model.sidebarSelection ?? .history(nil)).kindFilter == kindFilter
+    }
+
+    private func isOnPreparedCard(_ point: CGPoint) -> Bool {
+        guard let frame = preparedDragFrame else { return true }
+        return frame.insetBy(dx: -20, dy: -20).contains(point)
     }
 
     // MARK: - 布局
@@ -465,7 +522,7 @@ private struct HistoryContent: View {
                     .containerRelativeFrame(.vertical) { height, _ in max(240, height) }
                 HistoryEmptyState(showsEnableSync: model.syncStatus.status == .off(.disabledInSettings),
                                   onEnableSync: { goToSettings() },
-                                  onHowToSave: { showsHowToSave = true })
+                                  onHowToSave: { guide = .howToSave })
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
                 // 设计 01b：整组比搜索栏与标签栏之间的中线略高约 15pt——居中之前底部垫 60，
